@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-05-02T00:09:25.546715Z"
+exclude-newer = "2026-05-02T00:55:21.205717Z"
 exclude-newer-span = "P1W"
 
 [manifest]
@@ -1038,13 +1038,13 @@ name = "cortical"
 version = "0.1.9"
 source = { git = "https://github.com/Metta-AI/cortical?rev=0d9e732abe93bee9ef38f4e6e768b8ef31963df0#0d9e732abe93bee9ef38f4e6e768b8ef31963df0" }
 dependencies = [
-    { name = "einops", marker = "platform_machine != 'aarch64' or sys_platform != 'linux'" },
-    { name = "ninja", marker = "platform_machine != 'aarch64' or sys_platform != 'linux'" },
-    { name = "pydantic", marker = "platform_machine != 'aarch64' or sys_platform != 'linux'" },
-    { name = "tensordict", marker = "platform_machine != 'aarch64' or sys_platform != 'linux'" },
-    { name = "torch", marker = "platform_machine != 'aarch64' or sys_platform != 'linux'" },
-    { name = "transformers", marker = "platform_machine != 'aarch64' or sys_platform != 'linux'" },
-    { name = "triton", marker = "platform_machine != 'aarch64' and sys_platform == 'linux'" },
+    { name = "einops" },
+    { name = "ninja" },
+    { name = "pydantic" },
+    { name = "tensordict" },
+    { name = "torch" },
+    { name = "transformers" },
+    { name = "triton", marker = "sys_platform == 'linux'" },
 ]
 
 [[package]]
@@ -3201,6 +3201,7 @@ name = "metta-agent"
 version = "0.1.0"
 source = { editable = "agent" }
 dependencies = [
+    { name = "cortical" },
     { name = "einops" },
     { name = "pufferlib-core" },
 ]
@@ -3222,6 +3223,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cortical", git = "https://github.com/Metta-AI/cortical?rev=0d9e732abe93bee9ef38f4e6e768b8ef31963df0" },
     { name = "einops", specifier = ">=0.7.0" },
     { name = "mamba-ssm", marker = "extra == 'mamba'" },
     { name = "pufferlib-core", editable = "packages/pufferlib-core" },
