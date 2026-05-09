@@ -152,9 +152,9 @@ bindings/generated/
 packages/cogames-agents/
 packages/cogames-rl-researcher/
 
-# Uncategorized
+# Terraform / OpenTofu
 .terraform*
-terraform.tfstate
+*.tfstate
 
 # Python import analysis
 tools/dev/python_imports/*.json
