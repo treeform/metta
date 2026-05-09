@@ -9,8 +9,12 @@ from metta.setup.tools.dev.env import POSTGRES_PASSWORD, POSTGRES_PORT, POSTGRES
 from metta.setup.tools.dev.local_k8s import _is_running_in_container
 
 
-def get_db_uri(db: Literal["metta", "softmax-com"]) -> str:
+def get_db_uri(db: Literal["metta", "softmax-com"] = "metta") -> str:
     """Get the database URI, using host.docker.internal when in a container.
+
+    Both services (observatory backend and softmax.com frontend) now share a
+    single "metta" database. The db parameter is kept for call-site compat but
+    always resolves to "metta".
 
     CONTAINER NETWORKING EXPLAINED:
     When running in a devcontainer, PostgreSQL runs via docker-compose on the
@@ -30,9 +34,8 @@ def get_db_uri(db: Literal["metta", "softmax-com"]) -> str:
 
     host = "127.0.0.1"
     if _is_running_in_container():
-        # Postgres runs on the host's Docker, so use host.docker.internal
         host = "host.docker.internal"
-    return f"postgres://{POSTGRES_USER}:{POSTGRES_PASSWORD}@{host}:{POSTGRES_PORT}/{db}"
+    return f"postgres://{POSTGRES_USER}:{POSTGRES_PASSWORD}@{host}:{POSTGRES_PORT}/metta"
 
 
 def postgres_cmd(ctx: typer.Context):

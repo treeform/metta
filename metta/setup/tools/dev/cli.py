@@ -441,7 +441,7 @@ def softmax_com(
     env.setdefault("NEXTAUTH_URL", f"http://{LOCALHOST}:{port}")
     env.setdefault("SITE_URL", env["NEXTAUTH_URL"])
     env.setdefault("NEXTAUTH_SECRET", "dev-nextauth-secret")
-    env["DATABASE_URL"] = get_db_uri("softmax-com")
+    env["DATABASE_URL"] = get_db_uri("metta")
 
     # Dev uses a sandbox OAuth app under nishu-builder's account.
     # Production uses a separate GitHub OAuth App for sign-in (github/softmax-com-oauth)
@@ -485,13 +485,36 @@ def softmax_com(
     )
 
 
-@app.command(name="softmax-com-db-migrate", help="Apply committed Prisma migrations to the local softmax_com database")
+@app.command(name="softmax-com-db-migrate", help="Apply committed Prisma migrations to the local metta database")
 @handle_errors
 def db_migrate():
     env = base_env()
-    env["DATABASE_URL"] = get_db_uri("softmax-com")
-    info("Applying Prisma migrations to local softmax_com database")
-    subprocess.run(["pnpm", "db:migrate:deploy"], env=env, check=True, cwd=repo_root / "web/softmax.com")
+    env["DATABASE_URL"] = get_db_uri("metta")
+    info("Applying Prisma migrations to local metta database")
+    result = subprocess.run(
+        ["pnpm", "db:migrate:deploy"], env=env, cwd=repo_root / "web/softmax.com", capture_output=True, text=True
+    )
+    if result.returncode != 0:
+        if "P3005" in result.stdout or "P3005" in result.stderr:
+            error(
+                "Prisma migration failed: database schema is not empty (P3005).\n"
+                "\n"
+                "  Local dev now uses a single 'metta' database for both the backend\n"
+                "  and softmax.com. Your existing postgres volume has stale data.\n"
+                "\n"
+                "  To fix, reset the postgres volume and restart:\n"
+                "\n"
+                "    metta dev down\n"
+                "    docker compose -f metta/setup/tools/dev/docker-compose.yml down -v\n"
+                "    metta dev up\n"
+            )
+        else:
+            # Print whatever Prisma said for other failures
+            if result.stdout:
+                print(result.stdout)
+            if result.stderr:
+                print(result.stderr)
+        raise typer.Exit(1)
 
 
 @app.command(name="watcher", help="Run the job watcher on host")
