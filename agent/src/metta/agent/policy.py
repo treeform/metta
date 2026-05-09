@@ -11,7 +11,6 @@ from typing import Any, ClassVar, List, Optional, cast
 import numpy as np
 import torch
 import torch.nn as nn
-from cortex.routed_adapter import RoutedAdapterHeadwiseLinearExpand, RoutedAdapterLinear
 from pydantic import ConfigDict
 from safetensors.torch import load_file as load_safetensors_file
 from tensordict import TensorDict
@@ -40,6 +39,11 @@ from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from mettagrid.policy.policy_registry import PolicyRegistryABCMeta
 from mettagrid.simulator import Action, AgentObservation
 from mettagrid.util.module import load_symbol
+
+_ROUTED_ADAPTER_TYPES = {
+    ("cortex.routed_adapter", "RoutedAdapterHeadwiseLinearExpand"),
+    ("cortex.routed_adapter", "RoutedAdapterLinear"),
+}
 
 
 class PolicyArchitecture(Config):
@@ -344,9 +348,7 @@ class DistributedPolicy(MultiAgentPolicy, DistributedDataParallel, metaclass=Pol
         MultiAgentPolicy.__init__(self, policy.policy_env_info)
 
         # Then initialize DistributedDataParallel
-        routed_adapter_ddp = any(
-            isinstance(module, (RoutedAdapterLinear, RoutedAdapterHeadwiseLinearExpand)) for module in policy.modules()
-        )
+        routed_adapter_ddp = any(_is_routed_adapter_module(module) for module in policy.modules())
         kwargs: dict[str, Any] = {
             "module": policy,
             "broadcast_buffers": False,
@@ -388,6 +390,10 @@ class DistributedPolicy(MultiAgentPolicy, DistributedDataParallel, metaclass=Pol
 
     def load_state_dict(self, state_dict: dict[str, Any], *args: Any, **kwargs: Any) -> Any:
         return self.module.load_state_dict(state_dict, *args, **kwargs)
+
+
+def _is_routed_adapter_module(module: nn.Module) -> bool:
+    return any((cls.__module__, cls.__name__) in _ROUTED_ADAPTER_TYPES for cls in module.__class__.__mro__)
 
 
 class ExternalPolicyWrapper(Policy):

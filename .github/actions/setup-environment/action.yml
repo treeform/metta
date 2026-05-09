@@ -10,6 +10,9 @@ inputs:
   uv-sync-args:
     description: "Extra arguments passed to 'uv sync'"
     default: ""
+  github-token:
+    description: "GitHub token for private git dependencies"
+    default: ""
   bazel:
     description: "Install Bazel (required for mettagrid)"
     default: "true"
@@ -152,6 +155,7 @@ runs:
       if: inputs.uv == 'true'
       shell: bash
       env:
+        GITHUB_DEPENDENCY_TOKEN: ${{ inputs.github-token }}
         UV_HTTP_TIMEOUT: "120"
         UV_TORCH_BACKEND: "cpu"
         GIT_LFS_SKIP_SMUDGE: "1"
@@ -165,6 +169,15 @@ runs:
         echo "GIT_LFS_SKIP_SMUDGE=1" >> $GITHUB_ENV
 
         if [ "${{ inputs.uv-sync }}" = "true" ]; then
+          if [ -n "$GITHUB_DEPENDENCY_TOKEN" ]; then
+            export GIT_CONFIG_COUNT=3
+            export GIT_CONFIG_KEY_0="url.https://x-access-token:${GITHUB_DEPENDENCY_TOKEN}@github.com/.insteadOf"
+            export GIT_CONFIG_VALUE_0="https://github.com/"
+            export GIT_CONFIG_KEY_1="url.https://x-access-token:${GITHUB_DEPENDENCY_TOKEN}@github.com/.insteadOf"
+            export GIT_CONFIG_VALUE_1="git@github.com:"
+            export GIT_CONFIG_KEY_2="url.https://x-access-token:${GITHUB_DEPENDENCY_TOKEN}@github.com/.insteadOf"
+            export GIT_CONFIG_VALUE_2="ssh://git@github.com/"
+          fi
           uv sync --frozen ${{ inputs.uv-sync-args }}
         fi
 
