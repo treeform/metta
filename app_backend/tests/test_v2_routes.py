@@ -876,7 +876,7 @@ async def test_v2_seed_replaces_legacy_among_them_daily_league_with_coworld(stat
     assert league.commissioner_config == {
         "default_env_config_ids": [str(coworld_env_config.id)],
         "default_execution_backend": "dispatch",
-        "minimum_champions": 8,
+        "minimum_champions": 5,
         "schedule_interval_minutes": 30,
         "stages": [
             {"label": "Round", "num_episodes": 1, "min_episodes_per_entrant": 1},
@@ -937,7 +937,7 @@ def test_v2_seeded_among_them_daily_league_schedules_coworld_dispatch_jobs(
     graph = asyncio.run(load_seeded_graph())
     policy_version_ids = [
         asyncio.run(_create_container_image_policy_version(f"among-them-user-{owner_index}"))["policy_version_id"]
-        for owner_index in range(8)
+        for owner_index in range(5)
     ]
 
     for policy_version_id in policy_version_ids:
@@ -1005,7 +1005,7 @@ def test_v2_seeded_among_them_daily_league_schedules_coworld_dispatch_jobs(
 
     for ep_request, job in asyncio.run(load_created_requests_and_jobs()):
         assert ep_request.job_index is not None
-        expected_assignments = [(position + ep_request.job_index) % 8 for position in range(8)]
+        expected_assignments = [(position + ep_request.job_index) % 5 for position in range(8)]
         assert job.status == JobStatus.dispatched
         assert job.job_type == JobType.coworld_episode
         assert job.idempotency_key == episode_request_idempotency_key(ep_request.id)

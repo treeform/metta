@@ -78,6 +78,7 @@ class GameSeedSpec(SeedBase):
 
 
 SEEDED_COWORLD_NAMES = frozenset({"among_them", "paintarena"})
+MIN_SEEDED_COWORLD_CHAMPIONS = 5
 _ENV_CONFIG_SLUG_RE = re.compile(r"[^a-z0-9_]+")
 
 BASE_SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
@@ -221,7 +222,7 @@ def _coworld_game_spec(coworld: CoworldSeedInfo) -> GameSeedSpec:
                 commissioner_config={
                     "default_env_config_names": env_config_names,
                     "default_execution_backend": "dispatch",
-                    "minimum_champions": coworld.player_count,
+                    "minimum_champions": min(MIN_SEEDED_COWORLD_CHAMPIONS, coworld.player_count),
                     "schedule_interval_minutes": 30,
                     "stages": [
                         {"label": "Round", "num_episodes": 1, "min_episodes_per_entrant": 1},
