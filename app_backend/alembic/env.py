@@ -33,7 +33,10 @@ if config.config_file_name is not None:
 # for 'autogenerate' support
 target_metadata = SQLModel.metadata
 
-# Temp: ignore Prisma copied tables until Alembic owns migrations
+# SHARED DATABASE: Prisma (softmax.com) and Alembic (app_backend) run migrations
+# on the same PostgreSQL database into separate tables. Any new model/table added
+# to web/softmax.com/prisma/schema.prisma MUST be added to this exclusion set,
+# otherwise Alembic autogenerate will try to drop it.
 PRISMA_TABLES = {
     "User",
     "MachineToken",

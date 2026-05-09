@@ -1,3 +1,8 @@
+// SHARED DATABASE: Prisma and Alembic (app_backend) run migrations on the same
+// PostgreSQL database. Any new model added here MUST also be added to the
+// PRISMA_TABLES exclusion set in app_backend/alembic/env.py, otherwise Alembic
+// autogenerate will try to drop the table.
+
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
