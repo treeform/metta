@@ -1,0 +1,268 @@
+# Training Jobs
+
+## Usage
+
+```bash
+./devops/skypilot/launch.py <TOOL_PATH> run=<RUN_ID> [COMMAND_ARGS...] [OPTIONS]
+```
+
+### Required Parameters
+
+- `TOOL_PATH`: The main command to execute (e.g., `arena.train`, `arena.evaluate`)
+- `run=<RUN_ID>`: Unique identifier for the run (will be generated automatically if not provided)
+
+### Optional Parameters
+
+For a complete list of optional parameters and their descriptions, use:
+
+```bash
+./devops/skypilot/launch.py --help
+```
+
+Note that launching jobs requires a repo with pushed commits (unless using `--skip-git-check`)
+
+## Examples
+
+### Basic Usage
+
+1. **Launch a training run with default parameters:**
+
+   ```bash
+   devops/skypilot/launch.py arena.train run=my_experiment_001
+   ```
+
+2. **Launch with custom hyperparameters:**
+   ```bash
+   devops/skypilot/launch.py arena.train run=my_experiment_002 trainer.lr=0.001
+   ```
+
+Refer to `./tools/run.py` for more examples of run parameters.
+
+### Resource Configuration
+
+3. **Use multiple GPUs:**
+
+   ```bash
+   devops/skypilot/launch.py arena.train run=gpu_experiment --gpus 4
+   ```
+
+4. **Multi-node training:**
+
+   ```bash
+   devops/skypilot/launch.py arena.train run=distributed_training --nodes 2 --gpus 8
+   ```
+
+5. **Use on-demand instances (more reliable but costlier):**
+   ```bash
+   devops/skypilot/launch.py arena.train run=critical_experiment --no-spot
+   ```
+
+### Time Management
+
+6. **Quick 30-minute experiment:**
+
+   ```bash
+   devops/skypilot/launch.py arena.train run=quick_test --max-runtime-hours 0.5
+   ```
+
+7. **Long-running job with 8-hour limit:**
+   ```bash
+   devops/skypilot/launch.py arena.train run=long_experiment ---max-runtime-hours 8 --gpus 2
+   ```
+
+### Advanced Usage
+
+8. **Launch multiple identical experiments:**
+
+   ```bash
+   devops/skypilot/launch.py arena.train run=ablation_study --copies 5 ---max-runtime-hours 2
+   ```
+
+9. **Use specific git commit:**
+
+   ```bash
+   devops/skypilot/launch.py arena.train run=reproducible_exp --git-ref abc123def
+   ```
+
+10. **Preview configuration before launching:**
+    ```bash
+    devops/skypilot/launch.py arena.train run=test_config --confirm
+    ```
+
+The `--confirm` flag displays a detailed job summary before launching:
+
+```sh
+============================================================
+Job details:
+============================================================
+Name: my_experiment_001
+GPUs: 1x A10G
+CPUs: 8+
+Spot Instances: Yes
+Auto-termination: 2h
+Git Reference: 56e04aa725000f186ec1bb2de84b359b4f273947
+------------------------------------------------------------
+Command: train
+Task Arguments:
+1. training_env.curriculum=env/mettagrid/curriculum/navigation
+2. trainer.optimizer.learning_rate=0.001
+============================================================
+Should we launch this task? (Y/n):
+```
+
+11. **Dry run:**
+    ```bash
+    devops/skypilot/launch.py arena.train run=test_config --dry-run
+    ```
+
+The `--dry-run` flag allows you to preview the configuration that will be used before launching.
+
+It will output the complete YAML configuration that would be used for the deployment, including:
+
+- Resource specifications (cloud provider, instance types, GPUs)
+- Docker configurations
+- Environment variables
+- File mounts
+- Setup and run commands
+
+## Job Management
+
+### Viewing Jobs
+
+```bash
+# List all jobs with status
+uv run sky jobs queue
+
+# View job logs
+uv run sky jobs logs <JOB_ID>
+
+# View controller logs (for debugging)
+uv run sky jobs logs <JOB_ID> --controller
+
+# Stream logs in real-time
+uv run sky jobs logs <JOB_ID> --follow
+```
+
+### Canceling Jobs
+
+```bash
+# Cancel a specific job
+uv run sky jobs cancel <JOB_ID>
+
+# Cancel all jobs
+uv run sky jobs cancel --all
+
+# Cancel jobs by name pattern
+uv run sky jobs cancel -n "experiment_*"
+```
+
+### Job Status
+
+Jobs can have the following statuses:
+
+- `PENDING`: Waiting for resources
+- `RUNNING`: Currently executing
+- `SUCCEEDED`: Completed successfully
+- `FAILED`: Terminated with error
+- `CANCELLED`: Manually cancelled
+
+## Shell Aliases
+
+To streamline your workflow, we provide a script to set shell aliases for common SkyPilot operations. It also sets
+`AWS_PROFILE=softmax` automatically.
+
+To add these aliases temporarily:
+
+```bash
+source ./devops/skypilot/setup_shell.sh
+```
+
+To add them permanently, add the source command to your shell profile:
+
+```bash
+# For bash users:
+echo "source /path/to/your/project/devops/skypilot/setup_shell.sh" >> ~/.bashrc
+
+# For zsh users:
+echo "source /path/to/your/project/devops/skypilot/setup_shell.sh" >> ~/.zshrc
+
+# For fish users:
+echo "source /path/to/your/project/devops/skypilot/setup_shell.sh" >> ~/.config/fish/config.fish
+```
+
+### Available Aliases
+
+#### Job Queue Management
+
+- `jj` - List active jobs (skips finished jobs)
+- `jqa` - List all jobs including finished ones
+
+#### Job Control
+
+- `jk <JOB_ID>` - Cancel a job
+- `jka` - Cancel all jobs
+
+#### Logs
+
+- `jl <JOB_ID>` - View job logs
+- `jlc <JOB_ID>` - View controller logs (useful for debugging)
+- `jll` - View logs for the most recent job
+- `jllc` - View controller logs for the most recent job
+
+#### Launching
+
+- `lt <TOOL_PATH> run=<NAME>` - Quick launch training jobs
+  ```bash
+  lt arena.train run=my_experiment_001  # Equivalent to: ./devops/skypilot/launch.py arena.train run=my_experiment_001
+  ```
+
+## Configuration
+
+The script uses `./devops/skypilot/config/skypilot_run.yaml` as the base configuration. This file defines:
+
+- Default resource requirements (CPU, GPU, memory)
+- Docker image settings
+- Environment variables
+- Setup and run scripts
+
+### Environment Variables
+
+The following environment variables are automatically set:
+
+- `METTA_RUN_ID`: The run identifier
+- `METTA_GIT_REF`: Git commit hash being used
+
+### Debug Commands
+
+```bash
+# Check cluster status
+uv run sky status
+
+# View detailed resource availability
+uv run sky show-gpus
+
+# Check SkyPilot configuration
+uv run sky check
+
+# View job details
+uv run sky jobs queue -a
+```
+
+## Best Practices
+
+1. **Use descriptive run IDs**: Include date, user name, experiment type, and key parameters
+
+   ```bash
+   lt arena.train run=2024_01_15_bert_lr_sweep_001
+   ```
+
+2. **Set appropriate timeouts**: Always use `---max-runtime-hours` to prevent runaway costs
+
+3. **Use confirmation for important jobs**: Add `--confirm` to review the job details including GPU allocation, spot
+   instance usage, and all command arguments
+
+4. **Monitor actively**: Check job status regularly, especially for long-running jobs
+
+5. **Clean up resources**: Cancel failed jobs and shut down unused sandboxes
+
+6. **Use sandboxes wisely**: Stop sandboxes when not in use to save costs, and delete old sandboxes you no longer need

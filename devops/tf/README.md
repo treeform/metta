@@ -1,27 +1,42 @@
-# devops/tf
+# Terraform (OpenTofu)
 
-Each directory here is an OpenTofu (Terraform) stack. Most are managed by Spacelift; `*-bootstrap` directories are not (see below).
+Infrastructure as code for the Softmax AWS organization.
 
-# Spacelift
+- **AWS access portal:** https://softmaxx.awsapps.com/start/
+- **Spacelift:** https://metta-ai.app.spacelift.io/
+- **Cloud Infra project in Asana:** https://app.asana.com/1/1209016784099267/project/1212309302597911/list/1212310006016782
+- **Internal links:** https://home.softmax-research.net/
 
-## Workflow
+## AWS Organization
 
-1. Update terraform files, push a PR.
-2. Check the planned changes in GitHub checks (under **spacelift.io** section).
-3. Apply the stack from the PR run (promote the planned run in Spacelift or click **Deploy** on the GitHub check).
+We have a multi-account AWS org managed through IAM Identity Center (SSO). The org root account holds IAM Identity
+Center; production services run in a separate "Softmax Infrastructure" account. Other accounts isolate workloads
+(tournament execution, sandboxes, artifacts, etc.).
+
+SSO permission sets and group assignments are mostly configured manually in the AWS console. The `sso/` stack manages
+a subset of these, but is not the source of truth for all access.
+
+## How Stacks Work
+
+Each directory here is an OpenTofu stack. Spacelift runs plan/apply automatically:
+
+1. Push a PR with terraform changes.
+2. Check the planned output in GitHub checks (under **spacelift.io**).
+3. Apply from the PR run (promote in Spacelift or click **Deploy** on the GitHub check).
 4. Merge the PR.
 
 For faster iteration, use `spacectl stack local-preview` (requires **Local Preview** enabled in stack settings).
 
-## Creating new stacks
+### Creating a new stack
 
 - Register the stack in Spacelift using the latest OpenTofu.
-- If the stack includes AWS resources, attach the cloud integration (**Stack Settings → Integrations**).
+- If the stack targets AWS, attach the cloud integration (**Stack Settings → Integrations**).
 - Enable **Local Preview** and **Allow run promotion** under **Stack Settings → Behavior**.
 
-# Bootstrap stacks
+### Bootstrap stacks
 
-Directories named `*-bootstrap` are not managed by Spacelift. They are applied manually with local state:
+Directories named `*-bootstrap` are applied manually with local state — they create the IAM roles that Spacelift itself
+needs to manage a given account:
 
 ```bash
 cd devops/tf/<name>-bootstrap
@@ -29,4 +44,10 @@ tofu init
 tofu apply
 ```
 
-This is a hack (state lives on whoever's machine ran it last), but it's how we bootstrap resources that Spacelift itself depends on. TODO - move to Control Tower or store state on S3, check Asana.
+State lives on whoever ran it last. This is a known hack — see Asana for plans to improve it.
+
+## Relationship to EKS / Helm
+
+Terraform provisions the underlying infrastructure (VPCs, EKS clusters, IAM roles, etc.). The actual application
+deployments live in `devops/charts/` and are managed by ArgoCD, which is a separate layer on top of what Terraform
+sets up.
