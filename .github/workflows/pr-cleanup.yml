@@ -28,6 +28,7 @@ jobs:
       - name: Setup Environment
         uses: ./.github/actions/setup-environment
         with:
+          github-token: ${{ secrets.CORTEX_SYNC_PAT }}
           uv-sync-args: "--no-dev"
 
       - name: Configure AWS credentials
