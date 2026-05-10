@@ -9,7 +9,7 @@ import {
   PoliciesAndAgents,
 } from "@observatory-app/episodes/[episodeId]/PoliciesAndAgents";
 import { Card } from "@observatory/components/Card";
-import { CommandItem } from "@observatory/components/CommandItem";
+import { CoworldReplayFrame } from "@observatory/components/CoworldReplayFrame";
 import { ReplayViewer } from "@observatory/components/ReplayViewer";
 import { SmallHeader } from "@observatory/components/SmallHeader";
 import { TagList } from "@observatory/components/TagList";
@@ -235,10 +235,20 @@ export function EpisodeRequestDetail({ requestId }: { requestId: string }) {
       {episodeId &&
         (episode ? (
           coworldId && episode.replay_url ? (
-            <CommandItem
-              label="View replay"
-              command={`uv run cogames coworld replay ${coworldId} ${episode.replay_url}`}
-            />
+            <div className="space-y-2">
+              <CoworldReplayFrame
+                coworldId={coworldId}
+                replayUri={episode.replay_url}
+              />
+              {jobId ? (
+                <a
+                  href={`/api/observatory/jobs/${jobId}/artifacts/replay`}
+                  className="text-sm text-[var(--accent-strong)] hover:underline"
+                >
+                  Download Replay
+                </a>
+              ) : null}
+            </div>
           ) : isCoworldEpisode ? (
             <div className="text-[11px] text-[var(--fg-muted)]">
               No replay available.

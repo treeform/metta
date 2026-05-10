@@ -299,6 +299,10 @@ const COWORLD_EPISODE_REQUEST = {
 const COWORLD_EPISODE_RESPONSES = new Map<string, unknown>([
   ...FETCH_RESPONSES,
   ["/api/observatory/v2/episode-requests?limit=200", [COWORLD_EPISODE_REQUEST]],
+  [
+    "/api/observatory/v2/coworlds/replays/session",
+    { viewer_url: "https://coworld-replay-test.softmax-research.net/replay" },
+  ],
 ]);
 
 const LEAGUES_ORDER_RESPONSES = new Map<string, unknown>([
@@ -540,7 +544,7 @@ describe("V2Explorer", () => {
     ).toHaveLength(2);
   });
 
-  it("shows a Coworld replay command instead of the inline replay viewer", async () => {
+  it("shows the hosted Coworld replay viewer", async () => {
     stubLocalStorage();
     const fetchMock = stubFetch(COWORLD_EPISODE_RESPONSES);
     const repo = {
@@ -572,12 +576,15 @@ describe("V2Explorer", () => {
         offset: 0,
       }),
     );
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(17));
+    expect(screen.getByTitle("Coworld replay").getAttribute("src")).toBe(
+      "https://coworld-replay-test.softmax-research.net/replay",
+    );
     expect(
-      screen.getByText(
+      screen.queryByText(
         "uv run cogames coworld replay cow_123 https://replays.example.com/replay.json.z",
       ),
-    ).toBeTruthy();
-    expect(screen.queryByTitle("Episode replay")).toBeNull();
+    ).toBeNull();
   });
 
   it("orders leagues newest first on the leagues tab", async () => {

@@ -33,7 +33,7 @@ describe("CoworldReplayFrame", () => {
       );
     });
     expect(screen.getByTitle("Coworld replay").getAttribute("sandbox")).toBe(
-      "allow-scripts",
+      "allow-scripts allow-same-origin",
     );
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/observatory/v2/coworlds/replays/session",

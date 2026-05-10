@@ -71,7 +71,8 @@ export const CoworldReplayFrame: FC<CoworldReplayFrameProps> = ({
           src={viewerUrl}
           title="Coworld replay"
           className="h-full w-full"
-          sandbox="allow-scripts"
+          sandbox="allow-scripts allow-same-origin"
+          allowFullScreen
           referrerPolicy="no-referrer"
         />
       </div>
