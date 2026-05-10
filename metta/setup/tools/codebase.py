@@ -14,6 +14,7 @@ app = typer.Typer(
 
 MARKER_START = "<!-- FOLDER_DIAGRAM_START -->"
 MARKER_END = "<!-- FOLDER_DIAGRAM_END -->"
+FOLDER_DIAGRAM_PATH = "docs/folder-hierarchy.md"
 
 
 def _parse_folders() -> list[str]:
@@ -54,11 +55,11 @@ def _generate_mermaid(folders: list[str]) -> str:
 
 @app.command("generate-folder-diagram")
 def generate_folder_diagram(
-    print_only: bool = typer.Option(False, "--print", help="Print diagram without updating README"),
+    print_only: bool = typer.Option(False, "--print", help="Print diagram without updating docs"),
 ):
-    """Generate folder hierarchy diagram from .importlinter and update README.md."""
+    """Generate folder hierarchy diagram from .importlinter and update docs/folder-hierarchy.md."""
     repo_root = get_repo_root()
-    readme_path = repo_root / "README.md"
+    doc_path = repo_root / FOLDER_DIAGRAM_PATH
 
     folders = _parse_folders()
     mermaid = _generate_mermaid(folders)
@@ -67,12 +68,10 @@ def generate_folder_diagram(
         typer.echo(mermaid)
         raise typer.Exit(0)
 
-    content = readme_path.read_text()
+    content = doc_path.read_text()
 
     if MARKER_START not in content:
-        typer.echo(f"Marker '{MARKER_START}' not found in README.md")
-        typer.echo("Add the following to README.md where you want the diagram:")
-        typer.echo(f"\n{MARKER_START}\n{MARKER_END}")
+        typer.echo(f"Marker '{MARKER_START}' not found in docs/folder-hierarchy.md")
         raise typer.Exit(1)
 
     pattern = re.compile(
@@ -84,10 +83,10 @@ def generate_folder_diagram(
     new_content = pattern.sub(replacement, content)
 
     if new_content != content:
-        readme_path.write_text(new_content)
-        typer.echo("Updated README.md with folder diagram")
+        doc_path.write_text(new_content)
+        typer.echo("Updated docs/folder-hierarchy.md with folder diagram")
     else:
-        typer.echo("README.md already up to date")
+        typer.echo("docs/folder-hierarchy.md already up to date")
 
 
 def _find_agents_md_files(repo_root: Path) -> list[Path]:

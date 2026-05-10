@@ -101,6 +101,50 @@ Notes:
 ./tools/run.py train arena --print-effective-config run=test
 ```
 
+## Defining Your Own Tasks
+
+A "task" is a Python function that returns a Tool configuration. The runner loads it by name and runs its `invoke()`
+method.
+
+- Write a function that returns a Tool (`TrainTool`, `EvaluateTool`, `PlayTool`, or `ReplayTool`).
+- Place it anywhere importable (for personal use, `recipes/experiment/user/<your_file>.py` is convenient).
+- The function name becomes the task name you invoke.
+
+Minimal example:
+
+```python
+# recipes/experiment/user/my_tasks.py
+from metta.rl.training import EvaluatorConfig, TrainingEnvironmentConfig
+from metta.sim.simulation_config import SimulationConfig
+from metta.tools.train import TrainTool
+from mettagrid.builder.envs import make_arena
+
+
+def my_train() -> TrainTool:
+    return TrainTool(
+        training_env=TrainingEnvironmentConfig(),
+        evaluator=EvaluatorConfig(
+            simulations=[
+                SimulationConfig(
+                    suite="arena", name="arena/basic", env=make_arena(num_agents=6)
+                )
+            ]
+        ),
+    )
+```
+
+Run it:
+
+```bash
+./tools/run.py recipes.experiment.user.my_tasks.my_train run=local.me.1 system.device=cpu wandb.enabled=false
+```
+
+Notes:
+
+- Tasks can also be Tool subclasses (subclasses of `metta.common.tool.Tool`)
+- The runner classifies arguments as function parameters vs configuration overrides automatically
+- Use `--verbose` to see how arguments are classified
+
 ## Core Workflows
 
 ### Training and Evaluation Pipeline
