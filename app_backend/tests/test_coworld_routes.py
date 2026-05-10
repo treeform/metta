@@ -160,6 +160,45 @@ async def test_coworld_manifest_download_reports_known_images_without_public_uri
     assert "public image(s) are not ready" in response.json()["detail"]
 
 
+async def test_coworld_upload_rejects_image_ids_not_owned_by_user(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    async with db_session() as session:
+        game_image = ContainerImage(
+            user_id="other@example.com",
+            name="paintarena",
+            version=1,
+            ecr_repository="cogames/other/paintarena",
+            ecr_tag="v1",
+            image_digest="sha256:digest",
+            status=ContainerImageStatus.READY,
+        )
+        player_image = ContainerImage(
+            user_id="other@example.com",
+            name="player",
+            version=1,
+            ecr_repository="cogames/other/player",
+            ecr_tag="v1",
+            image_digest="sha256:digest",
+            status=ContainerImageStatus.READY,
+        )
+        session.add(game_image)
+        session.add(player_image)
+        await session.commit()
+        await session.refresh(game_image)
+        await session.refresh(player_image)
+
+    response = test_client.post(
+        "/v2/coworlds/upload",
+        json={"manifest": _stored_manifest(game_image.container_image_id, player_image.container_image_id)},
+        headers=regular_headers,
+    )
+
+    assert response.status_code == 400
+    assert "not owned by user or do not exist" in response.json()["detail"]
+
+
 async def test_coworld_upload_rejects_invalid_manifest_metadata(
     test_client: TestClient,
     regular_headers: dict[str, str],
@@ -374,11 +413,11 @@ async def test_coworld_replay_session_resolves_stored_image_ids_for_runner(
     ensured_repositories: list[str] = []
     dispatched: list[CoworldManifest] = []
     monkeypatch.setattr(
-        "metta.app_backend.routes.coworld_job_payloads._artifacts_registry",
+        "metta.app_backend.coworld.manifest_images._artifacts_registry",
         lambda: "123456789012.dkr.ecr.us-east-1.amazonaws.com",
     )
     monkeypatch.setattr(
-        "metta.app_backend.routes.coworld_job_payloads.ensure_ecr_pull_policy",
+        "metta.app_backend.coworld.manifest_images.ensure_ecr_pull_policy",
         lambda repository: ensured_repositories.append(repository),
     )
 

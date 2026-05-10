@@ -31,6 +31,8 @@ Coworld upload keeps image identity separate from registry location:
 
 `upload-coworld` only pushes to the private upload destination returned by `/v2/container_images/upload`. It rewrites the
 submitted manifest to `container_image_id` references, then posts that standalone manifest to `/v2/coworlds/upload`.
+The upload route validates that every referenced `container_image_id` belongs to the submitting user and is ready before
+storing the manifest.
 
 The public mirror is backend-owned but not inline with upload completion. `/v2/container_images/upload/complete` records
 the private ECR digest and marks the image ready. A singleton `coworld-image-publisher` deployment scans ready container
@@ -39,11 +41,18 @@ records `ContainerImage.public_image_uri`. The mirrored manifest is tagged with 
 keeps ECR Public serving the image through the registry API while the stored public URI remains digest-pinned. Failed
 copies leave the row unpublished so the worker retries later.
 
-Public Coworld downloads are resolved at read time. `GET /v2/coworlds/{id}` returns the stored manifest with known
-Softmax `container_image_id` references replaced by their recorded public digest URIs. External image references pass through.
-If a referenced Softmax image has not been mirrored yet, the endpoint returns `409` instead of exposing a private ECR URI.
-CLI commands that accept a manifest URI also accept a bare `cow_...` ID and resolve it through this endpoint using the
-configured Observatory server.
+Stored manifests are never passed directly across runtime or public boundaries. `coworld/manifest_images.py` is the
+single resolver for Softmax-managed manifest image references:
+
+- `target="public"` replaces `container_image_id` values with recorded public digest URIs. `GET /v2/coworlds/{id}` uses
+  this mode; if a referenced Softmax image has not been mirrored yet, the endpoint returns `409` instead of exposing a
+  private ECR URI.
+- `target="runner"` replaces `container_image_id` values with private pull-registry digest URIs and ensures ECR pull
+  permissions for those repositories. Coworld episode jobs and hosted replay jobs both use this mode.
+- External image references pass through in both modes.
+
+CLI commands that accept a manifest URI also accept a bare `cow_...` ID and resolve it through `GET /v2/coworlds/{id}`
+using the configured Observatory server.
 
 ECR private repositories cannot be made public in place. ECR Public is a separate registry, so Observatory must mirror
 images into it before anonymous clients can pull them.
@@ -130,10 +139,8 @@ The hosted replay path is:
 1. Episode details link to `/observatory/coworld-replays/<coworld-id>?replay_uri=<replay-uri>` when a Coworld episode
    has a replay URL.
 2. `CoworldReplayFrame` posts `{coworld_id, replay_uri}` to `/v2/coworlds/replays/session`.
-3. `routes/coworld_routes.py` loads the Coworld row, hydrates the stored manifest for the runner, and calls
-   `create_coworld_replay_session`. Hydration uses the same private image resolution as normal Coworld episode jobs:
-   stored Softmax `container_image_id` references become private pull-registry digest URIs, and ECR pull permissions are
-   ensured for those repositories.
+3. `routes/coworld_routes.py` loads the Coworld row, resolves the stored manifest with `target="runner"`, and calls
+   `create_coworld_replay_session`.
 4. `job_runner/dispatcher.py` creates a short-lived Kubernetes Job named `coworld-replay-<session-id>`. The job runs
    `coworld-init-replay` first to download and decompress the replay into `/coworld/replay.json`, then runs
    `manifest.game.runnable` with `COGAME_LOAD_REPLAY_URI=file:///coworld/replay.json`.

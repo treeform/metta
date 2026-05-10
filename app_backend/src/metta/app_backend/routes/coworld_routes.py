@@ -2,7 +2,6 @@ import asyncio
 import hashlib
 import json
 import ssl
-from copy import deepcopy
 from typing import Any
 from uuid import UUID
 
@@ -15,11 +14,10 @@ from sqlmodel import col, select
 
 from cogames.coworld.types import CoworldManifest
 from metta.app_backend.auth import AuthContext, no_auth, require_auth
+from metta.app_backend.coworld.manifest_images import resolve_coworld_manifest, validate_stored_coworld_manifest_images
 from metta.app_backend.database import db_session
 from metta.app_backend.job_runner.dispatcher import coworld_replay_proxy_target, create_coworld_replay_session
-from metta.app_backend.models.container_images import ContainerImage, ContainerImageId
 from metta.app_backend.route_logger import timed_http_handler
-from metta.app_backend.routes.coworld_job_payloads import hydrate_coworld_manifest_for_runner
 from metta.app_backend.routes.docs_routes import public_api
 from metta.app_backend.v2.models import Coworld, CoworldId, CoworldPublic
 
@@ -89,59 +87,6 @@ def _manifest_hash(body: bytes) -> str:
     return f"sha256:{hashlib.sha256(body).hexdigest()}"
 
 
-def _is_container_image_id(image: str) -> bool:
-    return image.startswith(ContainerImageId.prefix)
-
-
-def _container_image_ids(value: Any) -> set[ContainerImageId]:
-    if isinstance(value, str):
-        return {ContainerImageId(value)} if _is_container_image_id(value) else set()
-    if isinstance(value, list):
-        return set().union(*(_container_image_ids(item) for item in value))
-    if isinstance(value, dict):
-        return set().union(*(_container_image_ids(item) for item in value.values()))
-    return set()
-
-
-def _replace_container_image_ids(value: Any, replacements: dict[ContainerImageId, str | None]) -> Any:
-    if isinstance(value, str) and _is_container_image_id(value):
-        return replacements[ContainerImageId(value)]
-    if isinstance(value, list):
-        for index, item in enumerate(value):
-            value[index] = _replace_container_image_ids(item, replacements)
-    if isinstance(value, dict):
-        for key, item in value.items():
-            value[key] = _replace_container_image_ids(item, replacements)
-    return value
-
-
-async def _manifest_with_public_images(manifest: dict[str, Any], user_id: str) -> dict[str, Any]:
-    CoworldManifest.model_validate(manifest)
-    upload_manifest = deepcopy(manifest)
-    image_ids = _container_image_ids(upload_manifest)
-    if not image_ids:
-        return upload_manifest
-
-    async with db_session() as session:
-        images = (
-            await session.execute(
-                select(ContainerImage).where(
-                    col(ContainerImage.user_id) == user_id,
-                    col(ContainerImage.container_image_id).in_(sorted(image_ids)),
-                )
-            )
-        ).scalars()
-
-    public_images = {image.container_image_id: image.public_image_uri for image in images}
-    missing = sorted(
-        image_id for image_id in image_ids if image_id not in public_images or public_images[image_id] is None
-    )
-    if missing:
-        raise HTTPException(status_code=409, detail=f"Coworld public image(s) are not ready: {missing}")
-
-    return _replace_container_image_ids(upload_manifest, public_images)
-
-
 @public_api
 def create_coworld_router() -> APIRouter:
     router = APIRouter(prefix="/v2/coworlds", tags=["coworlds"])
@@ -184,7 +129,7 @@ def create_coworld_router() -> APIRouter:
             id=coworld.coworld_id,
             name=coworld.name,
             version=coworld.version,
-            manifest=await _manifest_with_public_images(coworld.manifest, coworld.user_id),
+            manifest=await resolve_coworld_manifest(coworld, "public"),
             manifest_hash=coworld.manifest_hash,
             size_bytes=coworld.size_bytes,
         )
@@ -204,6 +149,7 @@ def create_coworld_router() -> APIRouter:
                 f"Coworld manifest too large: {size_bytes / 1024:.0f} KB "
                 f"(max {MAX_COWORLD_MANIFEST_SIZE_BYTES // 1024} KB)",
             )
+        await validate_stored_coworld_manifest_images(request.manifest, user.id)
 
         digest = _manifest_hash(body)
         async with db_session() as session:
@@ -269,7 +215,7 @@ def create_coworld_router() -> APIRouter:
         if coworld is None:
             raise HTTPException(status_code=404, detail=f"Coworld {request.coworld_id} not found")
 
-        manifest = CoworldManifest.model_validate(await hydrate_coworld_manifest_for_runner(coworld))
+        manifest = CoworldManifest.model_validate(await resolve_coworld_manifest(coworld, "runner"))
         viewer_url = await asyncio.to_thread(create_coworld_replay_session, manifest, request.replay_uri)
         return CoworldReplaySessionResponse(viewer_url=viewer_url)
 

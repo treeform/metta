@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from sqlmodel import select
 
 from metta.app_backend.clients.stats_client import StatsClient
+from metta.app_backend.coworld import manifest_images
 from metta.app_backend.database import db_session
 from metta.app_backend.episode_runner_images import build_episode_runner_compat_image
 from metta.app_backend.models.container_images import ContainerImage, ContainerImageId, ContainerImageStatus
@@ -419,12 +420,23 @@ class TestEpisodeJobRoutes:
             lambda: "123456789012.dkr.ecr.us-east-1.amazonaws.com",
         )
         monkeypatch.setattr(
+            manifest_images,
+            "_artifacts_registry",
+            lambda: "123456789012.dkr.ecr.us-east-1.amazonaws.com",
+        )
+        monkeypatch.setattr(
             coworld_job_payloads,
+            "get_dispatch_config",
+            lambda: SimpleNamespace(ARTIFACTS_ECR_PULL_REGISTRY="localhost.localstack.cloud:4510"),
+        )
+        monkeypatch.setattr(
+            manifest_images,
             "get_dispatch_config",
             lambda: SimpleNamespace(ARTIFACTS_ECR_PULL_REGISTRY="localhost.localstack.cloud:4510"),
         )
         pull_policy_repositories: list[str] = []
         monkeypatch.setattr(coworld_job_payloads, "ensure_ecr_pull_policy", pull_policy_repositories.append)
+        monkeypatch.setattr(manifest_images, "ensure_ecr_pull_policy", pull_policy_repositories.append)
 
         async def create_coworld_image() -> tuple[str, ContainerImageId]:
             async with db_session() as session:
@@ -480,13 +492,19 @@ class TestEpisodeJobRoutes:
                     version="0.1.0",
                     manifest={
                         "game": {
+                            "name": "paintarena",
+                            "version": "0.1.0",
+                            "description": "Paintarena test manifest",
+                            "owner": "regular@example.com",
                             "runnable": {
                                 "type": "game",
                                 "image": str(game_image.container_image_id),
                                 "run": ["python", "/app/game/server.py"],
                                 "env": {"HELPER_IMAGE": str(grader_image.container_image_id)},
                             },
+                            "config_schema": {"type": "object"},
                             "results_schema": {"type": "object"},
+                            "protocols": {"player": "player docs", "global": "global docs"},
                         },
                         "player": [
                             {
@@ -511,8 +529,13 @@ class TestEpisodeJobRoutes:
                                 "id": "paintarena-default",
                                 "name": "Paint Arena Default",
                                 "game_config": {"width": 12, "height": 8},
+                                "description": "Default arena.",
                             }
                         ],
+                        "certification": {
+                            "game_config": {"width": 12, "height": 8},
+                            "players": [{"player_id": "sweep-painter"}],
+                        },
                     },
                     manifest_hash=f"sha256:{uuid4().hex}",
                     size_bytes=123,
@@ -566,12 +589,12 @@ class TestEpisodeJobRoutes:
             == "localhost.localstack.cloud:4510/cogames/grader@sha256:grader-digest"
         )
         assert stored_job.job["policy_names"][0].startswith("paintarena-policy-")
-        assert pull_policy_repositories == [
+        assert set(pull_policy_repositories) == {
             "cogames/game",
             "cogames/player",
             "cogames/grader",
             "cogames/regular-example.com-3340bcead57d/paintarena-player",
-        ]
+        }
         assert stored_job.job["players"] == [
             {
                 "type": "player",
