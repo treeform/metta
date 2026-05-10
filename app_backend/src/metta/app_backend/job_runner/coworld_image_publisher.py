@@ -39,6 +39,16 @@ class OciImageManifest(BaseModel):
     layers: list[OciDescriptor]
 
 
+class EcrPublicImageDetail(BaseModel):
+    imageDigest: str
+    imageTags: list[str] = []
+
+
+class EcrPublicImagesPage(BaseModel):
+    imageDetails: list[EcrPublicImageDetail]
+    nextToken: str | None = None
+
+
 def _artifacts_public_ecr_client():
     cfg = get_dispatch_config()
     credentials = _assume_artifacts_role()
@@ -92,6 +102,21 @@ def _upload_public_layer(source_ecr, public_ecr, source_repository: str, public_
             public_ecr.abort_layer_upload(repositoryName=public_repository, uploadId=upload_id)
 
 
+def _public_image_digest_for_tag(public_ecr, repository: str, tag: str) -> str | None:
+    next_token = None
+    while True:
+        request = {"repositoryName": repository, "maxResults": 1000}
+        if next_token is not None:
+            request["nextToken"] = next_token
+        page = EcrPublicImagesPage.model_validate(public_ecr.describe_images(**request))
+        for image_detail in page.imageDetails:
+            if tag in image_detail.imageTags:
+                return image_detail.imageDigest
+        next_token = page.nextToken
+        if next_token is None:
+            return None
+
+
 def _mirror_image_manifest_to_public_ecr(
     source_ecr,
     public_ecr,
@@ -102,6 +127,15 @@ def _mirror_image_manifest_to_public_ecr(
 ) -> str:
     batch = source_ecr.batch_get_image(repositoryName=source_repository, imageIds=[{"imageTag": source_tag}])
     image = batch["images"][0]
+    source_digest = image["imageId"]["imageDigest"]
+    public_digest = _public_image_digest_for_tag(public_ecr, public_repository, public_tag)
+    if public_digest is not None:
+        if public_digest != source_digest:
+            raise ValueError(
+                f"Public ECR tag {public_repository}:{public_tag} points at {public_digest}, expected {source_digest}"
+            )
+        return public_digest
+
     image_manifest = image["imageManifest"]
     manifest = OciImageManifest.model_validate_json(image_manifest)
     digests = [manifest.config.digest, *(layer.digest for layer in manifest.layers)]

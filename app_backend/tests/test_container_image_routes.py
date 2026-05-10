@@ -327,33 +327,42 @@ async def test_uploaded_image_digest_returns_ecr_digest(monkeypatch: pytest.Monk
     assert container_image_routes._uploaded_image_digest("repo", "v1") == "sha256:image-digest"
 
 
-async def test_mirror_image_manifest_to_public_ecr_copies_blobs(monkeypatch: pytest.MonkeyPatch) -> None:
-    manifest = json.dumps(
+def _oci_manifest(layer_digest: str | None = None) -> str:
+    layers = []
+    if layer_digest is not None:
+        layers.append(
+            {
+                "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+                "digest": layer_digest,
+            }
+        )
+    return json.dumps(
         {
             "schemaVersion": 2,
-            "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
             "config": {
                 "mediaType": "application/vnd.docker.container.image.v1+json",
                 "digest": "sha256:config",
-                "size": 6,
             },
-            "layers": [
-                {
-                    "mediaType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
-                    "digest": "sha256:layer",
-                    "size": 5,
-                }
-            ],
+            "layers": layers,
         }
     )
 
-    class FakeSourceEcr:
-        def batch_get_image(self, **kwargs):
-            assert kwargs == {"repositoryName": "private/repo", "imageIds": [{"imageTag": "v1"}]}
-            return {"images": [{"imageManifest": manifest}]}
 
-        def get_download_url_for_layer(self, **kwargs):
-            return {"downloadUrl": f"https://layers.example/{kwargs['layerDigest']}"}
+class FakeSourceEcr:
+    def __init__(self, manifest: str, image_digest: str = "sha256:public") -> None:
+        self._manifest = manifest
+        self._image_digest = image_digest
+
+    def batch_get_image(self, **kwargs):
+        assert kwargs == {"repositoryName": "private/repo", "imageIds": [{"imageTag": "v1"}]}
+        return {"images": [{"imageId": {"imageDigest": self._image_digest}, "imageManifest": self._manifest}]}
+
+    def get_download_url_for_layer(self, **kwargs):
+        return {"downloadUrl": f"https://layers.example/{kwargs['layerDigest']}"}
+
+
+async def test_mirror_image_manifest_to_public_ecr_copies_blobs(monkeypatch: pytest.MonkeyPatch) -> None:
+    manifest = _oci_manifest("sha256:layer")
 
     class FakePublicEcr:
         uploaded_digests: list[str]
@@ -363,6 +372,10 @@ async def test_mirror_image_manifest_to_public_ecr_copies_blobs(monkeypatch: pyt
 
         def batch_check_layer_availability(self, **kwargs):
             return {"layers": []}
+
+        def describe_images(self, **kwargs):
+            assert kwargs == {"repositoryName": "cogames", "maxResults": 1000}
+            return {"imageDetails": []}
 
         def initiate_layer_upload(self, **kwargs):
             assert kwargs["repositoryName"] == "cogames"
@@ -404,7 +417,7 @@ async def test_mirror_image_manifest_to_public_ecr_copies_blobs(monkeypatch: pyt
     monkeypatch.setattr(coworld_image_publisher.urllib.request, "urlopen", urlopen)
 
     public_digest = coworld_image_publisher._mirror_image_manifest_to_public_ecr(
-        FakeSourceEcr(),
+        FakeSourceEcr(manifest),
         public_ecr,
         "private/repo",
         "v1",
@@ -414,6 +427,58 @@ async def test_mirror_image_manifest_to_public_ecr_copies_blobs(monkeypatch: pyt
 
     assert public_digest == "sha256:public"
     assert public_ecr.uploaded_digests == ["sha256:config", "sha256:layer"]
+
+
+async def test_mirror_image_manifest_to_public_ecr_reuses_existing_public_tag() -> None:
+    manifest = _oci_manifest()
+
+    class FakePublicEcr:
+        def describe_images(self, **kwargs):
+            assert kwargs == {"repositoryName": "cogames", "maxResults": 1000}
+            return {
+                "imageDetails": [
+                    {"imageTags": ["img_other"], "imageDigest": "sha256:other"},
+                    {"imageTags": ["img_test"], "imageDigest": "sha256:public"},
+                ]
+            }
+
+        def batch_check_layer_availability(self, **kwargs):
+            raise AssertionError("existing public image should not re-upload layers")
+
+        def put_image(self, **kwargs):
+            raise AssertionError("existing public image should not be overwritten")
+
+    public_digest = coworld_image_publisher._mirror_image_manifest_to_public_ecr(
+        FakeSourceEcr(manifest),
+        FakePublicEcr(),
+        "private/repo",
+        "v1",
+        "cogames",
+        "img_test",
+    )
+
+    assert public_digest == "sha256:public"
+
+
+async def test_mirror_image_manifest_to_public_ecr_rejects_conflicting_public_tag() -> None:
+    manifest = _oci_manifest()
+
+    class FakePublicEcr:
+        def describe_images(self, **kwargs):
+            return {"imageDetails": [{"imageTags": ["img_test"], "imageDigest": "sha256:other"}]}
+
+    with pytest.raises(
+        ValueError,
+        match="Public ECR tag cogames:img_test points at sha256:other, expected sha256:source",
+    ):
+        coworld_image_publisher._mirror_image_manifest_to_public_ecr(
+            FakeSourceEcr(manifest, "sha256:source"),
+            FakePublicEcr(),
+            "private/repo",
+            "v1",
+            "cogames",
+            "img_test",
+        )
 
 
 async def test_upload_public_layer_aborts_incomplete_upload_on_failure(monkeypatch: pytest.MonkeyPatch) -> None:
