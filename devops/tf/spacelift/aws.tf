@@ -1,55 +1,41 @@
 data "aws_caller_identity" "current" {}
 
 locals {
-  aws_integration_name = "softmax-aws"
-  iam_role_name        = "Spacelift"
-  # AWS account by spacelift, fixed
-  # (see spacelift docs, https://docs.spacelift.io/integrations/cloud-providers/aws#configure-trust-policy)
+  iam_role_name    = "Spacelift"
   spacelift_aws_id = "324880187172"
-  # Our account at spacelift
   spacelift_account = "Metta-AI"
+
+  aws_integrations = {
+    softmax    = { account_id = "751442549699", label = "aws" }
+    tournament = { account_id = "583928386201", label = "tournament-aws" }
+    sandbox    = { account_id = "015142856185", label = "sandbox-aws" }
+    staging    = { account_id = "879816410702", label = "staging-aws" }
+    artifacts  = { account_id = "471879937681", label = "artifacts-aws" }
+  }
 }
 
-# Create IAM role for Spacelift to assume
 resource "aws_iam_role" "spacelift" {
   name        = local.iam_role_name
   description = "Role allowing Spacelift to deploy to AWS. Created by Terraform."
 
   assume_role_policy = jsonencode({
-    # https://docs.spacelift.io/integrations/cloud-providers/aws#configure-trust-policy
     Version = "2012-10-17"
     Statement = [
       {
-        Effect = "Allow"
-        Principal = {
-          "AWS" : "arn:aws:iam::${local.spacelift_aws_id}:root"
-        }
-        Action = "sts:AssumeRole"
+        Effect    = "Allow"
+        Principal = { "AWS" : "arn:aws:iam::${local.spacelift_aws_id}:root" }
+        Action    = "sts:AssumeRole"
         Condition = {
-          StringLike = {
-            "sts:ExternalId" : "${local.spacelift_account}@*"
-          }
+          StringLike = { "sts:ExternalId" : "${local.spacelift_account}@*" }
         }
       }
     ]
   })
 }
 
-# Make the role a poweruser
 resource "aws_iam_role_policy_attachment" "spacelift_poweruser" {
   policy_arn = "arn:aws:iam::aws:policy/PowerUserAccess"
   role       = aws_iam_role.spacelift.name
-}
-
-
-# Register the integration with Spacelift
-# (Will be available at https://metta-ai.app.spacelift.io/cloud-integrations)
-resource "spacelift_aws_integration" "softmax" {
-  name               = local.aws_integration_name
-  role_arn           = aws_iam_role.spacelift.arn
-  duration_seconds   = 3600 # default is 15 min, which is too short for some resources, for example RDS databases
-  autoattach_enabled = true
-  labels             = ["autoattach:aws"]
 }
 
 import {
@@ -57,35 +43,32 @@ import {
   id = local.iam_role_name
 }
 
-# Tournament account integration
-# IAM role was bootstrapped via devops/tf/tournament-bootstrap/
-# Stacks in devops/tf/tournament* should use label "autoattach:tournament-aws"
-resource "spacelift_aws_integration" "tournament" {
-  name               = "tournament-aws"
-  role_arn           = "arn:aws:iam::583928386201:role/Spacelift"
+resource "spacelift_aws_integration" "this" {
+  for_each = local.aws_integrations
+
+  name               = "${each.key}-aws"
+  role_arn           = each.key == "softmax" ? aws_iam_role.spacelift.arn : "arn:aws:iam::${each.value.account_id}:role/Spacelift"
   duration_seconds   = 3600
   autoattach_enabled = true
-  labels             = ["autoattach:tournament-aws"]
+  labels             = ["autoattach:${each.value.label}"]
 }
 
-# Sandbox account integration
-# IAM role bootstrapped via devops/tf/sandbox-bootstrap/
-# Stacks in devops/tf/sandbox* should use label "autoattach:sandbox-aws"
-resource "spacelift_aws_integration" "sandbox" {
-  name               = "sandbox-aws"
-  role_arn           = "arn:aws:iam::015142856185:role/Spacelift"
-  duration_seconds   = 3600
-  autoattach_enabled = true
-  labels             = ["autoattach:sandbox-aws"]
+moved {
+  from = spacelift_aws_integration.softmax
+  to   = spacelift_aws_integration.this["softmax"]
 }
 
-# Artifacts account integration
-# IAM role bootstrapped via devops/tf/artifacts-bootstrap/
-# Stacks in devops/tf/artifacts* should use label "autoattach:artifacts-aws"
-resource "spacelift_aws_integration" "artifacts" {
-  name               = "artifacts-aws"
-  role_arn           = "arn:aws:iam::471879937681:role/Spacelift"
-  duration_seconds   = 3600
-  autoattach_enabled = true
-  labels             = ["autoattach:artifacts-aws"]
+moved {
+  from = spacelift_aws_integration.tournament
+  to   = spacelift_aws_integration.this["tournament"]
+}
+
+moved {
+  from = spacelift_aws_integration.sandbox
+  to   = spacelift_aws_integration.this["sandbox"]
+}
+
+moved {
+  from = spacelift_aws_integration.artifacts
+  to   = spacelift_aws_integration.this["artifacts"]
 }
