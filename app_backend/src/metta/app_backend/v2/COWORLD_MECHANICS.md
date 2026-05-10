@@ -130,8 +130,10 @@ The hosted replay path is:
 1. Episode details link to `/observatory/coworld-replays/<coworld-id>?replay_uri=<replay-uri>` when a Coworld episode
    has a replay URL.
 2. `CoworldReplayFrame` posts `{coworld_id, replay_uri}` to `/v2/coworlds/replays/session`.
-3. `routes/coworld_routes.py` loads the Coworld row, validates the stored manifest, and calls
-   `create_coworld_replay_session`.
+3. `routes/coworld_routes.py` loads the Coworld row, hydrates the stored manifest for the runner, and calls
+   `create_coworld_replay_session`. Hydration uses the same private image resolution as normal Coworld episode jobs:
+   stored Softmax `container_image_id` references become private pull-registry digest URIs, and ECR pull permissions are
+   ensured for those repositories.
 4. `job_runner/dispatcher.py` creates a short-lived Kubernetes Job named `coworld-replay-<session-id>`. The job runs
    `coworld-init-replay` first to download and decompress the replay into `/coworld/replay.json`, then runs
    `manifest.game.runnable` with `COGAME_LOAD_REPLAY_URI=file:///coworld/replay.json`.

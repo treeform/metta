@@ -332,6 +332,84 @@ async def test_coworld_replay_session_dispatches_for_coworld(
     assert dispatched[0][1] == "https://storage.example.com/replays/game1.json.gz"
 
 
+async def test_coworld_replay_session_resolves_stored_image_ids_for_runner(
+    monkeypatch: pytest.MonkeyPatch,
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+    softmax_headers: dict[str, str],
+) -> None:
+    async with db_session() as session:
+        game_image = ContainerImage(
+            user_id="regular@example.com",
+            name="paintarena",
+            version=1,
+            ecr_repository="cogames/user/paintarena",
+            ecr_tag="v1",
+            image_digest="sha256:game",
+            status=ContainerImageStatus.READY,
+        )
+        player_image = ContainerImage(
+            user_id="regular@example.com",
+            name="player",
+            version=1,
+            ecr_repository="cogames/user/player",
+            ecr_tag="v1",
+            image_digest="sha256:player",
+            status=ContainerImageStatus.READY,
+        )
+        session.add(game_image)
+        session.add(player_image)
+        await session.commit()
+        await session.refresh(game_image)
+        await session.refresh(player_image)
+
+    upload_resp = test_client.post(
+        "/v2/coworlds/upload",
+        json={"manifest": _stored_manifest(game_image.container_image_id, player_image.container_image_id)},
+        headers=regular_headers,
+    )
+    assert upload_resp.status_code == 200
+    coworld_id = upload_resp.json()["id"]
+
+    ensured_repositories: list[str] = []
+    dispatched: list[CoworldManifest] = []
+    monkeypatch.setattr(
+        "metta.app_backend.routes.coworld_job_payloads._artifacts_registry",
+        lambda: "123456789012.dkr.ecr.us-east-1.amazonaws.com",
+    )
+    monkeypatch.setattr(
+        "metta.app_backend.routes.coworld_job_payloads.ensure_ecr_pull_policy",
+        lambda repository: ensured_repositories.append(repository),
+    )
+
+    def _create_session(manifest: CoworldManifest, replay_uri: str) -> str:
+        dispatched.append(manifest)
+        return "https://viewer.example.com/replay"
+
+    monkeypatch.setattr("metta.app_backend.routes.coworld_routes.create_coworld_replay_session", _create_session)
+
+    response = test_client.post(
+        "/v2/coworlds/replays/session",
+        json={"coworld_id": coworld_id, "replay_uri": "https://storage.example.com/replays/game1.json.gz"},
+        headers=softmax_headers,
+    )
+
+    assert response.status_code == 200
+    assert len(dispatched) == 1
+    manifest = dispatched[0]
+    assert (
+        manifest.game.runnable.image
+        == "123456789012.dkr.ecr.us-east-1.amazonaws.com/cogames/user/paintarena@sha256:game"
+    )
+    assert manifest.game.runnable.env["HELPER_IMAGE"] == (
+        "123456789012.dkr.ecr.us-east-1.amazonaws.com/cogames/user/player@sha256:player"
+    )
+    assert [player.image for player in manifest.player] == [
+        "123456789012.dkr.ecr.us-east-1.amazonaws.com/cogames/user/player@sha256:player"
+    ]
+    assert set(ensured_repositories) == {"cogames/user/paintarena", "cogames/user/player"}
+
+
 async def test_coworld_replay_proxy_forwards_http_to_replay_service(
     monkeypatch: pytest.MonkeyPatch,
     test_client: TestClient,

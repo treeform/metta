@@ -19,6 +19,7 @@ from metta.app_backend.database import db_session
 from metta.app_backend.job_runner.dispatcher import coworld_replay_proxy_target, create_coworld_replay_session
 from metta.app_backend.models.container_images import ContainerImage, ContainerImageId
 from metta.app_backend.route_logger import timed_http_handler
+from metta.app_backend.routes.coworld_job_payloads import hydrate_coworld_manifest_for_runner
 from metta.app_backend.routes.docs_routes import public_api
 from metta.app_backend.v2.models import Coworld, CoworldId, CoworldPublic
 
@@ -268,7 +269,7 @@ def create_coworld_router() -> APIRouter:
         if coworld is None:
             raise HTTPException(status_code=404, detail=f"Coworld {request.coworld_id} not found")
 
-        manifest = CoworldManifest.model_validate(coworld.manifest)
+        manifest = CoworldManifest.model_validate(await hydrate_coworld_manifest_for_runner(coworld))
         viewer_url = await asyncio.to_thread(create_coworld_replay_session, manifest, request.replay_uri)
         return CoworldReplaySessionResponse(viewer_url=viewer_url)
 

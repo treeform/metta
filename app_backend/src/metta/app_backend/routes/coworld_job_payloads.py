@@ -86,6 +86,38 @@ def _manifest_for_runner(
     return _replace_container_image_ids(manifest, container_images, registry)
 
 
+async def hydrate_coworld_manifest_for_runner(coworld: Coworld) -> dict[str, Any]:
+    manifest_image_ids = _container_image_ids(coworld.manifest)
+    if not manifest_image_ids:
+        return copy.deepcopy(coworld.manifest)
+
+    async with db_session(read_only=True) as session:
+        image_rows = (
+            await session.execute(
+                select(ContainerImage).where(
+                    col(ContainerImage.user_id) == coworld.user_id,
+                    col(ContainerImage.container_image_id).in_(sorted(manifest_image_ids)),
+                    col(ContainerImage.status) == ContainerImageStatus.READY,
+                    col(ContainerImage.image_digest).is_not(None),
+                )
+            )
+        ).scalars()
+
+    manifest_images = {image.container_image_id: image for image in image_rows}
+    missing_manifest_images = sorted(
+        str(image_id) for image_id in manifest_image_ids if image_id not in manifest_images
+    )
+    if missing_manifest_images:
+        raise HTTPException(status_code=400, detail=f"Coworld image(s) are not ready: {missing_manifest_images}")
+
+    cfg = get_dispatch_config()
+    push_registry = await asyncio.to_thread(_artifacts_registry)
+    registry = cfg.ARTIFACTS_ECR_PULL_REGISTRY or push_registry
+    for image in manifest_images.values():
+        await asyncio.to_thread(ensure_ecr_pull_policy, image.ecr_repository)
+    return _manifest_for_runner(coworld.manifest, registry, manifest_images)
+
+
 async def load_coworld_job_policy_versions(job_id: UUID) -> list[ResolvedJobPolicy]:
     async with db_session(read_only=True) as session:
         rows = (
