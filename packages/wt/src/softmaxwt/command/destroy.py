@@ -42,8 +42,33 @@ def _unpushed_commits(branch: str) -> list[str]:
     return [line for line in result.stdout.strip().splitlines() if line]
 
 
+def _is_squash_merged(branch: str) -> bool:
+    """Check if branch was squash-merged into main (content already in main even if commits aren't)."""
+    # Simulate merging the branch into main; if the resulting tree equals main's tree,
+    # all changes from the branch are already incorporated.
+    tree_result = subprocess.run(
+        ["git", "merge-tree", "--write-tree", "main", branch],
+        capture_output=True,
+        text=True,
+    )
+    if tree_result.returncode != 0:
+        return False
+    merged_tree = tree_result.stdout.strip().splitlines()[0]
+    main_tree = subprocess.run(
+        ["git", "rev-parse", "main^{tree}"],
+        capture_output=True,
+        text=True,
+    )
+    if main_tree.returncode != 0:
+        return False
+    return merged_tree == main_tree.stdout.strip()
+
+
 def _unmerged_commits(branch: str) -> list[str]:
-    """Return list of commit subjects on branch that aren't on main."""
+    """Return list of commit subjects on branch that aren't on main.
+
+    Detects both regular merges (commit ancestry) and squash-merges (content already in main).
+    """
     result = subprocess.run(
         ["git", "log", "--oneline", f"main..{branch}"],
         capture_output=True,
@@ -51,7 +76,10 @@ def _unmerged_commits(branch: str) -> list[str]:
     )
     if result.returncode != 0:
         return []
-    return [line for line in result.stdout.strip().splitlines() if line]
+    commits = [line for line in result.stdout.strip().splitlines() if line]
+    if commits and _is_squash_merged(branch):
+        return []
+    return commits
 
 
 def _no_upstream(branch: str) -> bool:
@@ -96,6 +124,16 @@ def _print_warnings(wt: Worktree, sessions: list[IsolatedSession]) -> None:
                 console.print(f"    ... and {len(unpushed) - 5} more")
 
 
+def _force_remove_dir(path) -> None:
+    """Remove a directory that may contain root-owned files (e.g. from bazel builds)."""
+    subprocess.run(["chmod", "-R", "u+w", str(path)], check=False)
+    subprocess.run(["rm", "-rf", str(path)], check=False)
+    if path.exists():
+        raise RuntimeError(
+            f"Failed to remove {path} — directory may contain root-owned files. Try: sudo rm -rf " + str(path)
+        )
+
+
 def destroy_worktree(wt: Worktree) -> None:
     """Stop all sessions, remove the worktree, and delete its branch."""
     name = wt.path.name
@@ -108,10 +146,14 @@ def destroy_worktree(wt: Worktree) -> None:
                 session.destroy()
 
         typer.echo(f"Removing worktree {name}...")
-        subprocess.run(
+        result = subprocess.run(
             ["git", "worktree", "remove", "--force", str(wt.path)],
-            check=True,
+            capture_output=True,
         )
+        if result.returncode != 0 or wt.path.exists():
+            typer.echo("git worktree remove failed, force-cleaning directory...")
+            _force_remove_dir(wt.path)
+            subprocess.run(["git", "worktree", "prune"], check=True)
     else:
         typer.echo(f"Worktree {name} already removed, pruning...")
         subprocess.run(["git", "worktree", "prune"], check=True)
