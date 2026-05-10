@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -59,6 +60,11 @@ from metta.app_backend.v2.pipeline import run_round_runner_once, run_submission_
 from metta.app_backend.v2.seed import reconcile_seed_coworld_leagues
 from metta.app_backend.v2.seed import seed as seed_v2
 from metta.common.compat_version import get_compat_version
+
+CVC_COWORLD_MANIFEST_PATH = (
+    Path(__file__).resolve().parents[2]
+    / "packages/cogames/src/cogames/coworld/examples/cogs_vs_clips/coworld_manifest.json"
+)
 
 
 @pytest_asyncio.fixture
@@ -394,6 +400,33 @@ async def _insert_among_them_seed_coworld() -> str:
     return coworld_id
 
 
+def _cogs_vs_clips_coworld_manifest() -> dict[str, Any]:
+    return json.loads(CVC_COWORLD_MANIFEST_PATH.read_text())
+
+
+def _cogs_vs_clips_daily_game_config() -> dict[str, Any]:
+    manifest = _cogs_vs_clips_coworld_manifest()
+    variant = next(variant for variant in manifest["variants"] if variant["id"] == "machina-1-daily")
+    return variant["game_config"]
+
+
+async def _insert_cogs_vs_clips_seed_coworld() -> str:
+    async with db_session() as session:
+        coworld = Coworld(
+            user_id="debug_user_id",
+            name="cogs_vs_clips",
+            version="0.2.0",
+            manifest=_cogs_vs_clips_coworld_manifest(),
+            manifest_hash=f"sha256:{uuid4().hex}",
+            size_bytes=1000,
+        )
+        session.add(coworld)
+        await session.flush()
+        coworld_id = str(coworld.coworld_id)
+        await session.commit()
+    return coworld_id
+
+
 async def _create_container_image_policy_version(owner_user_id: str) -> dict[str, str]:
     async with db_session() as session:
         player = Player(owner_user_id=owner_user_id, name=f"v2-coworld-player-{uuid4().hex[:8]}", is_default=True)
@@ -515,7 +548,7 @@ async def test_v2_seed_reconciles_existing_league_metadata(stats_repo: str) -> N
 
 
 @pytest.mark.asyncio
-async def test_v2_seed_includes_public_cogs_vs_clips_daily_league(stats_repo: str) -> None:  # type: ignore[unused-arg]
+async def test_v2_seed_hides_legacy_cogs_vs_clips_daily_league(stats_repo: str) -> None:  # type: ignore[unused-arg]
     await seed_v2()
 
     async with db_session(read_only=True) as session:
@@ -525,26 +558,62 @@ async def test_v2_seed_includes_public_cogs_vs_clips_daily_league(stats_repo: st
         ).scalar_one()
         league = (await session.execute(select(League).where(League.slug == "cogs-vs-clips-daily"))).scalar_one()
         divisions = (await session.execute(select(Division).where(Division.league_id == league.id))).scalars().all()
-        env_config = (
-            await session.execute(
-                select(MettagridEnvConfig)
-                .join(ModEnvConfig, ModEnvConfig.env_config_id == MettagridEnvConfig.id)
-                .where(ModEnvConfig.mod_id == mod.id)
-            )
-        ).scalar_one()
 
     assert game.name == "Cogs vs Clips"
     assert mod.name == "Cogs vs Clips Daily"
     assert league.game_id == game.id
     assert league.mod_id == mod.id
+    assert league.name == "Cogs vs Clips Daily Legacy"
+    assert league.public is False
+    assert league.hidden is True
+    assert league.commissioner_key == "manual"
+    assert league.commissioner_config is None
+    assert league.rules is None
+    assert {division.name for division in divisions} == {"Daily"}
+
+
+@pytest.mark.asyncio
+async def test_v2_seed_cogs_vs_clips_coworld_daily_uses_uploaded_manifest(stats_repo: str) -> None:  # type: ignore[unused-arg]
+    await seed_v2()
+    coworld_id = await _insert_cogs_vs_clips_seed_coworld()
+
+    await reconcile_seed_coworld_leagues()
+
+    async with db_session(read_only=True) as session:
+        legacy_league = (await session.execute(select(League).where(League.slug == "cogs-vs-clips-daily"))).scalar_one()
+        legacy_game = (await session.execute(select(Game).where(Game.slug == "cogs-vs-clips"))).scalar_one()
+        legacy_mods = (
+            (await session.execute(select(Mod).where(Mod.game_id == legacy_game.id).order_by(Mod.slug))).scalars().all()
+        )
+        game = (await session.execute(select(Game).where(Game.slug == "cogs-vs-clips-coworld"))).scalar_one()
+        mod = (
+            await session.execute(select(Mod).where(Mod.game_id == game.id, Mod.slug == "cogs-vs-clips-coworld"))
+        ).scalar_one_or_none()
+        league = (
+            await session.execute(select(League).where(League.slug == "cogs-vs-clips-coworld-daily"))
+        ).scalar_one()
+        divisions = (await session.execute(select(Division).where(Division.league_id == league.id))).scalars().all()
+        env_config = (
+            await session.execute(
+                select(MettagridEnvConfig).where(MettagridEnvConfig.name == "coworld_cogs_vs_clips_machina_1_daily")
+            )
+        ).scalar_one()
+
+    assert legacy_league.public is False
+    assert legacy_league.hidden is True
+    assert {mod.slug for mod in legacy_mods} == {"cogs-vs-clips-daily", "four-score", "one-score"}
+    assert game.name == "Cogs vs Clips"
+    assert mod is None
+    assert league.game_id == game.id
+    assert league.mod_id is None
+    assert league.coworld_name == "cogs_vs_clips"
     assert league.public is True
     assert league.hidden is False
     assert league.commissioner_key == "auto"
     assert league.commissioner_config == {
-        "default_mod_id": str(mod.mod_id),
-        "default_env_config_id": str(env_config.id),
+        "default_env_config_ids": [str(env_config.id)],
         "default_execution_backend": "dispatch",
-        "minimum_champions": 2,
+        "minimum_champions": 5,
         "schedule_interval_minutes": 30,
         "stages": [
             {"label": "Round", "num_episodes": 1, "min_episodes_per_entrant": 1},
@@ -558,9 +627,117 @@ async def test_v2_seed_includes_public_cogs_vs_clips_daily_league(stats_repo: st
         }
     }
     assert {division.name for division in divisions} == {"Daily"}
-    assert env_config.name == "cogsguard_machina_1_8agents"
-    assert env_config.game_engine == "mettagrid"
+    assert env_config.config == {
+        "coworld_id": coworld_id,
+        "game_config": _cogs_vs_clips_daily_game_config(),
+    }
+    assert env_config.game_engine == "coworld"
     assert env_config.num_agents == 8
+
+
+def test_v2_seeded_cogs_vs_clips_coworld_daily_league_schedules_coworld_dispatch_jobs(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _install_fake_episode_submitter(monkeypatch)
+    coworld_id = asyncio.run(_insert_cogs_vs_clips_seed_coworld())
+    asyncio.run(seed_v2())
+    asyncio.run(reconcile_seed_coworld_leagues())
+
+    async def load_seeded_graph() -> dict[str, str]:
+        async with db_session(read_only=True) as session:
+            league = (
+                await session.execute(select(League).where(League.slug == "cogs-vs-clips-coworld-daily"))
+            ).scalar_one()
+            assert league.mod_id is None
+            assert league.coworld_name == "cogs_vs_clips"
+            division = (
+                await session.execute(select(Division).where(Division.league_id == league.id, Division.name == "Daily"))
+            ).scalar_one()
+            env_config = (
+                await session.execute(
+                    select(MettagridEnvConfig).where(MettagridEnvConfig.name == "coworld_cogs_vs_clips_machina_1_daily")
+                )
+            ).scalar_one()
+            return {
+                "league_id": str(league.league_id),
+                "division_id": str(division.division_id),
+                "env_config_id": str(env_config.id),
+            }
+
+    graph = asyncio.run(load_seeded_graph())
+    policy_version_ids = [
+        asyncio.run(_create_container_image_policy_version(f"cogs-vs-clips-user-{owner_index}"))["policy_version_id"]
+        for owner_index in range(5)
+    ]
+
+    for policy_version_id in policy_version_ids:
+        membership = test_client.post(
+            "/v2/league-policy-memberships",
+            headers=softmax_headers,
+            json={
+                "league_id": graph["league_id"],
+                "division_id": graph["division_id"],
+                "policy_version_id": policy_version_id,
+                "is_champion": True,
+            },
+        )
+        assert membership.status_code == 200, membership.text
+
+    assert asyncio.run(run_round_runner_once()) == 1
+
+    rounds = test_client.get(f"/v2/rounds?division_id={graph['division_id']}", headers=softmax_headers)
+    assert rounds.status_code == 200, rounds.text
+    round_entries = rounds.json()["entries"]
+    assert len(round_entries) == 1
+
+    async def load_created_requests_and_jobs() -> list[tuple[EpisodeRequest, JobRequest]]:
+        async with db_session(read_only=True) as session:
+            round_row = (
+                await session.execute(select(Round).where(Round.round_id == round_entries[0]["id"]))
+            ).scalar_one()
+            pools = (
+                (
+                    await session.execute(
+                        select(PolicyPool).where(PolicyPool.round_id == round_row.id).order_by(PolicyPool.pool_index)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert len(pools) == 1
+            assert str(pools[0].env_config_id) == graph["env_config_id"]
+
+            ep_requests = (
+                (
+                    await session.execute(
+                        select(EpisodeRequest)
+                        .where(EpisodeRequest.pool_id == pools[0].id)
+                        .order_by(EpisodeRequest.job_index)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert len(ep_requests) == 1
+            assert all(ep_request.job_request_id is not None for ep_request in ep_requests)
+            job_ids = [ep_request.job_request_id for ep_request in ep_requests]
+            jobs = (await session.execute(select(JobRequest).where(JobRequest.id.in_(job_ids)))).scalars().all()
+            job_by_id = {job.id: job for job in jobs}
+            return [(ep_request, job_by_id[ep_request.job_request_id]) for ep_request in ep_requests]
+
+    for ep_request, job in asyncio.run(load_created_requests_and_jobs()):
+        assert ep_request.job_index is not None
+        expected_assignments = [(position + ep_request.job_index) % 5 for position in range(8)]
+        assert job.status == JobStatus.dispatched
+        assert job.job_type == JobType.coworld_episode
+        assert job.idempotency_key == episode_request_idempotency_key(ep_request.id)
+        assert job.job["coworld_id"] == coworld_id
+        assert job.job["game_config"] == _cogs_vs_clips_daily_game_config()
+        assert job.job["policy_version_ids"] == [policy_version_ids[index] for index in expected_assignments]
+        assert job.job["episode_tags"] == {"pool_id": str(ep_request.pool_id)}
+        assert "policy_uris" not in job.job
 
 
 @pytest.mark.asyncio

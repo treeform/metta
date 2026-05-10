@@ -77,7 +77,7 @@ class GameSeedSpec(SeedBase):
     leagues: tuple[LeagueSeedSpec, ...]
 
 
-SEEDED_COWORLD_NAMES = frozenset({"among_them", "paintarena"})
+SEEDED_COWORLD_NAMES = frozenset({"among_them", "cogs_vs_clips", "paintarena"})
 MIN_SEEDED_COWORLD_CHAMPIONS = 5
 _ENV_CONFIG_SLUG_RE = re.compile(r"[^a-z0-9_]+")
 
@@ -112,29 +112,12 @@ BASE_SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
         leagues=(
             LeagueSeedSpec(
                 slug="cogs-vs-clips-daily",
-                name="Cogs vs Clips Daily",
-                description=(
-                    "Daily Cogs vs Clips league with 30-minute rounds and standings over the rolling 48-round day."
-                ),
+                name="Cogs vs Clips Daily Legacy",
+                description="Legacy Cogs vs Clips daily league preserved for historical results.",
                 mod_slug="cogs-vs-clips-daily",
-                commissioner_key="auto",
-                public=True,
-                commissioner_config={
-                    "default_env_config_name": "cogsguard_machina_1_8agents",
-                    "default_execution_backend": "dispatch",
-                    "minimum_champions": 2,
-                    "schedule_interval_minutes": 30,
-                    "stages": [
-                        {"label": "Round", "num_episodes": 1, "min_episodes_per_entrant": 1},
-                    ],
-                },
-                rules={
-                    "division_leaderboard": {
-                        "score": "mean_round_score",
-                        "rounds": "completed_round_appearances",
-                        "window_rounds": DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW,
-                    }
-                },
+                commissioner_key="manual",
+                public=False,
+                hidden=True,
                 divisions=(
                     DivisionSeedSpec(name="Daily", level=1, description="Rolling daily Cogs vs Clips division"),
                 ),
@@ -183,11 +166,14 @@ def _env_config_slug(value: str) -> str:
 
 
 def _coworld_display_name(name: str) -> str:
-    return name.replace("_", " ").replace("-", " ").title()
+    return re.sub(r"\bVs\b", "vs", name.replace("_", " ").replace("-", " ").title())
 
 
 def _coworld_slug(name: str) -> str:
-    return _env_config_slug(name).replace("_", "-")
+    slug = _env_config_slug(name).replace("_", "-")
+    if slug in {game_spec.slug for game_spec in BASE_SEED_GAME_SPECS}:
+        return f"{slug}-coworld"
+    return slug
 
 
 def _coworld_variant_env_config_names(coworld: CoworldSeedInfo) -> dict[str, str]:
@@ -531,6 +517,10 @@ async def _ensure_leagues(
                     existing.commissioner_config = commissioner_config
                 if existing.rules != league_spec.rules:
                     existing.rules = league_spec.rules
+                if league_spec.hidden and existing.public != league_spec.public:
+                    existing.public = league_spec.public
+                if league_spec.hidden and existing.hidden != league_spec.hidden:
+                    existing.hidden = league_spec.hidden
                 if league_backend_changed:
                     await session.execute(
                         update(LeaguePolicyMembership)
