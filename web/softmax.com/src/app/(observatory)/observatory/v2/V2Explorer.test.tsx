@@ -301,7 +301,7 @@ const COWORLD_EPISODE_RESPONSES = new Map<string, unknown>([
   ["/api/observatory/v2/episode-requests?limit=200", [COWORLD_EPISODE_REQUEST]],
   [
     "/api/observatory/v2/coworlds/replays/session",
-    { viewer_url: "https://coworld-replay-test.softmax-research.net/replay" },
+    { viewer_url: "https://viewer.example.com/replay" },
   ],
 ]);
 
@@ -578,7 +578,7 @@ describe("V2Explorer", () => {
     );
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(17));
     expect(screen.getByTitle("Coworld replay").getAttribute("src")).toBe(
-      "https://coworld-replay-test.softmax-research.net/replay",
+      "https://viewer.example.com/replay",
     );
     expect(
       screen.queryByText(

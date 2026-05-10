@@ -1,10 +1,14 @@
 import asyncio
 import hashlib
 import json
+import ssl
 from copy import deepcopy
 from typing import Any
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+import httpx
+import websockets
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, WebSocket
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import text
 from sqlmodel import col, select
@@ -12,7 +16,7 @@ from sqlmodel import col, select
 from cogames.coworld.types import CoworldManifest
 from metta.app_backend.auth import AuthContext, no_auth, require_auth
 from metta.app_backend.database import db_session
-from metta.app_backend.job_runner.dispatcher import create_coworld_replay_session
+from metta.app_backend.job_runner.dispatcher import coworld_replay_proxy_target, create_coworld_replay_session
 from metta.app_backend.models.container_images import ContainerImage, ContainerImageId
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.routes.docs_routes import public_api
@@ -49,6 +53,26 @@ class CoworldReplaySessionRequest(BaseModel):
 
 class CoworldReplaySessionResponse(BaseModel):
     viewer_url: str
+
+
+async def _websocket_to_upstream(websocket: WebSocket, upstream: Any) -> None:
+    while True:
+        message = await websocket.receive()
+        if message["type"] == "websocket.disconnect":
+            await upstream.close()
+            return
+        if message.get("text") is not None:
+            await upstream.send(message["text"])
+        elif message.get("bytes") is not None:
+            await upstream.send(message["bytes"])
+
+
+async def _upstream_to_websocket(websocket: WebSocket, upstream: Any) -> None:
+    async for message in upstream:
+        if isinstance(message, bytes):
+            await websocket.send_bytes(message)
+        else:
+            await websocket.send_text(message)
 
 
 def _manifest_game_metadata(manifest: dict[str, Any]) -> tuple[str, str]:
@@ -247,5 +271,47 @@ def create_coworld_router() -> APIRouter:
         manifest = CoworldManifest.model_validate(coworld.manifest)
         viewer_url = await asyncio.to_thread(create_coworld_replay_session, manifest, request.replay_uri)
         return CoworldReplaySessionResponse(viewer_url=viewer_url)
+
+    @router.get("/replays/sessions/{session_id}/proxy/{path:path}", include_in_schema=False)
+    @timed_http_handler
+    async def proxy_replay_session_http(
+        session_id: UUID,
+        path: str,
+        request: Request,
+        _user: AuthContext | None = PUBLIC_AUTH,
+    ) -> Response:
+        target_url, ca_path, headers = await asyncio.to_thread(coworld_replay_proxy_target, session_id, path, "http")
+        if request.url.query:
+            target_url = f"{target_url}?{request.url.query}"
+
+        async with httpx.AsyncClient(verify=ca_path or True) as client:
+            upstream = await client.get(target_url, headers=headers)
+
+        response_headers = {}
+        content_type = upstream.headers.get("Content-Type")
+        if content_type:
+            response_headers["Content-Type"] = content_type
+        return Response(upstream.content, status_code=upstream.status_code, headers=response_headers)
+
+    @router.websocket("/replays/sessions/{session_id}/proxy/{path:path}")
+    async def proxy_replay_session_websocket(websocket: WebSocket, session_id: UUID, path: str) -> None:
+        target_url, ca_path, headers = await asyncio.to_thread(coworld_replay_proxy_target, session_id, path, "ws")
+        if websocket.url.query:
+            target_url = f"{target_url}?{websocket.url.query}"
+        ssl_context = ssl.create_default_context(cafile=ca_path) if target_url.startswith("wss://") else None
+
+        async with websockets.connect(target_url, additional_headers=headers, ssl=ssl_context) as upstream:
+            await websocket.accept()
+            upstream_task = asyncio.create_task(_upstream_to_websocket(websocket, upstream))
+            downstream_task = asyncio.create_task(_websocket_to_upstream(websocket, upstream))
+            done, pending = await asyncio.wait(
+                {upstream_task, downstream_task},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+            for task in done:
+                task.result()
 
     return router

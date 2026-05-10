@@ -210,17 +210,15 @@ def test_create_coworld_episode_job_preserves_game_player_metadata(monkeypatch, 
     assert "role" not in put_body["players"][0]
 
 
-def test_create_coworld_replay_session_builds_replay_pod_service_and_ingress(monkeypatch):
-    monkeypatch.setenv("COWORLD_REPLAY_DOMAIN", "replays.example.com")
-    monkeypatch.setenv("COWORLD_REPLAY_PUBLIC_PORT", "18080")
+def test_create_coworld_replay_session_builds_replay_pod_and_service(monkeypatch):
+    monkeypatch.setenv("STATS_SERVER_URI", "https://api.example.com")
     monkeypatch.setenv("COWORLD_COORDINATOR_IMAGE", "coworld-coordinator:latest")
     get_dispatch_config.cache_clear()
 
     core_v1 = MagicMock()
     batch_v1 = MagicMock()
-    networking_v1 = MagicMock()
     batch_v1.create_namespaced_job.return_value.metadata.uid = "replay-job-uid"
-    monkeypatch.setattr(dispatcher, "get_coworld_replay_k8s_clients", lambda: (core_v1, batch_v1, networking_v1))
+    monkeypatch.setattr(dispatcher, "get_coworld_replay_k8s_clients", lambda: (core_v1, batch_v1))
 
     fixed_id = uuid4()
     monkeypatch.setattr(dispatcher, "uuid4", lambda: fixed_id)
@@ -229,12 +227,11 @@ def test_create_coworld_replay_session_builds_replay_pod_service_and_ingress(mon
     replay_uri = "s3://softmax-public/replays/game1.json.z"
     viewer_url = dispatcher.create_coworld_replay_session(manifest, replay_uri)
 
-    session_name = f"coworld-replay-{fixed_id.hex[:12]}"
-    assert viewer_url == f"https://{session_name}.replays.example.com:18080/replay"
+    session_name = f"coworld-replay-{fixed_id.hex}"
+    assert viewer_url == f"https://api.example.com/v2/coworlds/replays/sessions/{fixed_id.hex}/proxy/replay"
 
     replay_job = batch_v1.create_namespaced_job.call_args.kwargs["body"]
     service = core_v1.create_namespaced_service.call_args.kwargs["body"]
-    ingress = networking_v1.create_namespaced_ingress.call_args.kwargs["body"]
     pod_spec = replay_job.spec.template.spec
 
     assert replay_job.metadata.name == session_name
@@ -256,9 +253,26 @@ def test_create_coworld_replay_session_builds_replay_pod_service_and_ingress(mon
     assert game_env["COGAME_LOAD_REPLAY_URI"] == "file:///coworld/replay.json"
     assert service.metadata.owner_references[0].uid == "replay-job-uid"
     assert service.spec.selector["coworld-component"] == "replay"
-    assert ingress.metadata.owner_references[0].uid == "replay-job-uid"
-    assert ingress.spec.rules[0].host == f"{session_name}.replays.example.com"
-    assert ingress.spec.rules[0].http.paths[0].backend.service.name == session_name
+
+
+def test_coworld_replay_proxy_target_builds_k8s_service_proxy_url(monkeypatch):
+    monkeypatch.setenv("JOB_NAMESPACE", "jobs")
+    get_dispatch_config.cache_clear()
+
+    fixed_id = uuid4()
+    monkeypatch.setattr(
+        dispatcher,
+        "get_coworld_replay_proxy_request_config",
+        lambda: ("https://cluster.example.com", "/tmp/ca.crt", {"Authorization": "Bearer token"}),
+    )
+
+    target_url, ca_path, headers = dispatcher.coworld_replay_proxy_target(fixed_id, "replay", "ws")
+
+    assert target_url == (
+        f"wss://cluster.example.com/api/v1/namespaces/jobs/services/coworld-replay-{fixed_id.hex}:8080/proxy/replay"
+    )
+    assert ca_path == "/tmp/ca.crt"
+    assert headers == {"Authorization": "Bearer token"}
 
 
 def test_coworld_replay_source_uri_preserves_http_urls():

@@ -404,9 +404,6 @@ def server(
     env["ARTIFACTS_ECR_PUSH_REGISTRY"] = "localhost.localstack.cloud:4510"
     env["ARTIFACTS_ECR_PULL_REGISTRY"] = "localhost.localstack.cloud:4510"
     env["COWORLD_COORDINATOR_IMAGE"] = LOCAL_COWORLD_RUNNER_IMG_NAME
-    env["COWORLD_REPLAY_DOMAIN"] = "localhost"
-    env["COWORLD_REPLAY_SCHEME"] = "http"
-    env["COWORLD_REPLAY_PUBLIC_PORT"] = "18080"
     env["ARTIFACTS_ROLE_ARN"] = "arn:aws:iam::000000000000:role/local-coworld-artifacts"
     # Presigned URLs use host.docker.internal so pods can access them
     env["S3_PRESIGNED_ENDPOINT"] = LOCALSTACK_ENDPOINT_K8S

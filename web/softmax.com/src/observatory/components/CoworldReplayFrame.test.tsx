@@ -12,7 +12,7 @@ afterEach(() => {
 
 describe("CoworldReplayFrame", () => {
   it("starts a Coworld replay session and embeds the returned viewer URL", async () => {
-    const viewerUrl = "https://coworld-replay-job.replays.example.com/replay";
+    const viewerUrl = "https://viewer.example.com/replay";
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({ viewer_url: viewerUrl }),

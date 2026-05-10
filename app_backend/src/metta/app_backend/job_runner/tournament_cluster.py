@@ -26,7 +26,6 @@ _ca_path: str | None = None
 _config: Configuration | None = None
 _batch_api: client.BatchV1Api | None = None
 _core_api: client.CoreV1Api | None = None
-_networking_api: client.NetworkingV1Api | None = None
 
 
 # Generates an EKS-compatible bearer token by creating a presigned STS GetCallerIdentity URL.
@@ -80,12 +79,11 @@ def _refresh_creds() -> dict[str, str]:
 
 
 def _get_cluster_info(assumed_creds: dict[str, str]) -> tuple[str, str]:
-    global _cluster_endpoint, _ca_path, _config, _batch_api, _core_api, _networking_api
+    global _cluster_endpoint, _ca_path, _config, _batch_api, _core_api
     if _cluster_endpoint is not None and _ca_path is not None and os.path.exists(_ca_path):
         return _cluster_endpoint, _ca_path
     _batch_api = None
     _core_api = None
-    _networking_api = None
     _config = None
 
     cfg = get_dispatch_config()
@@ -105,7 +103,7 @@ def _get_cluster_info(assumed_creds: dict[str, str]) -> tuple[str, str]:
 
 
 def _ensure_config() -> Configuration:
-    global _config, _batch_api, _core_api, _networking_api
+    global _config, _batch_api, _core_api
 
     cfg = get_dispatch_config()
     if not cfg.EVAL_CLUSTER_ROLE_ARN or not cfg.EVAL_CLUSTER_NAME:
@@ -123,7 +121,6 @@ def _ensure_config() -> Configuration:
         _config = config
         _batch_api = None
         _core_api = None
-        _networking_api = None
     else:
         _config.api_key = {"authorization": f"Bearer {token}"}
 
@@ -141,31 +138,17 @@ def get_tournament_clients() -> tuple[client.CoreV1Api, client.BatchV1Api]:
     return _core_api, _batch_api
 
 
-def get_tournament_k8s_apis() -> tuple[client.CoreV1Api, client.BatchV1Api, client.NetworkingV1Api]:
-    global _core_api, _batch_api, _networking_api
-
-    config = _ensure_config()
-    if _core_api is None:
-        _core_api = client.CoreV1Api(ApiClient(config))
-    if _batch_api is None:
-        _batch_api = client.BatchV1Api(ApiClient(config))
-    if _networking_api is None:
-        _networking_api = client.NetworkingV1Api(ApiClient(config))
-    return _core_api, _batch_api, _networking_api
-
-
 def new_tournament_clients() -> tuple[client.CoreV1Api, client.BatchV1Api]:
     config = _ensure_config()
     api = ApiClient(config)
     return client.CoreV1Api(api), client.BatchV1Api(api)
 
 
-def new_tournament_k8s_apis() -> tuple[client.CoreV1Api, client.BatchV1Api, client.NetworkingV1Api]:
-    config = _ensure_config()
-    api = ApiClient(config)
-    return client.CoreV1Api(api), client.BatchV1Api(api), client.NetworkingV1Api(api)
-
-
 def get_tournament_client() -> client.BatchV1Api:
     _, batch = get_tournament_clients()
     return batch
+
+
+def get_tournament_proxy_request_config() -> tuple[str, str | None, dict[str, str]]:
+    config = _ensure_config()
+    return config.host.rstrip("/"), config.ssl_ca_cert, {"Authorization": config.api_key["authorization"]}

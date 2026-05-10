@@ -61,10 +61,6 @@ class JobDispatchConfig(BaseSettings):
     COWORLD_IMAGE_PUBLISHER_BATCH_SIZE: int = 5
     COWORLD_COORDINATOR_IMAGE: str | None = None
     COWORLD_WORKLOAD_TYPE: str = "coworld-jobs"
-    COWORLD_REPLAY_DOMAIN: str = ""
-    COWORLD_REPLAY_SCHEME: str = "https"
-    COWORLD_REPLAY_PUBLIC_PORT: int | None = None
-    COWORLD_REPLAY_INGRESS_CLASS_NAME: str = "nginx"
     COWORLD_REPLAY_SESSION_TTL_SECONDS: int = 6 * 60 * 60
 
 

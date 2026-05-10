@@ -1,7 +1,9 @@
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
 from sqlmodel import select
 
 from cogames.coworld.types import CoworldManifest
@@ -313,7 +315,7 @@ async def test_coworld_replay_session_dispatches_for_coworld(
 
     def _create_session(manifest: CoworldManifest, replay_uri: str) -> str:
         dispatched.append((manifest, replay_uri))
-        return "https://coworld-replay-abc123.replays.example.com/replay"
+        return "https://viewer.example.com/replay"
 
     monkeypatch.setattr("metta.app_backend.routes.coworld_routes.create_coworld_replay_session", _create_session)
 
@@ -324,10 +326,51 @@ async def test_coworld_replay_session_dispatches_for_coworld(
     )
 
     assert response.status_code == 200
-    assert response.json() == {"viewer_url": "https://coworld-replay-abc123.replays.example.com/replay"}
+    assert response.json() == {"viewer_url": "https://viewer.example.com/replay"}
     assert len(dispatched) == 1
     assert dispatched[0][0].game.name == "paintarena"
     assert dispatched[0][1] == "https://storage.example.com/replays/game1.json.gz"
+
+
+async def test_coworld_replay_proxy_forwards_http_to_replay_service(
+    monkeypatch: pytest.MonkeyPatch,
+    test_client: TestClient,
+) -> None:
+    session_id = uuid4()
+    captured: dict[str, object] = {}
+
+    def _proxy_target(proxied_session_id, path: str, protocol: str):
+        captured["target"] = (proxied_session_id, path, protocol)
+        return "https://cluster.example.com/proxy/replay", "/tmp/ca.crt", {"Authorization": "Bearer token"}
+
+    class FakeAsyncClient:
+        def __init__(self, *, verify):
+            captured["verify"] = verify
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def get(self, url: str, *, headers: dict[str, str]):
+            captured["request"] = (url, headers)
+            return Response(200, content=b"<html>ok</html>", headers={"Content-Type": "text/html"})
+
+    monkeypatch.setattr("metta.app_backend.routes.coworld_routes.coworld_replay_proxy_target", _proxy_target)
+    monkeypatch.setattr("metta.app_backend.routes.coworld_routes.httpx.AsyncClient", FakeAsyncClient)
+
+    response = test_client.get(f"/v2/coworlds/replays/sessions/{session_id}/proxy/replay?speed=2")
+
+    assert response.status_code == 200
+    assert response.text == "<html>ok</html>"
+    assert response.headers["content-type"] == "text/html"
+    assert captured["target"] == (session_id, "replay", "http")
+    assert captured["verify"] == "/tmp/ca.crt"
+    assert captured["request"] == (
+        "https://cluster.example.com/proxy/replay?speed=2",
+        {"Authorization": "Bearer token"},
+    )
 
 
 async def _insert_coworld(
