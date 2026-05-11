@@ -9369,6 +9369,7 @@ export interface operations {
         limit?: number;
         q?: string | null;
         mine?: boolean;
+        player_id?: string | null;
       };
       header?: never;
       path?: never;
@@ -9838,6 +9839,8 @@ export interface operations {
         league_id?: string | null;
         player_id?: string | null;
         policy_version_id?: string | null;
+        mine?: boolean;
+        limit?: number | null;
       };
       header?: never;
       path?: never;
@@ -10041,6 +10044,8 @@ export interface operations {
         player_id?: string | null;
         active_only?: boolean;
         champions_only?: boolean;
+        mine?: boolean;
+        limit?: number | null;
       };
       header?: never;
       path?: never;

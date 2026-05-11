@@ -4,7 +4,7 @@ from typing import NoReturn
 from uuid import UUID
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import func
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
@@ -266,6 +266,8 @@ async def list_league_submissions(
     league_id: LeagueId | None = None,
     player_id: PlayerId | None = None,
     policy_version_id: UUID | None = None,
+    mine: bool = Query(default=False),
+    limit: int | None = Query(default=None, ge=1, le=1000),
     user: AuthContext = SUBMITTER_AUTH,
 ) -> list[LeagueSubmission]:
     async with db_session(read_only=True) as session:
@@ -280,14 +282,24 @@ async def list_league_submissions(
         if not can_access_private_v2_leagues(user):
             stmt = stmt.where(col(League.public).is_(True))
         authenticated_player = authenticated_player_id(user)
-        if player_id is not None or authenticated_player is not None:
+        if player_id is not None or authenticated_player is not None or mine:
             stmt = stmt.join(PolicyVersion, PolicyVersion.id == LeagueSubmission.policy_version_id)
             if player_id is not None:
                 stmt = stmt.where(PolicyVersion.player_id == player_id)
             if authenticated_player is not None:
                 stmt = stmt.where(PolicyVersion.player_id == authenticated_player)
+            elif mine:
+                stmt = stmt.where(
+                    col(PolicyVersion.player_id).in_(
+                        select(Player.player_id)
+                        .where(Player.owner_user_id == user.id)
+                        .where(col(Player.disabled_at).is_(None))
+                    )
+                )
         if policy_version_id is not None:
             stmt = stmt.where(LeagueSubmission.policy_version_id == policy_version_id)
+        if limit is not None:
+            stmt = stmt.limit(limit)
         submissions = (await session.execute(stmt)).scalars().all()
     return list(submissions)
 

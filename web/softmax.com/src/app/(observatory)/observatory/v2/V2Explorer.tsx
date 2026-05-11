@@ -37,7 +37,7 @@ import {
   V2ExplorerContextValue,
   V2ExplorerProvider,
 } from "./V2ExplorerContext";
-import { useV2ExplorerData } from "./useV2ExplorerData";
+import { type DataGroup, useV2ExplorerData } from "./useV2ExplorerData";
 import { useV2ExplorerHashState } from "./useV2ExplorerHashState";
 import "./v2.css";
 
@@ -45,6 +45,15 @@ const SELECTED_PLAYER_STORAGE_KEY = "observatory:v2:selected-player-id";
 const PLAYER_SELECTOR_PORTAL_ID = "observatory-v2-player-selector-slot";
 const EMPTY_PLAYERS: PlayerResponse[] = [];
 const PUBLIC_DEFAULT_TAB: TabKey = "you";
+
+const COUNT_KEY_GROUPS: Partial<Record<keyof V2ExplorerData, DataGroup>> = {
+  leagues: "core",
+  divisions: "core",
+  submissions: "policies",
+  leaguePolicyMemberships: "policies",
+  rounds: "rounds",
+  episodeRequests: "episodes",
+};
 
 type TabConfig = {
   key: TabKey;
@@ -327,9 +336,22 @@ export function V2Explorer() {
   const { activeTab, setActiveTab, detailView, setDetailView } =
     useV2ExplorerHashState();
   const isPublicCoworldDetail = detailView?.type === "coworld";
-  const { data, loading, refreshing, error, refreshData } = useV2ExplorerData({
-    skip: isPublicCoworldDetail,
-  });
+  const requestedTabConfig = TABS_BY_KEY[activeTab];
+  const requestedTabAllowed =
+    !!requestedTabConfig &&
+    (isSoftmaxTeamMember || !requestedTabConfig.teamOnly);
+  const activeTabConfig =
+    requestedTabAllowed && requestedTabConfig
+      ? requestedTabConfig
+      : PUBLIC_DEFAULT_TAB_CONFIG;
+  const detail = detailView ? DETAILS_BY_TYPE[detailView.type] : null;
+  const effectiveTab = detail ? detail.tab : activeTabConfig.key;
+  const { data, loading, refreshing, error, refreshData, loadedGroups } =
+    useV2ExplorerData({
+      activeTab: effectiveTab,
+      detailType: detailView?.type ?? null,
+      skip: isPublicCoworldDetail,
+    });
   const myState = useMyOverview({ skip: isPublicCoworldDetail });
   const {
     expandedIds: expandedRoundIds,
@@ -343,17 +365,6 @@ export function V2Explorer() {
   );
   const [playerSelectorPortalTarget, setPlayerSelectorPortalTarget] =
     useState<HTMLElement | null>(null);
-
-  const requestedTabConfig = TABS_BY_KEY[activeTab];
-  const requestedTabAllowed =
-    !!requestedTabConfig &&
-    (isSoftmaxTeamMember || !requestedTabConfig.teamOnly);
-  const activeTabConfig =
-    requestedTabAllowed && requestedTabConfig
-      ? requestedTabConfig
-      : PUBLIC_DEFAULT_TAB_CONFIG;
-  const detail = detailView ? DETAILS_BY_TYPE[detailView.type] : null;
-  const effectiveTab = detail ? detail.tab : activeTabConfig.key;
   const players = myState.data?.players ?? EMPTY_PLAYERS;
   const selectedPlayer = useMemo(
     () => players.find((p) => p.id === selectedPlayerId) ?? null,
@@ -399,6 +410,8 @@ export function V2Explorer() {
 
   function navBadge(countKey: keyof V2ExplorerData | undefined): number | null {
     if (!countKey || !data) return null;
+    const group = COUNT_KEY_GROUPS[countKey];
+    if (group && !loadedGroups.has(group)) return null;
     const value = data[countKey];
     return Array.isArray(value) ? value.length : null;
   }

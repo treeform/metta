@@ -66,9 +66,9 @@ async def _load_episode_request_rows(session, request_ids: list[UUID]):
 async def _load_episode_request_participants(
     session,
     request_ids: list[UUID],
-) -> dict[UUID, list[V2EpisodeRequestParticipant]]:
+) -> tuple[dict[UUID, list[V2EpisodeRequestParticipant]], dict[UUID, list[UUID]]]:
     if not request_ids:
-        return {}
+        return {}, {}
 
     assignment_rows = (
         await session.execute(
@@ -76,6 +76,10 @@ async def _load_episode_request_participants(
         )
     ).all()
     active_positions_by_request = {request_id: set(assignments) for request_id, assignments in assignment_rows}
+    participants_by_request: dict[UUID, list[V2EpisodeRequestParticipant]] = {
+        request_id: [] for request_id in request_ids
+    }
+    policy_version_ids_by_request: dict[UUID, list[UUID]] = {request_id: [] for request_id in request_ids}
     rows = (
         await session.execute(
             select(EpisodeRequestPolicy, PolicyVersion, Policy, Player)
@@ -87,11 +91,11 @@ async def _load_episode_request_participants(
         )
     ).all()
 
-    participants_by_request: dict[UUID, list[V2EpisodeRequestParticipant]] = {}
     for policy_link, policy_version, policy, player in rows:
+        policy_version_ids_by_request[policy_link.episode_request_id].append(policy_link.policy_version_id)
         if policy_link.position not in active_positions_by_request[policy_link.episode_request_id]:
             continue
-        participants_by_request.setdefault(policy_link.episode_request_id, []).append(
+        participants_by_request[policy_link.episode_request_id].append(
             V2EpisodeRequestParticipant.from_models(
                 policy_link.position,
                 policy_version,
@@ -99,7 +103,7 @@ async def _load_episode_request_participants(
                 player,
             )
         )
-    return participants_by_request
+    return participants_by_request, policy_version_ids_by_request
 
 
 @router.get("/episode-requests")
@@ -142,8 +146,14 @@ async def list_episode_requests(
             stmt = stmt.where(PolicyPool.pool_id == pool_id)
         rows = (await session.execute(stmt.offset(offset).limit(limit))).all()
         request_ids = [ep_request.id for ep_request, _, _, _ in rows]
-        participants_by_request = await _load_episode_request_participants(session, request_ids)
-    runtime_by_request = await resolve_episode_request_runtimes([ep_request.id for ep_request, _, _, _ in rows])
+        participants_by_request, policy_version_ids_by_request = await _load_episode_request_participants(
+            session, request_ids
+        )
+    runtime_by_request = await resolve_episode_request_runtimes(
+        request_ids,
+        ep_requests=[ep_request for ep_request, _, _, _ in rows],
+        policy_version_ids_by_request=policy_version_ids_by_request,
+    )
     return [
         V2EpisodeRequestRow.from_models(
             ep_request,
@@ -166,8 +176,15 @@ async def submit_episode_request(
     created = await create_user_episode_requests(request, user)
     async with db_session(read_only=True) as session:
         rows = await _load_episode_request_rows(session, [r.id for r in created])
-        participants_by_request = await _load_episode_request_participants(session, [r.id for r in created])
-    runtime_by_request = await resolve_episode_request_runtimes([r.id for r in created])
+        request_ids = [ep_request.id for ep_request, _, _, _ in rows]
+        participants_by_request, policy_version_ids_by_request = await _load_episode_request_participants(
+            session, request_ids
+        )
+    runtime_by_request = await resolve_episode_request_runtimes(
+        request_ids,
+        ep_requests=[ep_request for ep_request, _, _, _ in rows],
+        policy_version_ids_by_request=policy_version_ids_by_request,
+    )
     return [
         V2EpisodeRequestRow.from_models(
             ep_request,
@@ -210,8 +227,15 @@ async def get_episode_request(
         if player_scope is not None:
             stmt = stmt.where(_episode_request_has_player(player_scope))
         ep_request, mod, env_config, pool = await load_one_or_404(session, stmt, "Episode request", episode_request_id)
-        participants_by_request = await _load_episode_request_participants(session, [ep_request.id])
-    runtime_by_request = await resolve_episode_request_runtimes([ep_request.id])
+        request_ids = [ep_request.id]
+        participants_by_request, policy_version_ids_by_request = await _load_episode_request_participants(
+            session, request_ids
+        )
+    runtime_by_request = await resolve_episode_request_runtimes(
+        request_ids,
+        ep_requests=[ep_request],
+        policy_version_ids_by_request=policy_version_ids_by_request,
+    )
     return V2EpisodeRequestRow.from_models(
         ep_request,
         mod,

@@ -546,6 +546,11 @@ class LeaguePolicyMembership(_LeaguePolicyMembershipBase, table=True):
         Index("idx_league_policy_memberships_league_id", "league_id"),
         Index("idx_league_policy_memberships_division_id", "division_id"),
         Index("idx_league_policy_memberships_policy_version_id", "policy_version_id"),
+        Index(
+            "idx_league_policy_memberships_player_id",
+            "player_id",
+            postgresql_where=text("player_id IS NOT NULL"),
+        ),
         Index("idx_league_policy_memberships_active", "is_active"),
         Index(
             "lpm_league_policy_active_key",
@@ -826,6 +831,7 @@ class EpisodeRequest(SQLModel, table=True):
         Index("idx_episode_requests_env_config_id", "env_config_id"),
         Index("idx_episode_requests_requester_user_id", "requester_user_id"),
         Index("idx_episode_requests_job_request_id", "job_request_id"),
+        Index("idx_episode_requests_created_at", text("created_at DESC")),
         UniqueConstraint("pool_id", "job_index", name="episode_requests_pool_id_job_index_key"),
     )
 
@@ -869,7 +875,10 @@ class EpisodeRequest(SQLModel, table=True):
 
 class EpisodeRequestPolicy(SQLModel, table=True):
     __tablename__ = "episode_request_policies"  # type: ignore[assignment]
-    __table_args__ = (Index("idx_episode_request_policies_policy_version_id", "policy_version_id"),)
+    __table_args__ = (
+        Index("idx_episode_request_policies_policy_version_id", "policy_version_id"),
+        Index("idx_episode_request_policies_request_position", "episode_request_id", "position"),
+    )
 
     episode_request_id: UUID = Field(
         sa_column=Column(Uuid, ForeignKey("episode_requests.id", ondelete="CASCADE"), primary_key=True)

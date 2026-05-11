@@ -406,28 +406,42 @@ async def create_user_episode_requests(
 
 async def resolve_episode_request_runtimes(
     request_ids: list[UUID],
+    *,
+    ep_requests: list[EpisodeRequest] | None = None,
+    policy_version_ids_by_request: dict[UUID, list[UUID]] | None = None,
 ) -> dict[UUID, EpisodeRequestRuntime]:
     if not request_ids:
         return {}
 
     async with db_session(read_only=True) as session:
-        policy_links = (
-            (
-                await session.execute(
-                    select(EpisodeRequestPolicy)
-                    .where(EpisodeRequestPolicy.episode_request_id.in_(request_ids))
-                    .order_by(EpisodeRequestPolicy.episode_request_id, EpisodeRequestPolicy.position)
+        resolved_policy_version_ids_by_request = policy_version_ids_by_request
+        if resolved_policy_version_ids_by_request is None:
+            policy_links = (
+                (
+                    await session.execute(
+                        select(EpisodeRequestPolicy)
+                        .where(EpisodeRequestPolicy.episode_request_id.in_(request_ids))
+                        .order_by(EpisodeRequestPolicy.episode_request_id, EpisodeRequestPolicy.position)
+                    )
                 )
+                .scalars()
+                .all()
             )
-            .scalars()
-            .all()
-        )
+            resolved_policy_version_ids_by_request = {}
+            for policy_link in policy_links:
+                resolved_policy_version_ids_by_request.setdefault(policy_link.episode_request_id, []).append(
+                    policy_link.policy_version_id
+                )
 
-        ep_requests = (
-            (await session.execute(select(EpisodeRequest).where(EpisodeRequest.id.in_(request_ids)))).scalars().all()
-        )
+        resolved_ep_requests = ep_requests
+        if resolved_ep_requests is None:
+            resolved_ep_requests = (
+                (await session.execute(select(EpisodeRequest).where(EpisodeRequest.id.in_(request_ids))))
+                .scalars()
+                .all()
+            )
 
-        job_request_ids = [r.job_request_id for r in ep_requests if r.job_request_id is not None]
+        job_request_ids = [r.job_request_id for r in resolved_ep_requests if r.job_request_id is not None]
         job_by_id: dict[UUID, JobRequest] = {}
         if job_request_ids:
             jobs = (await session.execute(select(JobRequest).where(JobRequest.id.in_(job_request_ids)))).scalars().all()
@@ -477,14 +491,8 @@ async def resolve_episode_request_runtimes(
         scores_by_job_id.setdefault(job_id, []).append(
             EpisodeRequestScore(policy_version_id=policy_version_id, score=reward_sum / num_agents)
         )
-    policy_version_ids_by_request: dict[UUID, list[UUID]] = {}
-    for policy_link in policy_links:
-        policy_version_ids_by_request.setdefault(policy_link.episode_request_id, []).append(
-            policy_link.policy_version_id
-        )
-
     runtime_by_request: dict[UUID, EpisodeRequestRuntime] = {}
-    for ep_request in ep_requests:
+    for ep_request in resolved_ep_requests:
         episode_id = None
         scores: list[EpisodeRequestScore] = []
         if ep_request.job_request_id is not None:
@@ -496,7 +504,7 @@ async def resolve_episode_request_runtimes(
                 scores = scores_by_job_id.get(ep_request.job_request_id, [])
 
         runtime_by_request[ep_request.id] = EpisodeRequestRuntime(
-            policy_version_ids=policy_version_ids_by_request.get(ep_request.id, []),
+            policy_version_ids=resolved_policy_version_ids_by_request.get(ep_request.id, []),
             job_id=ep_request.job_request_id,
             episode_id=episode_id,
             status=_resolve_episode_request_status(ep_request, job_by_id=job_by_id),

@@ -3,13 +3,13 @@ from __future__ import annotations
 from uuid import UUID
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
 from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
-from metta.app_backend.models.players import PlayerId
+from metta.app_backend.models.players import Player, PlayerId
 from metta.app_backend.models.policies import PolicyVersion
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.v2.api_types import (
@@ -73,6 +73,8 @@ async def list_league_policy_memberships(
     player_id: PlayerId | None = None,
     active_only: bool = False,
     champions_only: bool = False,
+    mine: bool = Query(default=False),
+    limit: int | None = Query(default=None, ge=1, le=1000),
     user: AuthContext = SUBMITTER_AUTH,
 ) -> list[LeaguePolicyMembership]:
     async with db_session(read_only=True) as session:
@@ -97,10 +99,20 @@ async def list_league_policy_memberships(
             stmt = stmt.where(LeaguePolicyMembership.player_id == player_id)
         if authenticated_player is not None:
             stmt = stmt.where(LeaguePolicyMembership.player_id == authenticated_player)
+        elif mine:
+            stmt = stmt.where(
+                col(LeaguePolicyMembership.player_id).in_(
+                    select(Player.player_id)
+                    .where(Player.owner_user_id == user.id)
+                    .where(col(Player.disabled_at).is_(None))
+                )
+            )
         if active_only:
             stmt = stmt.where(LeaguePolicyMembership.is_active.is_(True))
         if champions_only:
             stmt = stmt.where(LeaguePolicyMembership.is_champion.is_(True))
+        if limit is not None:
+            stmt = stmt.limit(limit)
         memberships = (await session.execute(stmt)).scalars().all()
     return list(memberships)
 

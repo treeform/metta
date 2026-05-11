@@ -39,6 +39,7 @@ class Player(SQLModel, table=True):
 
     __table_args__ = (
         UniqueConstraint("owner_user_id", "name", name="unique_owner_player_name"),
+        Index("idx_players_owner_user_id", "owner_user_id"),
         Index(
             "players_one_default_per_user",
             "owner_user_id",

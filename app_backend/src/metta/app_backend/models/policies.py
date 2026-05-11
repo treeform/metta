@@ -39,6 +39,11 @@ class PolicyVersion(SQLModel, table=True):
     __tablename__ = "policy_versions"  # type: ignore[assignment]
     __table_args__ = (
         UniqueConstraint("policy_id", "version", name="policy_versions_policy_id_version_key"),
+        Index(
+            "idx_policy_versions_player_id",
+            "player_id",
+            postgresql_where=text("player_id IS NOT NULL"),
+        ),
         CheckConstraint(
             "NOT (s3_path IS NOT NULL AND container_image_id IS NOT NULL)",
             name="ck_policy_versions_one_artifact_source",

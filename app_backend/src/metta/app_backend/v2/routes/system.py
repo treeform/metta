@@ -8,7 +8,7 @@ from sqlmodel import col, select
 
 from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
-from metta.app_backend.models.players import Player
+from metta.app_backend.models.players import Player, PlayerId
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.route_logger import timed_http_handler
@@ -86,6 +86,7 @@ async def list_policy_versions(
     limit: int = Query(default=100, ge=1, le=500),
     q: str | None = None,
     mine: bool = Query(default=False),
+    player_id: PlayerId | None = None,
     user: AuthContext = SUBMITTER_AUTH,
 ) -> list[V2PolicyVersionRow]:
     async with db_session(read_only=True) as session:
@@ -95,9 +96,11 @@ async def list_policy_versions(
             .outerjoin(Player, Player.player_id == PolicyVersion.player_id)
             .order_by(PolicyVersion.created_at.desc())
         )
-        player_id = authenticated_player_id(user)
+        authenticated_player = authenticated_player_id(user)
         if player_id is not None:
             stmt = stmt.where(PolicyVersion.player_id == player_id)
+        if authenticated_player is not None:
+            stmt = stmt.where(PolicyVersion.player_id == authenticated_player)
         elif mine or not can_access_private_v2_leagues(user):
             stmt = stmt.where(Policy.user_id == user.id)
         if q is not None and q.strip():

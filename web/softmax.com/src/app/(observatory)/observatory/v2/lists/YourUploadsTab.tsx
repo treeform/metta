@@ -130,10 +130,7 @@ export function YourUploadsTab() {
 
   const policyLeagueNames = useMemo(() => {
     const result = new Map<string, LeagueAssociation[]>();
-    for (const membership of [
-      ...explorerData.leaguePolicyMemberships,
-      ...(myOverview.data?.memberships ?? []),
-    ]) {
+    for (const membership of myOverview.data?.memberships ?? []) {
       addLeagueAssociation(
         result,
         membership.policy_version.id,
@@ -141,10 +138,7 @@ export function YourUploadsTab() {
         membership.is_active && membership.is_champion,
       );
     }
-    for (const submission of [
-      ...explorerData.submissions,
-      ...(myOverview.data?.submissions ?? []),
-    ]) {
+    for (const submission of myOverview.data?.submissions ?? []) {
       addLeagueAssociation(
         result,
         submission.policy_version.id,
@@ -153,12 +147,7 @@ export function YourUploadsTab() {
       );
     }
     return result;
-  }, [
-    explorerData.leaguePolicyMemberships,
-    explorerData.submissions,
-    myOverview.data?.memberships,
-    myOverview.data?.submissions,
-  ]);
+  }, [myOverview.data?.memberships, myOverview.data?.submissions]);
 
   if (uploadsState.loading) {
     return (

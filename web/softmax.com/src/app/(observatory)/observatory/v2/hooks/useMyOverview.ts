@@ -1,7 +1,6 @@
 "use client";
 
 import type {
-  CompetitionEventPublic,
   LeaguePolicyMembershipPublic,
   LeagueSubmissionPublic,
   PlayerResponse,
@@ -16,13 +15,7 @@ export type MyOverview = {
   policyVersions: V2PolicyVersionRow[];
   submissions: LeagueSubmissionPublic[];
   memberships: LeaguePolicyMembershipPublic[];
-  events: CompetitionEventPublic[];
 };
-
-function buildQuery(params: Record<string, string>): string {
-  const sp = new URLSearchParams(params);
-  return sp.toString() ? `?${sp.toString()}` : "";
-}
 
 export function useMyOverview({ skip = false }: { skip?: boolean } = {}) {
   return useAsync<MyOverview>(async () => {
@@ -32,49 +25,26 @@ export function useMyOverview({ skip = false }: { skip?: boolean } = {}) {
         policyVersions: [],
         submissions: [],
         memberships: [],
-        events: [],
       };
     }
 
-    const players = await apiGet<PlayerResponse[]>("/players");
-    const playerIds = players.map((p) => p.id);
-
-    const [policyVersions, ...perPlayer] = await Promise.all([
-      apiGet<V2PolicyVersionRow[]>("/v2/policy-versions?limit=200&mine=true"),
-      ...playerIds.flatMap((pid) => [
+    const [players, policyVersions, submissions, memberships] =
+      await Promise.all([
+        apiGet<PlayerResponse[]>("/players"),
+        apiGet<V2PolicyVersionRow[]>("/v2/policy-versions?limit=200&mine=true"),
         apiGet<LeagueSubmissionPublic[]>(
-          `/v2/league-submissions${buildQuery({ player_id: pid })}`,
+          "/v2/league-submissions?mine=true&limit=200",
         ),
         apiGet<LeaguePolicyMembershipPublic[]>(
-          `/v2/league-policy-memberships${buildQuery({ player_id: pid })}`,
+          "/v2/league-policy-memberships?mine=true&limit=200",
         ),
-        apiGet<CompetitionEventPublic[]>(
-          `/v2/competition-events${buildQuery({
-            audience: "player",
-            player_id: pid,
-            limit: "50",
-          })}`,
-        ),
-      ]),
-    ]);
-
-    const submissions: LeagueSubmissionPublic[] = [];
-    const memberships: LeaguePolicyMembershipPublic[] = [];
-    const events: CompetitionEventPublic[] = [];
-    for (let i = 0; i < playerIds.length; i++) {
-      submissions.push(...(perPlayer[i * 3] as LeagueSubmissionPublic[]));
-      memberships.push(
-        ...(perPlayer[i * 3 + 1] as LeaguePolicyMembershipPublic[]),
-      );
-      events.push(...(perPlayer[i * 3 + 2] as CompetitionEventPublic[]));
-    }
+      ]);
 
     return {
       players,
       policyVersions,
       submissions,
       memberships,
-      events,
     };
   }, [skip]);
 }

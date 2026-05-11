@@ -50,7 +50,9 @@ const FETCH_RESPONSES = new Map<string, unknown>([
   ["/api/observatory/v2/leagues", []],
   ["/api/observatory/v2/divisions", []],
   ["/api/observatory/v2/league-submissions", []],
+  ["/api/observatory/v2/league-submissions?mine=true&limit=200", []],
   ["/api/observatory/v2/league-policy-memberships", []],
+  ["/api/observatory/v2/league-policy-memberships?mine=true&limit=200", []],
   ["/api/observatory/v2/competition-events?audience=public&limit=50", []],
   [
     "/api/observatory/v2/rounds?limit=200",
@@ -85,20 +87,6 @@ const DIVISION_DETAIL_RESPONSES = new Map<string, unknown>([
         description: null,
         commissioner_description: null,
         league: { id: "league-1", name: "Public League" },
-      },
-    ],
-  ],
-  [
-    "/api/observatory/v2/league-policy-memberships",
-    [
-      {
-        id: "membership-1",
-        division: { id: "division-1", name: "Bronze", level: 1 },
-        is_active: true,
-        is_champion: false,
-        player: { id: "player-1", name: "External Player" },
-        policy_version: { id: "policy-1", label: "Public Policy" },
-        start_time: "2026-04-09T00:00:00Z",
       },
     ],
   ],
@@ -267,6 +255,7 @@ const COWORLD_RESPONSES = new Map<string, unknown>([
     "/api/observatory/v2/policy-versions?limit=200&mine=true",
     COWORLD_POLICY_UPLOADS,
   ],
+  ["/api/observatory/v2/league-submissions?mine=true&limit=200", []],
   [
     "/api/observatory/v2/leagues",
     [
@@ -285,6 +274,42 @@ const COWORLD_RESPONSES = new Map<string, unknown>([
         hidden: false,
         notes: null,
         created_at: "2026-05-08T12:00:00Z",
+      },
+    ],
+  ],
+  [
+    "/api/observatory/v2/league-policy-memberships?mine=true&limit=200",
+    [
+      {
+        id: "membership-1",
+        division: { id: "division-1", name: "Bronze", level: 1 },
+        league: {
+          id: "league-coworld",
+          name: "Paintarena Daily",
+          slug: "paintarena-daily",
+          game: { id: "game-1", name: "Paintarena", slug: "paintarena" },
+          mod: null,
+          coworld_name: "paintarena",
+          description: null,
+          commissioner_key: "auto",
+          commissioner_config: null,
+          rules: null,
+          public: true,
+          hidden: false,
+          notes: null,
+          created_at: "2026-05-08T12:00:00Z",
+        },
+        is_active: true,
+        is_champion: true,
+        player: { id: "player-1", name: "Painter" },
+        policy_version: {
+          id: "policy-version-1",
+          label: "paintbot:v3",
+          version: 3,
+          policy: { id: "policy-1", name: "paintbot" },
+        },
+        start_time: "2026-05-08T12:04:00Z",
+        created_at: "2026-05-08T12:04:00Z",
       },
     ],
   ],
@@ -546,7 +571,7 @@ describe("V2Explorer", () => {
 
     const { container } = renderExplorer();
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(16));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(8));
 
     const shell = container.firstElementChild;
     if (!(shell instanceof HTMLElement)) {
@@ -595,7 +620,7 @@ describe("V2Explorer", () => {
 
     const { container } = renderExplorer(false);
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(16));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(8));
 
     const aside = container.querySelector("aside");
     if (!(aside instanceof HTMLElement)) {
@@ -620,7 +645,7 @@ describe("V2Explorer", () => {
 
     renderExplorer(false);
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(16));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(8));
     fireEvent.click(screen.getByRole("button", { name: /Your uploads/ }));
 
     await waitFor(() =>
@@ -628,7 +653,7 @@ describe("V2Explorer", () => {
         screen.getByRole("link", { name: /paintarena:0.1.0/ }),
       ).toBeTruthy(),
     );
-    expect(fetchMock).toHaveBeenCalledTimes(19);
+    expect(fetchMock).toHaveBeenCalledTimes(11);
     const uploadSectionHeadings = screen
       .getAllByRole("heading")
       .map((heading) => heading.textContent)
@@ -713,7 +738,7 @@ describe("V2Explorer", () => {
 
     renderExplorer(false, repo as never);
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(16));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(13));
     await waitFor(() =>
       expect(repo.queryEpisodes).toHaveBeenCalledWith({
         episode_ids: ["episode-123"],
@@ -721,7 +746,7 @@ describe("V2Explorer", () => {
         offset: 0,
       }),
     );
-    expect(fetchMock).toHaveBeenCalledTimes(16);
+    expect(fetchMock).toHaveBeenCalledTimes(13);
     expect(
       screen.getByRole("link", { name: "Open Viewer" }).getAttribute("href"),
     ).toBe(
@@ -743,7 +768,7 @@ describe("V2Explorer", () => {
 
     const { container } = renderExplorer();
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(16));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(7));
     await screen.findByText("Zulu League");
 
     const leagueCards = Array.from(
@@ -772,7 +797,7 @@ describe("V2Explorer", () => {
 
     renderExplorer(false);
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(16));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(10));
     expect(screen.getByRole("button", { name: "Games" })).toBeTruthy();
     expect(screen.getByText("Mods")).toBeTruthy();
     expect(screen.getAllByText("Submit to League").length).toBeGreaterThan(0);
@@ -793,7 +818,7 @@ describe("V2Explorer", () => {
 
     renderExplorer(false);
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(16));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(8));
 
     window.location.hash = "#tab=rounds";
     window.dispatchEvent(new HashChangeEvent("hashchange"));
@@ -814,7 +839,7 @@ describe("V2Explorer", () => {
 
     renderExplorer(false);
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(16));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(8));
 
     window.location.hash = "#tab=leagues&detail=division:division-1";
     window.dispatchEvent(new HashChangeEvent("hashchange"));

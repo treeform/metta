@@ -1782,6 +1782,35 @@ def test_v2_league_policy_membership_and_episode_request_flow(
     assert membership["start_time"] is not None
     assert membership["end_time"] is None
 
+    other_policy = asyncio.run(_create_policy_version("other_user_id"))
+    other_membership_response = test_client.post(
+        "/v2/league-policy-memberships",
+        headers=softmax_headers,
+        json={
+            "league_id": graph["league_id"],
+            "division_id": graph["division_id"],
+            "policy_version_id": other_policy["policy_version_id"],
+        },
+    )
+    assert other_membership_response.status_code == 200, other_membership_response.text
+    other_membership = other_membership_response.json()
+
+    my_submissions_response = test_client.get(
+        "/v2/league-submissions?mine=true&limit=200",
+        headers=softmax_headers,
+    )
+    assert my_submissions_response.status_code == 200, my_submissions_response.text
+    assert submission["id"] in {row["id"] for row in my_submissions_response.json()}
+
+    my_memberships_response = test_client.get(
+        "/v2/league-policy-memberships?mine=true&limit=200",
+        headers=softmax_headers,
+    )
+    assert my_memberships_response.status_code == 200, my_memberships_response.text
+    my_membership_ids = {row["id"] for row in my_memberships_response.json()}
+    assert membership["id"] in my_membership_ids
+    assert other_membership["id"] not in my_membership_ids
+
     episode_request_response = test_client.post(
         "/v2/episode-requests",
         headers=softmax_headers,

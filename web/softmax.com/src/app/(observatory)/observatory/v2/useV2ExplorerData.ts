@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type {
+  CompetitionEventPublic,
   DivisionPublic,
   GamePublic,
   LeaguePolicyMembershipPublic,
@@ -10,7 +11,6 @@ import type {
   LeagueSubmissionPublic,
   ModEnvConfigPublic,
   ModPublic,
-  CompetitionEventPublic,
   PolicyPoolPublic,
   RoundListPublic,
   V2EnvConfigRow,
@@ -19,73 +19,187 @@ import type {
 } from "@observatory/lib/api";
 
 import { apiGet } from "./shared";
-import type { V2ExplorerData } from "./types";
+import type { DetailView, TabKey, V2ExplorerData } from "./types";
 
-async function loadExplorerData(): Promise<V2ExplorerData> {
-  const [
-    schema,
-    envConfigs,
-    policyVersions,
-    games,
-    mods,
-    modEnvConfigs,
-    leagues,
-    divisions,
-    submissions,
-    leaguePolicyMemberships,
-    events,
-    rounds,
-    pools,
-    episodeRequests,
-  ] = await Promise.all([
-    apiGet<V2ExplorerData["schema"]>("/v2/schema?include_counts=true"),
-    apiGet<V2EnvConfigRow[]>("/v2/env-configs?limit=200"),
-    apiGet<V2PolicyVersionRow[]>("/v2/policy-versions?limit=200"),
-    apiGet<GamePublic[]>("/v2/games"),
-    apiGet<ModPublic[]>("/v2/mods"),
-    apiGet<ModEnvConfigPublic[]>("/v2/mod-env-configs"),
-    apiGet<LeaguePublic[]>("/v2/leagues"),
-    apiGet<DivisionPublic[]>("/v2/divisions"),
-    apiGet<LeagueSubmissionPublic[]>("/v2/league-submissions"),
-    apiGet<LeaguePolicyMembershipPublic[]>("/v2/league-policy-memberships"),
-    apiGet<CompetitionEventPublic[]>(
-      "/v2/competition-events?audience=public&limit=50",
-    ),
-    apiGet<RoundListPublic>("/v2/rounds?limit=200"),
-    apiGet<PolicyPoolPublic[]>("/v2/pools?limit=200"),
-    apiGet<V2EpisodeRequestRow[]>("/v2/episode-requests?limit=200"),
-  ]);
+export type DataGroup =
+  | "core"
+  | "mods"
+  | "policies"
+  | "events"
+  | "rounds"
+  | "episodes"
+  | "schema";
 
-  return {
-    schema,
-    envConfigs,
-    policyVersions,
-    games,
-    mods,
-    modEnvConfigs,
-    leagues,
-    divisions,
-    submissions,
-    leaguePolicyMemberships,
-    events,
-    rounds: rounds.entries,
-    pools,
-    episodeRequests,
-  };
+const GROUP_ORDER: DataGroup[] = [
+  "core",
+  "mods",
+  "policies",
+  "events",
+  "rounds",
+  "episodes",
+  "schema",
+];
+
+const TAB_GROUPS: Record<TabKey, DataGroup[]> = {
+  you: ["core", "rounds"],
+  leagues: ["core"],
+  uploads: ["core"],
+  overview: ["core", "mods", "events"],
+  "relationship-map": ["schema"],
+  games: ["core", "mods"],
+  mods: ["mods"],
+  divisions: ["core", "policies", "rounds"],
+  "league-policy-memberships": ["core", "policies"],
+  submissions: ["core", "policies"],
+  rounds: ["core", "mods", "rounds"],
+  "episode-requests": ["core", "mods", "episodes"],
+};
+
+const DETAIL_GROUPS: Record<DetailView["type"], DataGroup[]> = {
+  game: ["core", "mods"],
+  mod: ["mods"],
+  league: ["core"],
+  division: ["core"],
+  round: ["core", "rounds"],
+  pool: ["core", "rounds", "episodes"],
+  "episode-request": ["core", "mods", "rounds", "episodes"],
+  coworld: [],
+  player: ["core", "policies"],
+};
+
+export const EMPTY_EXPLORER_DATA: V2ExplorerData = {
+  schema: null,
+  envConfigs: [],
+  policyVersions: [],
+  games: [],
+  mods: [],
+  modEnvConfigs: [],
+  leagues: [],
+  divisions: [],
+  submissions: [],
+  leaguePolicyMemberships: [],
+  events: [],
+  rounds: [],
+  pools: [],
+  episodeRequests: [],
+};
+
+type ExplorerDataPatch = Partial<V2ExplorerData>;
+
+function groupsFor(
+  activeTab: TabKey,
+  detailType: DetailView["type"] | null,
+): DataGroup[] {
+  const groups = new Set<DataGroup>(TAB_GROUPS[activeTab]);
+  if (detailType) {
+    for (const group of DETAIL_GROUPS[detailType]) {
+      groups.add(group);
+    }
+  }
+  return GROUP_ORDER.filter((group) => groups.has(group));
 }
 
-export function useV2ExplorerData({ skip = false }: { skip?: boolean } = {}) {
+async function loadDataGroup(group: DataGroup): Promise<ExplorerDataPatch> {
+  switch (group) {
+    case "core": {
+      const [games, leagues, divisions] = await Promise.all([
+        apiGet<GamePublic[]>("/v2/games"),
+        apiGet<LeaguePublic[]>("/v2/leagues"),
+        apiGet<DivisionPublic[]>("/v2/divisions"),
+      ]);
+      return { games, leagues, divisions };
+    }
+    case "mods": {
+      const [envConfigs, mods, modEnvConfigs] = await Promise.all([
+        apiGet<V2EnvConfigRow[]>("/v2/env-configs?limit=200"),
+        apiGet<ModPublic[]>("/v2/mods"),
+        apiGet<ModEnvConfigPublic[]>("/v2/mod-env-configs"),
+      ]);
+      return { envConfigs, mods, modEnvConfigs };
+    }
+    case "policies": {
+      const [policyVersions, submissions, leaguePolicyMemberships] =
+        await Promise.all([
+          apiGet<V2PolicyVersionRow[]>("/v2/policy-versions?limit=200"),
+          apiGet<LeagueSubmissionPublic[]>("/v2/league-submissions"),
+          apiGet<LeaguePolicyMembershipPublic[]>(
+            "/v2/league-policy-memberships",
+          ),
+        ]);
+      return { policyVersions, submissions, leaguePolicyMemberships };
+    }
+    case "events": {
+      const events = await apiGet<CompetitionEventPublic[]>(
+        "/v2/competition-events?audience=public&limit=50",
+      );
+      return { events };
+    }
+    case "rounds": {
+      const rounds = await apiGet<RoundListPublic>("/v2/rounds?limit=200");
+      return { rounds: rounds.entries };
+    }
+    case "episodes": {
+      const [pools, episodeRequests] = await Promise.all([
+        apiGet<PolicyPoolPublic[]>("/v2/pools?limit=200"),
+        apiGet<V2EpisodeRequestRow[]>("/v2/episode-requests?limit=200"),
+      ]);
+      return { pools, episodeRequests };
+    }
+    case "schema": {
+      const schema = await apiGet<V2ExplorerData["schema"]>(
+        "/v2/schema?include_counts=true",
+      );
+      return { schema };
+    }
+  }
+}
+
+function mergeData(
+  base: V2ExplorerData | null,
+  patches: ExplorerDataPatch[],
+): V2ExplorerData {
+  return Object.assign({}, base ?? EMPTY_EXPLORER_DATA, ...patches);
+}
+
+export function useV2ExplorerData({
+  activeTab,
+  detailType,
+  skip = false,
+}: {
+  activeTab: TabKey;
+  detailType: DetailView["type"] | null;
+  skip?: boolean;
+}) {
   const [data, setData] = useState<V2ExplorerData | null>(null);
   const [loading, setLoading] = useState(!skip);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const loadedGroupsRef = useRef<Set<DataGroup>>(new Set());
+  const requiredGroups = useMemo(
+    () => groupsFor(activeTab, detailType),
+    [activeTab, detailType],
+  );
+  const requiredGroupsRef = useRef(requiredGroups);
+  requiredGroupsRef.current = requiredGroups;
+
+  const loadGroups = useCallback(
+    async (groups: DataGroup[], replace: boolean) => {
+      const patches = await Promise.all(groups.map(loadDataGroup));
+      setData((current) => mergeData(replace ? null : current, patches));
+      loadedGroupsRef.current = replace
+        ? new Set(groups)
+        : new Set([...loadedGroupsRef.current, ...groups]);
+    },
+    [],
+  );
 
   const refreshData = useCallback(async () => {
     if (skip) return;
+    const groups = requiredGroupsRef.current;
     try {
       setRefreshing(true);
       setError(null);
-      setData(await loadExplorerData());
+      await loadGroups(groups, true);
     } catch (loadError) {
       setError(
         loadError instanceof Error ? loadError.message : String(loadError),
@@ -93,7 +207,7 @@ export function useV2ExplorerData({ skip = false }: { skip?: boolean } = {}) {
     } finally {
       setRefreshing(false);
     }
-  }, [skip]);
+  }, [loadGroups, skip]);
 
   useEffect(() => {
     if (skip) {
@@ -101,22 +215,44 @@ export function useV2ExplorerData({ skip = false }: { skip?: boolean } = {}) {
       return;
     }
 
+    const missingGroups = requiredGroups.filter(
+      (group) => !loadedGroupsRef.current.has(group),
+    );
+    if (missingGroups.length === 0) {
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
     async function load() {
       try {
         setLoading(true);
         setError(null);
-        setData(await loadExplorerData());
+        const patches = await Promise.all(missingGroups.map(loadDataGroup));
+        if (cancelled) return;
+        setData((current) => mergeData(current, patches));
+        loadedGroupsRef.current = new Set([
+          ...loadedGroupsRef.current,
+          ...missingGroups,
+        ]);
       } catch (loadError) {
-        setError(
-          loadError instanceof Error ? loadError.message : String(loadError),
-        );
+        if (!cancelled) {
+          setError(
+            loadError instanceof Error ? loadError.message : String(loadError),
+          );
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
 
     void load();
-  }, [skip]);
+    return () => {
+      cancelled = true;
+    };
+  }, [requiredGroups, skip]);
 
   return {
     data,
@@ -125,5 +261,6 @@ export function useV2ExplorerData({ skip = false }: { skip?: boolean } = {}) {
     error,
     setError,
     refreshData,
+    loadedGroups: loadedGroupsRef.current,
   };
 }
