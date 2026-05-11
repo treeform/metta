@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
@@ -361,6 +361,52 @@ def test_same_credential_name_is_allowed_for_different_players(
     assert alpha_credential["name"] == "shared-name"
     assert beta_credential["name"] == "shared-name"
     assert alpha_credential["id"] != beta_credential["id"]
+
+
+@pytest.mark.asyncio
+async def test_create_player_rejects_third_active_player(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    _create_player(test_client, regular_headers, "alpha")
+    _create_player(test_client, regular_headers, "beta")
+
+    response = test_client.post("/players", json={"name": "gamma"}, headers=regular_headers)
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Users are limited to 2 active players"}
+
+    async with db_session(read_only=True) as session:
+        players = (
+            (
+                await session.execute(
+                    select(Player)
+                    .where(Player.owner_user_id == "regular@example.com")
+                    .where(col(Player.disabled_at).is_(None))
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert len(players) == 2
+
+
+@pytest.mark.asyncio
+async def test_create_player_limit_ignores_disabled_players(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    alpha = _create_player(test_client, regular_headers, "alpha")
+    _create_player(test_client, regular_headers, "beta")
+
+    async with db_session() as session:
+        player = (await session.execute(select(Player).where(Player.player_id == alpha["id"]))).scalar_one()
+        player.disabled_at = datetime.now(UTC)
+        session.add(player)
+        await session.commit()
+
+    response = test_client.post("/players", json={"name": "gamma"}, headers=regular_headers)
+    assert response.status_code == 200
+    assert response.json()["name"] == "gamma"
 
 
 def test_get_players_auto_provisions_default_for_fresh_user(

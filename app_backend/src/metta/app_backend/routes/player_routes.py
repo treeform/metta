@@ -3,7 +3,9 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy import func, text
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
 from metta.app_backend.auth import AuthContext, require_auth
@@ -27,6 +29,7 @@ from metta.app_backend.user_data import Ownable
 
 DIRECT_USER_AUTH = Depends(require_auth(allow_user_credentials=False))
 USER_AUTH = Depends(require_auth())
+MAX_ACTIVE_PLAYERS_PER_USER = 2
 
 
 class PlayerResponse(Ownable):
@@ -114,6 +117,23 @@ async def _get_owned_player(player_id: PlayerId, owner_user_id: str) -> Player:
     return player
 
 
+async def _lock_player_creation(session: AsyncSession, owner_user_id: str) -> None:
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext(:owner_user_id))"), {"owner_user_id": owner_user_id}
+    )
+
+
+async def _count_active_players(session: AsyncSession, owner_user_id: str) -> int:
+    return (
+        await session.execute(
+            select(func.count())
+            .select_from(Player)
+            .where(Player.owner_user_id == owner_user_id)
+            .where(col(Player.disabled_at).is_(None))
+        )
+    ).scalar_one()
+
+
 def _build_player_credential(
     *,
     owner_user_id: str,
@@ -171,6 +191,13 @@ def create_players_router() -> APIRouter:
         user: AuthContext = DIRECT_USER_AUTH,
     ) -> PlayerResponse:
         async with db_session() as session:
+            await _lock_player_creation(session, user.id)
+            active_player_count = await _count_active_players(session, user.id)
+            if active_player_count >= MAX_ACTIVE_PLAYERS_PER_USER:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Users are limited to {MAX_ACTIVE_PLAYERS_PER_USER} active players",
+                )
             player = Player(owner_user_id=user.id, name=request.name)
             session.add(player)
             try:
