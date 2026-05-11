@@ -1,5 +1,3 @@
-import type { CoworldPublic } from "@observatory/lib/api";
-
 export type CoworldRoleKey =
   | "player"
   | "grader"
@@ -48,7 +46,9 @@ export const COWORLD_ROLE_KEYS: CoworldRoleKey[] = [
   "optimizer",
 ];
 
-export function coworldManifest(coworld: CoworldPublic): CoworldManifestView {
+export function coworldManifest(coworld: {
+  manifest: Record<string, unknown>;
+}): CoworldManifestView {
   return coworld.manifest as unknown as CoworldManifestView;
 }
 
@@ -73,3 +73,10 @@ export function formatBytes(sizeBytes: number): string {
 
 export const COWORLD_UPLOAD_COMMAND =
   "uv run cogames coworld upload-coworld path/to/coworld_manifest.json";
+
+export const COWORLD_POLICY_UPLOAD_COMMAND =
+  "uv run cogames coworld upload-policy local-policy-image:latest --name my-policy";
+
+export function coworldPlayCommand(coworldId: string): string {
+  return `uv run cogames coworld play ${coworldId}`;
+}

@@ -13,7 +13,7 @@ import { useV2Explorer } from "../V2ExplorerContext";
 export function SubmitPolicyForm({
   leagueId,
   onDone,
-  title = "Nominate Policy",
+  title = "Submit Policy",
   variant = "panel",
   instanceId = "league-submit",
 }: {
@@ -42,7 +42,7 @@ export function SubmitPolicyForm({
         policy_version_id: selectedVersion.id,
         ...(selectedPlayerId ? { player_id: selectedPlayerId } : {}),
       });
-      setSuccess("Nominated successfully");
+      setSuccess("Submitted successfully");
       setSelectedVersion(null);
       onDone();
     } catch (err) {
@@ -78,7 +78,7 @@ export function SubmitPolicyForm({
         />
         <div className="flex items-center gap-3">
           <Button type="submit" disabled={!selectedVersion || submitting}>
-            {submitting ? "Nominating..." : "Nominate champion"}
+            {submitting ? "Submitting..." : "Submit policy"}
           </Button>
           {formError && (
             <span className="text-[12px] font-[var(--font-sans)] text-[var(--breaking)]">

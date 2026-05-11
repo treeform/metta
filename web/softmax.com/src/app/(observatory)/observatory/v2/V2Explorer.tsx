@@ -26,9 +26,9 @@ import { DivisionMembersList } from "./lists/DivisionMembersList";
 import { DivisionsList } from "./lists/DivisionsList";
 import { EpisodeRequestsList } from "./lists/EpisodeRequestsList";
 import { LeaguesList } from "./lists/LeaguesList";
-import { MyWorldsTab } from "./lists/MyWorldsTab";
 import { RoundsList } from "./lists/RoundsList";
 import { SubmissionsList } from "./lists/SubmissionsList";
+import { YourUploadsTab } from "./lists/YourUploadsTab";
 import { OverviewPage } from "./OverviewPage";
 import { RelationshipMap } from "./RelationshipMap";
 import type { DetailView, TabKey, V2ExplorerData } from "./types";
@@ -211,14 +211,14 @@ const TABS: TabConfig[] = [
     subtitle: () => "",
   },
   {
-    key: "my-worlds",
-    label: "My worlds",
-    titleLabel: "My worlds",
+    key: "uploads",
+    label: "Your uploads",
+    titleLabel: "Your uploads",
     icon: "worlds",
     inNav: true,
     navPosition: "top",
-    component: MyWorldsTab,
-    subtitle: () => "Coworlds uploaded from the CLI",
+    component: YourUploadsTab,
+    subtitle: () => "Images, worlds, and policies uploaded from the CLI",
   },
   {
     key: "relationship-map",
@@ -304,7 +304,7 @@ const DETAILS: DetailConfig[] = [
   },
   {
     type: "coworld",
-    tab: "my-worlds",
+    tab: "uploads",
     component: (id) => <CoworldDetail coworldId={id} />,
     title: () => "World",
   },
@@ -326,8 +326,11 @@ export function V2Explorer() {
   const { isSoftmaxTeamMember } = use(AppContext);
   const { activeTab, setActiveTab, detailView, setDetailView } =
     useV2ExplorerHashState();
-  const { data, loading, refreshing, error, refreshData } = useV2ExplorerData();
-  const myState = useMyOverview();
+  const isPublicCoworldDetail = detailView?.type === "coworld";
+  const { data, loading, refreshing, error, refreshData } = useV2ExplorerData({
+    skip: isPublicCoworldDetail,
+  });
+  const myState = useMyOverview({ skip: isPublicCoworldDetail });
   const {
     expandedIds: expandedRoundIds,
     setExpandedIds: setExpandedRoundIds,
@@ -401,6 +404,18 @@ export function V2Explorer() {
   }
 
   function renderMain() {
+    if (isPublicCoworldDetail) {
+      return (
+        <CoworldDetail
+          coworldId={detailView.id}
+          onBackToUploads={() => {
+            setDetailView(null);
+            setActiveTab("uploads");
+          }}
+        />
+      );
+    }
+
     if (loading) {
       return <LoadingSkeleton />;
     }
@@ -574,7 +589,7 @@ export function V2Explorer() {
         <div className="mx-auto max-w-[1280px] space-y-6 px-8 py-8">
           {renderPageHeader()}
 
-          {error ? (
+          {error && !isPublicCoworldDetail ? (
             <div className="rounded border border-[rgba(138,42,42,0.35)] bg-[rgba(138,42,42,0.08)] px-3 py-2 text-[13px] text-[var(--err)]">
               {error}
             </div>

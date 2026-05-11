@@ -11,11 +11,7 @@ import type {
 } from "@observatory/lib/api";
 
 import { Btn, Eyebrow } from "./components/primitives";
-import {
-  InPlacementsCard,
-  RankedCard,
-  SubmitCard,
-} from "./components/LeagueCards";
+import { InPlacementsCard, RankedCard } from "./components/LeagueCards";
 import { TheMoment } from "./components/TheMoment";
 import { useLeagueLadders } from "./hooks/useLeagueLadders";
 import type { MyOverview } from "./hooks/useMyOverview";
@@ -24,16 +20,11 @@ import { useV2Explorer } from "./V2ExplorerContext";
 
 export function YouTab() {
   const {
-    data: explorerData,
     refreshData,
     myOverview: myState,
     selectedPlayer,
     setSelectedPlayerId,
   } = useV2Explorer();
-  const onSubmitted = () => {
-    void refreshData();
-    myState.refresh();
-  };
 
   return (
     <OverviewBody
@@ -41,8 +32,6 @@ export function YouTab() {
       loading={myState.loading}
       error={myState.error}
       selectedPlayer={selectedPlayer}
-      leagues={explorerData.leagues}
-      onSubmitted={onSubmitted}
       onPlayerCreated={(p) => {
         setSelectedPlayerId(p.id);
         myState.refresh();
@@ -57,16 +46,12 @@ function OverviewBody({
   loading,
   error,
   selectedPlayer,
-  leagues,
-  onSubmitted,
   onPlayerCreated,
 }: {
   my: MyOverview | null;
   loading: boolean;
   error: Error | null;
   selectedPlayer: PlayerResponse | null;
-  leagues: LeaguePublic[];
-  onSubmitted: () => void;
   onPlayerCreated: (p: PlayerResponse) => void;
 }) {
   if (loading) {
@@ -111,11 +96,9 @@ function OverviewBody({
       <div className="min-h-[calc(100dvh-2.75rem-1px-4rem)] min-w-0 pl-6">
         <LeagueCardsPanel
           player={selectedPlayer}
-          leagues={leagues}
           memberships={my.memberships}
           submissions={my.submissions}
           policies={my.policyVersions}
-          onSubmitted={onSubmitted}
         />
       </div>
     </div>
@@ -201,7 +184,7 @@ function accentForId(id: string): string {
 
 type LeagueCardEntry = {
   league: LeaguePublic;
-  variant: "ranked" | "placing" | "not_entered";
+  variant: "ranked" | "placing";
   membership: LeaguePolicyMembershipPublic | null;
   submission: LeagueSubmissionPublic | null;
   stale?: boolean;
@@ -221,27 +204,16 @@ function policyNameOf(entry: LeagueCardEntry): string | null {
   return policyVersionOf(entry)?.policy.name ?? null;
 }
 
-function compareLeagueCreatedAtNewestFirst(a: LeaguePublic, b: LeaguePublic) {
-  const createdAtDiff =
-    new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-  if (createdAtDiff !== 0) return createdAtDiff;
-  return a.name.localeCompare(b.name);
-}
-
 function LeagueCardsPanel({
   player,
-  leagues,
   memberships,
   submissions,
   policies,
-  onSubmitted,
 }: {
   player: PlayerResponse;
-  leagues: LeaguePublic[];
   memberships: LeaguePolicyMembershipPublic[];
   submissions: LeagueSubmissionPublic[];
   policies: V2PolicyVersionRow[];
-  onSubmitted: () => void;
 }) {
   const { data: explorerData } = useV2Explorer();
   const divisionLastCompleted = useMemo(() => {
@@ -299,22 +271,13 @@ function LeagueCardsPanel({
       });
       leaguesWithEntry.add(s.league.id);
     }
-    for (const league of leagues) {
-      if (leaguesWithEntry.has(league.id)) continue;
-      result.push({
-        league,
-        variant: "not_entered",
-        membership: null,
-        submission: null,
-      });
-    }
     function lastCompletedAt(entry: LeagueCardEntry): string {
       const divId = entry.membership?.division.id;
       return (divId && divisionLastCompleted.get(divId)) ?? "";
     }
 
     return result.sort((a, b) => {
-      const order = { ranked: 0, placing: 1, not_entered: 2 } as const;
+      const order = { ranked: 0, placing: 1 } as const;
       const diff = order[a.variant] - order[b.variant];
       if (diff !== 0) return diff;
 
@@ -322,13 +285,9 @@ function LeagueCardsPanel({
       const bTime = lastCompletedAt(b);
       if (aTime !== bTime) return bTime > aTime ? 1 : -1;
 
-      if (a.variant === "not_entered" && b.variant === "not_entered") {
-        return compareLeagueCreatedAtNewestFirst(a.league, b.league);
-      }
-
       return a.league.name.localeCompare(b.league.name);
     });
-  }, [player.id, leagues, memberships, submissions, divisionLastCompleted]);
+  }, [player.id, memberships, submissions, divisionLastCompleted]);
 
   const leagueIds = useMemo(
     () => [...new Set(entries.map((e) => e.league.id))],
@@ -374,14 +333,7 @@ function LeagueCardsPanel({
         />
       );
     }
-    return (
-      <SubmitCard
-        league={entry.league}
-        player={player}
-        policies={policies}
-        onSubmitted={onSubmitted}
-      />
-    );
+    return null;
   }
 
   const activeEntries = useMemo(
@@ -395,15 +347,6 @@ function LeagueCardsPanel({
     () => entries.filter((e) => e.stale && e.variant === "ranked"),
     [entries],
   );
-  const availableEntries = useMemo(
-    () => entries.filter((e) => e.variant === "not_entered"),
-    [entries],
-  );
-  const [showAllAvailable, setShowAllAvailable] = useState(false);
-  const visibleAvailable = showAllAvailable
-    ? availableEntries
-    : availableEntries.slice(0, 3);
-
   return (
     <section>
       <div style={{ marginTop: 22, marginBottom: 24 }}>
@@ -482,101 +425,6 @@ function LeagueCardsPanel({
           )}
         </div>
       )}
-
-      {availableEntries.length > 0 && (
-        <>
-          <h3 className="mt-8 mb-3 text-[13px] font-[var(--font-serif)] text-[var(--fg-muted)] italic">
-            Available leagues
-          </h3>
-          <div>
-            {visibleAvailable.map((entry) => (
-              <AvailableLeagueRow
-                key={entryKey(entry)}
-                entry={entry}
-                onSubmitted={onSubmitted}
-                player={player}
-                policies={policies}
-              />
-            ))}
-          </div>
-          {availableEntries.length > 3 && !showAllAvailable && (
-            <button
-              type="button"
-              onClick={() => setShowAllAvailable(true)}
-              className="mt-2 text-[12px] text-[var(--accent-strong)] hover:underline"
-            >
-              Show {availableEntries.length - 3} more
-            </button>
-          )}
-        </>
-      )}
     </section>
-  );
-}
-
-function AvailableLeagueRow({
-  entry,
-  onSubmitted,
-  player,
-  policies,
-}: {
-  entry: LeagueCardEntry;
-  onSubmitted: () => void;
-  player: PlayerResponse;
-  policies: V2PolicyVersionRow[];
-}) {
-  const [submitting, setSubmitting] = useState(false);
-  const latestPolicy = useMemo(() => {
-    const own = policies.filter(
-      (p) => p.player_id === player.id || p.player_id == null,
-    );
-    if (own.length === 0) return null;
-    return own.reduce((a, b) =>
-      new Date(b.created_at).getTime() > new Date(a.created_at).getTime()
-        ? b
-        : a,
-    );
-  }, [policies, player.id]);
-
-  const handleEnter = async () => {
-    if (!latestPolicy) return;
-    setSubmitting(true);
-    try {
-      await apiPost("/v2/league-submissions", {
-        league_id: entry.league.id,
-        policy_version_id: latestPolicy.policy_version_id,
-        player_id: player.id,
-      });
-      onSubmitted();
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] py-2">
-      <div className="min-w-0">
-        <span className="text-[14px] font-[var(--font-serif)] text-[var(--ink)]">
-          {entry.league.name}
-        </span>
-        <span className="ml-2 text-[11px] text-[var(--fg-muted)]">
-          {entry.league.game.name}
-        </span>
-      </div>
-      {latestPolicy ? (
-        <button
-          type="button"
-          disabled={submitting}
-          onClick={() => void handleEnter()}
-          className="shrink-0 rounded border border-[var(--accent-strong)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-strong)] transition-colors hover:bg-[var(--accent-strong)] hover:text-white disabled:opacity-50"
-        >
-          {submitting ? "…" : "Nominate"}
-        </button>
-      ) : (
-        <span className="text-[11px] text-[var(--fg-muted)] italic">
-          No policy
-        </span>
-      )}
-    </div>
   );
 }

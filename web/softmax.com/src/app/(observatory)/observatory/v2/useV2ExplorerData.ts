@@ -74,13 +74,14 @@ async function loadExplorerData(): Promise<V2ExplorerData> {
   };
 }
 
-export function useV2ExplorerData() {
+export function useV2ExplorerData({ skip = false }: { skip?: boolean } = {}) {
   const [data, setData] = useState<V2ExplorerData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!skip);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const refreshData = useCallback(async () => {
+    if (skip) return;
     try {
       setRefreshing(true);
       setError(null);
@@ -92,9 +93,14 @@ export function useV2ExplorerData() {
     } finally {
       setRefreshing(false);
     }
-  }, []);
+  }, [skip]);
 
   useEffect(() => {
+    if (skip) {
+      setLoading(false);
+      return;
+    }
+
     async function load() {
       try {
         setLoading(true);
@@ -110,7 +116,7 @@ export function useV2ExplorerData() {
     }
 
     void load();
-  }, []);
+  }, [skip]);
 
   return {
     data,

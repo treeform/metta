@@ -221,10 +221,111 @@ const COWORLD_RESPONSE = {
   },
 };
 
+const COWORLD_DETAIL_RESPONSE = {
+  ...COWORLD_RESPONSE,
+};
+delete (COWORLD_DETAIL_RESPONSE as { created_at?: string }).created_at;
+
+const COWORLD_POLICY_UPLOADS = [
+  {
+    policy_version_id: "policy-version-1",
+    policy_id: "policy-1",
+    policy_name: "paintbot",
+    version: 3,
+    player_id: "player-1",
+    player_name: "Painter",
+    created_at: "2026-05-08T12:03:00Z",
+  },
+  ...Array.from({ length: 11 }, (_, index) => ({
+    policy_version_id: `policy-version-extra-${index + 1}`,
+    policy_id: `policy-extra-${index + 1}`,
+    policy_name: `extra-policy-${index + 1}`,
+    version: index + 1,
+    player_id: "player-1",
+    player_name: "Painter",
+    created_at: `2026-05-08T12:${String(index + 10).padStart(2, "0")}:00Z`,
+  })),
+];
+
 const COWORLD_RESPONSES = new Map<string, unknown>([
   ...FETCH_RESPONSES,
+  [
+    "/api/observatory/v2/container_images?limit=200",
+    [
+      {
+        id: "img_123",
+        name: "paintarena-game",
+        version: 1,
+        client_hash: "sha256:client",
+        status: "ready",
+        image_digest: "sha256:image",
+        public_image_uri: "public.example.com/paintarena@sha256:image",
+      },
+    ],
+  ],
+  [
+    "/api/observatory/v2/policy-versions?limit=200&mine=true",
+    COWORLD_POLICY_UPLOADS,
+  ],
+  [
+    "/api/observatory/v2/leagues",
+    [
+      {
+        id: "league-coworld",
+        name: "Paintarena Daily",
+        slug: "paintarena-daily",
+        game: { id: "game-1", name: "Paintarena", slug: "paintarena" },
+        mod: null,
+        coworld_name: "paintarena",
+        description: null,
+        commissioner_key: "auto",
+        commissioner_config: null,
+        rules: null,
+        public: true,
+        hidden: false,
+        notes: null,
+        created_at: "2026-05-08T12:00:00Z",
+      },
+    ],
+  ],
+  [
+    "/api/observatory/v2/league-policy-memberships",
+    [
+      {
+        id: "membership-1",
+        division: { id: "division-1", name: "Bronze", level: 1 },
+        league: {
+          id: "league-coworld",
+          name: "Paintarena Daily",
+          slug: "paintarena-daily",
+          game: { id: "game-1", name: "Paintarena", slug: "paintarena" },
+          mod: null,
+          coworld_name: "paintarena",
+          description: null,
+          commissioner_key: "auto",
+          commissioner_config: null,
+          rules: null,
+          public: true,
+          hidden: false,
+          notes: null,
+          created_at: "2026-05-08T12:00:00Z",
+        },
+        is_active: true,
+        is_champion: true,
+        player: { id: "player-1", name: "Painter" },
+        policy_version: {
+          id: "policy-version-1",
+          label: "paintbot:v3",
+          version: 3,
+          policy: { id: "policy-1", name: "paintbot" },
+        },
+        start_time: "2026-05-08T12:04:00Z",
+        created_at: "2026-05-08T12:04:00Z",
+      },
+    ],
+  ],
   ["/api/observatory/v2/coworlds?limit=200", [COWORLD_RESPONSE]],
-  ["/api/observatory/v2/coworlds/cow_123", COWORLD_RESPONSE],
+  ["/api/observatory/v2/coworlds/cow_123", COWORLD_DETAIL_RESPONSE],
 ]);
 
 const ORDERED_LEAGUES = [
@@ -470,7 +571,7 @@ describe("V2Explorer", () => {
       "You",
       "Leagues",
       "XP Requests",
-      "My worlds",
+      "Your uploads",
       "Overview",
       "Relationship Map",
     ]);
@@ -513,31 +614,81 @@ describe("V2Explorer", () => {
     ).toBeNull();
   });
 
-  it("shows my worlds and opens a Coworld detail view", async () => {
+  it("shows uploads and links to a public Coworld detail view", async () => {
     stubLocalStorage();
     const fetchMock = stubFetch(COWORLD_RESPONSES);
 
     renderExplorer(false);
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(16));
-    fireEvent.click(screen.getByRole("button", { name: /My worlds/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Your uploads/ }));
 
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: /paintarena:0.1.0/ }),
+        screen.getByRole("link", { name: /paintarena:0.1.0/ }),
       ).toBeTruthy(),
     );
-    expect(fetchMock).toHaveBeenCalledTimes(17);
-    fireEvent.click(screen.getByRole("button", { name: /paintarena:0.1.0/ }));
+    expect(fetchMock).toHaveBeenCalledTimes(19);
+    const uploadSectionHeadings = screen
+      .getAllByRole("heading")
+      .map((heading) => heading.textContent)
+      .filter((text) => ["Worlds", "Policies", "Images"].includes(text ?? ""));
+    expect(uploadSectionHeadings).toEqual(["Worlds", "Policies", "Images"]);
+    expect(screen.getAllByText("Paintarena Daily").length).toBeGreaterThan(0);
+    expect(screen.getByText("Champion")).toBeTruthy();
+    expect(screen.getByText("paintbot:v3")).toBeTruthy();
+    expect(screen.queryByText("policy-version-1")).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Roles" })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Variants" })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Size" })).toBeNull();
+    expect(screen.getByText("Page 1 of 2")).toBeTruthy();
+    expect(screen.queryByText("extra-policy-10:v10")).toBeNull();
+    expect(
+      screen.getAllByText(
+        "uv run cogames coworld upload-coworld path/to/coworld_manifest.json",
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByText(
+        "uv run cogames coworld upload-policy local-policy-image:latest --name my-policy",
+      ),
+    ).toBeTruthy();
+
+    expect(
+      screen
+        .getByRole("link", { name: /paintarena:0.1.0/ })
+        .getAttribute("href"),
+    ).toBe("/observatory/v2/coworlds/cow_123");
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("Page 2 of 2")).toBeTruthy();
+    expect(screen.getByText("extra-policy-10:v10")).toBeTruthy();
+    expect(screen.queryByText("paintbot:v3")).toBeNull();
+  });
+
+  it("renders a public Coworld detail without loading private explorer data", async () => {
+    stubLocalStorage();
+    const fetchMock = stubFetch(
+      new Map<string, unknown>([
+        ["/api/observatory/v2/coworlds/cow_123", COWORLD_DETAIL_RESPONSE],
+      ]),
+    );
+    window.location.hash = "#tab=uploads&detail=coworld:cow_123";
+
+    renderExplorer(false);
 
     await waitFor(() =>
       expect(screen.getByText("Paintarena world")).toBeTruthy(),
     );
-    expect(fetchMock).toHaveBeenCalledTimes(18);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(screen.getByText("sha256:digest")).toBeTruthy();
     expect(
+      screen.getByText("uv run cogames coworld play cow_123"),
+    ).toBeTruthy();
+    expect(screen.queryByText("Shape")).toBeNull();
+    expect(
       screen.getAllByText("example.com/cogames/paintarena@sha256:game"),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
   });
 
   it("links Coworld episode requests to the hosted replay page", async () => {
@@ -605,27 +756,15 @@ describe("V2Explorer", () => {
     ).toEqual(["Zulu League", "Middle League", "Aardvark League"]);
   });
 
-  it("orders available You tab leagues newest first", async () => {
+  it("does not show You tab league submission actions", async () => {
     stubLocalStorage();
     stubFetch(YOU_AVAILABLE_LEAGUES_RESPONSES);
 
-    const { container } = renderExplorer(false);
+    renderExplorer(false);
 
-    await screen.findByText("Available leagues");
-    await screen.findByText("Zulu League");
-
-    const availableHeading = screen.getByText("Available leagues");
-    const availableList = availableHeading.nextElementSibling;
-    if (!(availableList instanceof HTMLElement)) {
-      throw new Error("Expected the available leagues list.");
-    }
-
-    expect(
-      Array.from(availableList.children).map(
-        (row) => row.querySelector("span")?.textContent,
-      ),
-    ).toEqual(["Zulu League", "Middle League", "Aardvark League"]);
-    expect(container.querySelector(".observatory-v2")).toBeTruthy();
+    await screen.findByText("No active standings yet.");
+    expect(screen.queryByText("Available leagues")).toBeNull();
+    expect(screen.queryByText(/Nominate/i)).toBeNull();
   });
 
   it("shows a league submission prompt on game detail", async () => {

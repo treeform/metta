@@ -10,16 +10,17 @@ import {
   TH,
   TR,
 } from "@observatory/components/Table";
+import { CopyCodeBlock } from "@observatory/components/CopyCodeBlock";
 import { CopyableUri } from "@observatory/components/CopyableUri";
-import type { CoworldPublic } from "@observatory/lib/api";
+import type { CoworldUploadResponse } from "@observatory/lib/api";
 
 import { DetailHeader } from "../components/DetailHeader";
 import {
   COWORLD_ROLE_KEYS,
+  coworldPlayCommand,
   coworldManifest,
   formatBytes,
   roleEntries,
-  totalRoles,
 } from "../coworldView";
 import {
   apiGet,
@@ -29,7 +30,6 @@ import {
   SectionHeader,
 } from "../shared";
 import { useAsync } from "../hooks/useAsync";
-import { useV2Explorer } from "../V2ExplorerContext";
 
 type ImageRow = {
   key: string;
@@ -38,7 +38,7 @@ type ImageRow = {
   run: string;
 };
 
-function imageRows(coworld: CoworldPublic): ImageRow[] {
+function imageRows(coworld: CoworldUploadResponse): ImageRow[] {
   const manifest = coworldManifest(coworld);
   return [
     {
@@ -91,11 +91,18 @@ function ManifestBlock({ manifest }: { manifest: Record<string, unknown> }) {
   );
 }
 
-export function CoworldDetail({ coworldId }: { coworldId: string }) {
-  const { setActiveTab, setDetailView } = useV2Explorer();
-  const coworldState = useAsync<CoworldPublic>(
+export function CoworldDetail({
+  coworldId,
+  onBackToUploads,
+}: {
+  coworldId: string;
+  onBackToUploads?: () => void;
+}) {
+  const coworldState = useAsync<CoworldUploadResponse>(
     () =>
-      apiGet<CoworldPublic>(`/v2/coworlds/${encodeURIComponent(coworldId)}`),
+      apiGet<CoworldUploadResponse>(
+        `/v2/coworlds/${encodeURIComponent(coworldId)}`,
+      ),
     [coworldId],
   );
 
@@ -117,64 +124,50 @@ export function CoworldDetail({ coworldId }: { coworldId: string }) {
   const coworld = coworldState.data;
   const manifest = coworldManifest(coworld);
   const images = imageRows(coworld);
+  const createdAt =
+    (coworld as CoworldUploadResponse & { created_at?: string }).created_at ??
+    null;
 
   return (
     <div className="space-y-6">
       <DetailHeader
         breadcrumbs={[
           {
-            label: "My worlds",
-            onClick: () => {
-              setDetailView(null);
-              setActiveTab("my-worlds");
-            },
+            label: "Your uploads",
+            onClick: onBackToUploads,
           },
           { label: `${coworld.name}:${coworld.version}` },
         ]}
         title={coworld.name}
         subtitle={
           <>
-            v{coworld.version} · {manifest.game.owner} ·{" "}
-            {formatDate(coworld.created_at)}
+            v{coworld.version} · {manifest.game.owner}
+            {createdAt ? <> · {formatDate(createdAt)}</> : null}
           </>
         }
         right={<CopyableUri uri={coworld.id} label="Copy ID" />}
       />
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
-          <SectionHeader>World</SectionHeader>
-          <dl className="grid grid-cols-[120px_minmax(0,1fr)] gap-x-3 gap-y-2 text-[13px]">
-            <dt className="text-[var(--fg-muted)]">Description</dt>
-            <dd>{manifest.game.description}</dd>
-            <dt className="text-[var(--fg-muted)]">Manifest hash</dt>
-            <dd className="font-mono text-[12px] break-all">
-              {coworld.manifest_hash}
-            </dd>
-            <dt className="text-[var(--fg-muted)]">Size</dt>
-            <dd>{formatBytes(coworld.size_bytes)}</dd>
-            <dt className="text-[var(--fg-muted)]">Player protocol</dt>
-            <dd className="break-all">{manifest.game.protocols.player}</dd>
-            <dt className="text-[var(--fg-muted)]">Global protocol</dt>
-            <dd className="break-all">{manifest.game.protocols.global}</dd>
-          </dl>
-        </div>
-
-        <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
-          <SectionHeader>Shape</SectionHeader>
-          <dl className="grid grid-cols-[120px_minmax(0,1fr)] gap-x-3 gap-y-2 text-[13px]">
-            <dt className="text-[var(--fg-muted)]">Roles</dt>
-            <dd>{totalRoles(manifest)}</dd>
-            <dt className="text-[var(--fg-muted)]">Players</dt>
-            <dd>{manifest.player.length}</dd>
-            <dt className="text-[var(--fg-muted)]">Variants</dt>
-            <dd>{manifest.variants.length}</dd>
-            <dt className="text-[var(--fg-muted)]">Game image</dt>
-            <dd className="font-mono text-[12px] break-all">
-              {manifest.game.runnable.image}
-            </dd>
-          </dl>
-        </div>
+      <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
+        <SectionHeader>World</SectionHeader>
+        <dl className="mb-4 grid grid-cols-[120px_minmax(0,1fr)] gap-x-3 gap-y-2 text-[13px]">
+          <dt className="text-[var(--fg-muted)]">Description</dt>
+          <dd>{manifest.game.description}</dd>
+          <dt className="text-[var(--fg-muted)]">Manifest hash</dt>
+          <dd className="font-mono text-[12px] break-all">
+            {coworld.manifest_hash}
+          </dd>
+          <dt className="text-[var(--fg-muted)]">Size</dt>
+          <dd>{formatBytes(coworld.size_bytes)}</dd>
+          <dt className="text-[var(--fg-muted)]">Player protocol</dt>
+          <dd className="break-all">{manifest.game.protocols.player}</dd>
+          <dt className="text-[var(--fg-muted)]">Global protocol</dt>
+          <dd className="break-all">{manifest.game.protocols.global}</dd>
+        </dl>
+        <CopyCodeBlock
+          code={coworldPlayCommand(coworld.id)}
+          label="Play command"
+        />
       </div>
 
       <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">

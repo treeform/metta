@@ -24,8 +24,18 @@ function buildQuery(params: Record<string, string>): string {
   return sp.toString() ? `?${sp.toString()}` : "";
 }
 
-export function useMyOverview() {
+export function useMyOverview({ skip = false }: { skip?: boolean } = {}) {
   return useAsync<MyOverview>(async () => {
+    if (skip) {
+      return {
+        players: [],
+        policyVersions: [],
+        submissions: [],
+        memberships: [],
+        events: [],
+      };
+    }
+
     const players = await apiGet<PlayerResponse[]>("/players");
     const playerIds = players.map((p) => p.id);
 
@@ -66,5 +76,5 @@ export function useMyOverview() {
       memberships,
       events,
     };
-  }, []);
+  }, [skip]);
 }

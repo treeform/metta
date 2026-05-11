@@ -163,7 +163,7 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
           <SubmitPolicyForm
             leagueId={league.id}
             onDone={() => void refreshData()}
-            title="Nominate champion"
+            title="Submit policy"
             variant="inline"
             instanceId={`league-detail-submit-${league.id}`}
           />

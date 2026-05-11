@@ -18,7 +18,7 @@ import type {
 export type TabKey =
   | "overview"
   | "relationship-map"
-  | "my-worlds"
+  | "uploads"
   | "games"
   | "mods"
   | "leagues"

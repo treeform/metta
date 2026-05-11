@@ -14,7 +14,15 @@ function buildRedirectUrl(request: NextRequest, pathname: string): URL {
   return url;
 }
 
+function isPublicObservatoryPath(pathname: string): boolean {
+  return /^\/observatory\/v2\/coworlds\/[^/]+$/.test(pathname);
+}
+
 export default auth(async function proxy(request) {
+  if (isPublicObservatoryPath(request.nextUrl.pathname)) {
+    return NextResponse.next();
+  }
+
   const userId = request.auth?.user?.id;
   if (!userId) {
     return NextResponse.redirect(buildRedirectUrl(request, "/sign-in"));

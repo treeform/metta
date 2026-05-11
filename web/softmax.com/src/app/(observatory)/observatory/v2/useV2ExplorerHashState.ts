@@ -4,25 +4,42 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { DetailView, TabKey } from "./types";
 
-export function useV2ExplorerHashState() {
-  const [activeTab, setActiveTab] = useState<TabKey>("you");
-  const [detailView, setDetailView] = useState<DetailView | null>(null);
+function parseHashValue(hashValue: string): {
+  tab: TabKey;
+  detail: DetailView | null;
+} {
+  const hash = hashValue.replace(/^#/, "");
+  const params = new URLSearchParams(hash);
+  const tab = (params.get("tab") ?? "you") as TabKey;
+  const detailStr = params.get("detail");
+  let detail: DetailView | null = null;
+  if (detailStr) {
+    const [type, id] = detailStr.split(":");
+    if (type && id) detail = { type: type as DetailView["type"], id };
+  }
+  return { tab, detail };
+}
 
-  const parseHash = useCallback((): {
-    tab: TabKey;
-    detail: DetailView | null;
-  } => {
-    const hash = window.location.hash.replace(/^#/, "");
-    const params = new URLSearchParams(hash);
-    const tab = (params.get("tab") ?? "you") as TabKey;
-    const detailStr = params.get("detail");
-    let detail: DetailView | null = null;
-    if (detailStr) {
-      const [type, id] = detailStr.split(":");
-      if (type && id) detail = { type: type as DetailView["type"], id };
-    }
-    return { tab, detail };
-  }, []);
+function readHashState() {
+  if (typeof window === "undefined") {
+    return { tab: "you" as TabKey, detail: null };
+  }
+  return parseHashValue(window.location.hash);
+}
+
+export function useV2ExplorerHashState() {
+  const [activeTab, setActiveTab] = useState<TabKey>(() => readHashState().tab);
+  const [detailView, setDetailView] = useState<DetailView | null>(
+    () => readHashState().detail,
+  );
+
+  const parseHash = useCallback(
+    (): {
+      tab: TabKey;
+      detail: DetailView | null;
+    } => readHashState(),
+    [],
+  );
 
   const syncHash = useCallback((tab: TabKey, detail: DetailView | null) => {
     const parts = [`tab=${tab}`];

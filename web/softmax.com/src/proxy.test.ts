@@ -99,4 +99,23 @@ describe("observatory proxy auth gate", () => {
 
     expect(config.matcher).toEqual(["/observatory/:path*"]);
   });
+
+  it("leaves public Coworld detail pages public", async () => {
+    auth.mockImplementation(
+      (handler: (request: NextRequest) => Promise<Response>) => {
+        return (request: NextRequest) =>
+          handler(Object.assign(request, { auth: null }));
+      },
+    );
+    const { default: proxy } = await import("./proxy");
+
+    const response = await proxy(
+      new NextRequest("https://softmax.com/observatory/v2/coworlds/cow_123"),
+      {} as never,
+    );
+
+    expect(response!.status).toBe(200);
+    expect(response!.headers.get("location")).toBeNull();
+    expect(findUnique).not.toHaveBeenCalled();
+  });
 });
