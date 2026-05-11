@@ -18,7 +18,7 @@ a subset of these, but is not the source of truth for all access.
 
 ## How Stacks Work
 
-Each directory here is an OpenTofu stack. Spacelift runs plan/apply automatically:
+Each directory here is an OpenTofu stack managed by Spacelift:
 
 1. Push a PR with terraform changes.
 2. Check the planned output in GitHub checks (under **spacelift.io**).
@@ -27,24 +27,21 @@ Each directory here is an OpenTofu stack. Spacelift runs plan/apply automaticall
 
 For faster iteration, use `spacectl stack local-preview` (requires **Local Preview** enabled in stack settings).
 
+### Meta-stacks
+
+Two stacks manage the Spacelift/AWS plumbing itself:
+
+- **`spacelift/`** — Spacelift organizational structure: spaces, stack definitions, policies, roles.
+- **`aws-org/`** — AWS Organization, accounts, per-account IAM roles for Spacelift, and Spacelift AWS integrations.
+
+To add a new AWS account: add an entry to `local.accounts` in `aws-org/variables.tf`. The module creates the account,
+provisions a Spacelift IAM role in it, and registers the integration.
+
 ### Creating a new stack
 
-- Register the stack in Spacelift using the latest OpenTofu.
-- If the stack targets AWS, attach the cloud integration (**Stack Settings → Integrations**).
-- Enable **Local Preview** and **Allow run promotion** under **Stack Settings → Behavior**.
-
-### Bootstrap stacks
-
-Directories named `*-bootstrap` are applied manually with local state — they create the IAM roles that Spacelift itself
-needs to manage a given account:
-
-```bash
-cd devops/tf/<name>-bootstrap
-tofu init
-tofu apply
-```
-
-State lives on whoever ran it last. This is a known hack — see Asana for plans to improve it.
+1. Add the stack to `local.stacks` in `spacelift/stacks.tf`.
+2. Create the directory with your OpenTofu config.
+3. Push — Spacelift will create the stack and run the first plan.
 
 ## Relationship to EKS / Helm
 

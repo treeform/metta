@@ -112,6 +112,14 @@ locals {
       tf_version   = "1.11.6"
       allow_run_promotion = false
     }
+    aws-org = {
+      name         = "aws-org"
+      description  = "AWS Organization, accounts, and Spacelift IAM roles."
+      project_root = "devops/tf/aws-org"
+      labels       = ["org-aws"]
+      tf_version   = "1.11.6"
+      local_preview = true
+    }
   }
 }
 
@@ -142,8 +150,13 @@ resource "spacelift_stack" "this" {
   git_sparse_checkout_paths        = lookup(each.value, "sparse_checkout", [])
 }
 
-import {
-  for_each = local.stacks
-  to       = spacelift_stack.this[each.key]
-  id       = each.key
+data "spacelift_role" "space_admin" {
+  slug = "space-admin"
 }
+
+resource "spacelift_role_attachment" "aws_org_admin" {
+  stack_id = spacelift_stack.this["aws-org"].id
+  role_id  = data.spacelift_role.space_admin.id
+  space_id = "root"
+}
+
