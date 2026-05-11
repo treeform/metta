@@ -670,12 +670,12 @@ describe("V2Explorer", () => {
     expect(screen.queryByText("extra-policy-10:v10")).toBeNull();
     expect(
       screen.getAllByText(
-        "uv run coworld upload-coworld path/to/coworld_manifest.json",
+        "coworld upload-coworld path/to/coworld_manifest.json",
       ).length,
     ).toBeGreaterThan(0);
     expect(
       screen.getByText(
-        "uv run coworld upload-policy local-policy-image:latest --name my-policy",
+        "coworld upload-policy local-policy-image:latest --name my-policy",
       ),
     ).toBeTruthy();
 
@@ -707,7 +707,7 @@ describe("V2Explorer", () => {
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(screen.getByText("sha256:digest")).toBeTruthy();
-    expect(screen.getByText("uv run coworld play cow_123")).toBeTruthy();
+    expect(screen.getByText("coworld play cow_123")).toBeTruthy();
     expect(
       screen
         .getByRole("link", { name: "https://example.com/player.md" })
@@ -766,7 +766,7 @@ describe("V2Explorer", () => {
     expect(screen.queryByTitle("Coworld replay")).toBeNull();
     expect(
       screen.queryByText(
-        "uv run coworld replay cow_123 https://replays.example.com/replay.json.z",
+        "coworld replay cow_123 https://replays.example.com/replay.json.z",
       ),
     ).toBeNull();
   });

@@ -76,11 +76,11 @@ export function formatBytes(sizeBytes: number): string {
 }
 
 export const COWORLD_UPLOAD_COMMAND =
-  "uv run coworld upload-coworld path/to/coworld_manifest.json";
+  "coworld upload-coworld path/to/coworld_manifest.json";
 
 export const COWORLD_POLICY_UPLOAD_COMMAND =
-  "uv run coworld upload-policy local-policy-image:latest --name my-policy";
+  "coworld upload-policy local-policy-image:latest --name my-policy";
 
 export function coworldPlayCommand(coworldId: string): string {
-  return `uv run coworld play ${coworldId}`;
+  return `coworld play ${coworldId}`;
 }
