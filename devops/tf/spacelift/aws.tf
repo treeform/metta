@@ -6,11 +6,11 @@ locals {
   spacelift_account = "Metta-AI"
 
   aws_integrations = {
-    softmax    = { account_id = "751442549699", label = "aws" }
-    tournament = { account_id = "583928386201", label = "tournament-aws" }
-    sandbox    = { account_id = "015142856185", label = "sandbox-aws" }
-    staging    = { account_id = "879816410702", label = "staging-aws" }
-    artifacts  = { account_id = "471879937681", label = "artifacts-aws" }
+    infrastructure = { account_id = "751442549699", label = "infrastructure-aws" }
+    tournament     = { account_id = "583928386201", label = "tournament-aws" }
+    sandbox        = { account_id = "015142856185", label = "sandbox-aws" }
+    staging        = { account_id = "879816410702", label = "staging-aws" }
+    artifacts      = { account_id = "471879937681", label = "artifacts-aws" }
   }
 }
 
@@ -46,29 +46,14 @@ import {
 resource "spacelift_aws_integration" "this" {
   for_each = local.aws_integrations
 
-  name               = "${each.key}-aws"
-  role_arn           = each.key == "softmax" ? aws_iam_role.spacelift.arn : "arn:aws:iam::${each.value.account_id}:role/Spacelift"
+  name               = each.value.label
+  role_arn           = "arn:aws:iam::${each.value.account_id}:role/Spacelift"
   duration_seconds   = 3600
   autoattach_enabled = true
   labels             = ["autoattach:${each.value.label}"]
 }
 
 moved {
-  from = spacelift_aws_integration.softmax
-  to   = spacelift_aws_integration.this["softmax"]
-}
-
-moved {
-  from = spacelift_aws_integration.tournament
-  to   = spacelift_aws_integration.this["tournament"]
-}
-
-moved {
-  from = spacelift_aws_integration.sandbox
-  to   = spacelift_aws_integration.this["sandbox"]
-}
-
-moved {
-  from = spacelift_aws_integration.artifacts
-  to   = spacelift_aws_integration.this["artifacts"]
+  from = spacelift_aws_integration.this["softmax"]
+  to   = spacelift_aws_integration.this["infrastructure"]
 }
