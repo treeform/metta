@@ -2,9 +2,9 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from coworld.runner.runner import EpisodeArtifacts, run_coworld_episode
+from coworld.types import CoworldEpisodeJobSpec
 
-from cogames.coworld.runner.runner import EpisodeArtifacts, run_coworld_episode
-from cogames.coworld.types import CoworldEpisodeJobSpec
 from metta.setup.utils import info
 
 

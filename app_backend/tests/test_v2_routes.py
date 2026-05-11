@@ -62,8 +62,7 @@ from metta.app_backend.v2.seed import seed as seed_v2
 from metta.common.compat_version import get_compat_version
 
 CVC_COWORLD_MANIFEST_PATH = (
-    Path(__file__).resolve().parents[2]
-    / "packages/cogames/src/cogames/coworld/examples/cogs_vs_clips/coworld_manifest.json"
+    Path(__file__).resolve().parents[2] / "packages/coworld/src/coworld/examples/cogs_vs_clips/coworld_manifest.json"
 )
 
 

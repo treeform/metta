@@ -42,11 +42,12 @@ RUN --mount=type=cache,id=backend-uv-cache,target=/root/.cache/uv \
 
 # Workspace member pyproject.toml stubs for dependency resolution.
 # These are the transitive workspace deps of metta-app-backend:
-#   app_backend -> common -> cogames -> mettagrid, plus gitta.
+#   app_backend -> common, cogames, coworld -> mettagrid, plus gitta.
 # Update this list if the workspace dependency chain changes.
 COPY app_backend/pyproject.toml app_backend/
 COPY common/pyproject.toml common/
 COPY packages/cogames/pyproject.toml packages/cogames/
+COPY packages/coworld/pyproject.toml packages/coworld/
 COPY packages/gitta/pyproject.toml packages/gitta/
 COPY packages/mettagrid/pyproject.toml packages/mettagrid/
 

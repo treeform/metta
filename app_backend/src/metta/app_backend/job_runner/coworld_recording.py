@@ -4,9 +4,9 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+from coworld.schema_validation import validate_json_schema
 from sqlalchemy import Engine
 
-from cogames.coworld.schema_validation import validate_json_schema
 from metta.app_backend.models.job_request import JobRequestUpdate, JobStatus
 from metta.app_backend.otel.job_metrics import get_job_metrics
 from metta.app_backend.queries.job_queries import get_job, get_job_policy_version_ids, record_episode_direct, update_job

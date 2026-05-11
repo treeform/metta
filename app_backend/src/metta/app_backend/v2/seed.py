@@ -9,12 +9,12 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
+from coworld.manifest_validation import validate_coworld_manifest_game_configs
+from coworld.types import CoworldManifest
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, update
 from sqlmodel import col, select
 
-from cogames.coworld.manifest_validation import validate_coworld_manifest_game_configs
-from cogames.coworld.types import CoworldManifest
 from metta.app_backend.database import db_session
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.tournament.referees.envs import _GAME_SPECS as GAME_SPECS

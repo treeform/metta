@@ -10,7 +10,7 @@ from urllib.parse import quote, urlparse
 from uuid import UUID, uuid4
 
 if TYPE_CHECKING:
-    from cogames.coworld.types import CoworldManifest
+    from coworld.types import CoworldManifest
 
 import boto3
 from botocore import UNSIGNED
@@ -296,7 +296,7 @@ def create_coworld_episode_job(job: JobRequest) -> str:
         name="coworld-init-config",
         image=coordinator_image,
         image_pull_policy="IfNotPresent" if cfg.LOCAL_DEV else "Always",
-        command=["python", "-m", "cogames.coworld.runner.kubernetes_runner", "init-config"],
+        command=["python", "-m", "coworld.runner.kubernetes_runner", "init-config"],
         env=[*env_vars, *game_artifact_env_vars, _env_var("COWORLD_WORKDIR", _COWORLD_WORKDIR)],
         volume_mounts=[client.V1VolumeMount(name="coworld-workdir", mount_path=_COWORLD_WORKDIR)],
     )
@@ -319,7 +319,7 @@ def create_coworld_episode_job(job: JobRequest) -> str:
         name="worker",
         image=coordinator_image,
         image_pull_policy="IfNotPresent" if cfg.LOCAL_DEV else "Always",
-        command=["python", "-m", "cogames.coworld.runner.kubernetes_runner", "run"],
+        command=["python", "-m", "coworld.runner.kubernetes_runner", "run"],
         env=[
             *env_vars,
             _env_var("COWORLD_WORKDIR", _COWORLD_WORKDIR),
@@ -456,7 +456,7 @@ def create_coworld_replay_session(manifest: CoworldManifest, replay_uri: str) ->
         name="coworld-init-replay",
         image=coordinator_image,
         image_pull_policy="IfNotPresent" if cfg.LOCAL_DEV else "Always",
-        command=["python", "-m", "cogames.coworld.runner.kubernetes_runner", "init-replay"],
+        command=["python", "-m", "coworld.runner.kubernetes_runner", "init-replay"],
         env=[
             _env_var("COGAME_LOAD_REPLAY_URI", _coworld_replay_source_uri(replay_uri)),
             _env_var("COWORLD_WORKDIR", _COWORLD_WORKDIR),

@@ -50,6 +50,7 @@ RUN --mount=type=cache,id=metta-uv-cache,target=/root/.cache/uv \
   cd /tmp && uv run --no-sync python bootstrap.py --non-interactive
 
 COPY packages/mettagrid/pyproject.toml packages/mettagrid/
+COPY packages/coworld/pyproject.toml packages/coworld/
 COPY app_backend/pyproject.toml app_backend/
 COPY common/pyproject.toml common/
 COPY agent/pyproject.toml agent/

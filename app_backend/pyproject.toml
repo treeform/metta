@@ -30,6 +30,7 @@ dependencies = [
   "wandb>=0.22.3",
   "metta-common",
   "cogames[cogsguard]",
+  "coworld",
   "sqlmodel>=0.0.22",
   "greenlet>=3.0.0",
   "kopf>=1.37.0",
@@ -71,3 +72,4 @@ source = ["metta.app_backend"]
 [tool.uv.sources]
 metta-common = { workspace = true }
 cogames = { workspace = true }
+coworld = { workspace = true }

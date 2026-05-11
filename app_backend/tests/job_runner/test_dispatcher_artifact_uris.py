@@ -2,9 +2,9 @@ import json
 from unittest.mock import MagicMock
 from uuid import uuid4
 
+from coworld.types import CoworldManifest
 from kubernetes.client.rest import ApiException  # type: ignore[attr-defined]
 
-from cogames.coworld.types import CoworldManifest
 from metta.app_backend.job_runner import dispatcher
 from metta.app_backend.job_runner.config import get_dispatch_config
 from metta.app_backend.models.job_request import JobRequest, JobType
@@ -161,14 +161,14 @@ def test_create_coworld_episode_job_builds_game_and_worker_pod(monkeypatch, mock
     init_config = pod_spec.init_containers[0]
     game, worker = pod_spec.containers
     assert init_config.image == "coworld-coordinator:latest"
-    assert init_config.command == ["python", "-m", "cogames.coworld.runner.kubernetes_runner", "init-config"]
+    assert init_config.command == ["python", "-m", "coworld.runner.kubernetes_runner", "init-config"]
     init_env = {env.name: env.value for env in init_config.env}
     assert init_env["COGAME_CONFIG_URI"] == "file:///coworld/config.json"
     assert game.image == "paintarena:latest"
     assert game.command == ["python"]
     assert game.args == ["/app/game/server.py"]
     assert worker.image == "coworld-coordinator:latest"
-    assert worker.command == ["python", "-m", "cogames.coworld.runner.kubernetes_runner", "run"]
+    assert worker.command == ["python", "-m", "coworld.runner.kubernetes_runner", "run"]
     assert worker.security_context is None
     assert [mount.mount_path for mount in worker.volume_mounts] == ["/coworld"]
     assert [mount.mount_path for mount in game.volume_mounts] == ["/coworld"]
@@ -239,7 +239,7 @@ def test_create_coworld_replay_session_builds_replay_pod_and_service(monkeypatch
     assert [container.name for container in pod_spec.init_containers] == ["coworld-init-replay"]
     init_replay = pod_spec.init_containers[0]
     assert init_replay.image == "coworld-coordinator:latest"
-    assert init_replay.command == ["python", "-m", "cogames.coworld.runner.kubernetes_runner", "init-replay"]
+    assert init_replay.command == ["python", "-m", "coworld.runner.kubernetes_runner", "init-replay"]
     assert [mount.mount_path for mount in init_replay.volume_mounts] == ["/coworld"]
     init_env = {env.name: env.value for env in init_replay.env}
     assert init_env["COGAME_LOAD_REPLAY_URI"] == "https://softmax-public.s3.amazonaws.com/replays/game1.json.z"

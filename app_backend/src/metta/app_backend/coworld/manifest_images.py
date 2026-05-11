@@ -4,10 +4,10 @@ import asyncio
 import copy
 from typing import Any, Literal
 
+from coworld.types import CoworldManifest
 from fastapi import HTTPException
 from sqlmodel import col, select
 
-from cogames.coworld.types import CoworldManifest
 from metta.app_backend.database import db_session
 from metta.app_backend.job_runner.config import get_dispatch_config
 from metta.app_backend.models.container_images import ContainerImage, ContainerImageId, ContainerImageStatus

@@ -472,8 +472,8 @@ def _build_local_image(image: LocalImage) -> str:
 
     _build_image(
         COWORLD_IMAGE,
-        repo_root / "packages/cogames/Dockerfile.coworld",
-        ["packages/cogames"],
+        repo_root / "packages/coworld/Dockerfile.coworld",
+        ["packages/coworld"],
     )
     return COWORLD_IMAGE
 

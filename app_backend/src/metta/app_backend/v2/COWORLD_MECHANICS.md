@@ -1,22 +1,22 @@
 # Coworld Mechanics
 
 This document covers Observatory's private Coworld mechanics. The public user-facing contract lives under
-`packages/cogames/src/cogames/coworld/`; backend operators should treat that package as the external SDK surface.
+`packages/coworld/src/coworld/`; backend operators should treat that package as the external SDK surface.
 
-For runner details, see `packages/cogames/src/cogames/coworld/runner/KUBERNETES_RUNNER_README.md`.
+For runner details, see `packages/coworld/src/coworld/runner/KUBERNETES_RUNNER_README.md`.
 
 ## Public surface
 
-Users see the `cogames.coworld` package:
+Users see the `coworld` package:
 
 - Coworld authors build a package with `coworld_manifest.json`, local docs, variants, and runnable Docker images.
-- Authors run `uv run cogames coworld certify ...` to smoke test the package locally.
-- Authors run `uv run cogames coworld upload-coworld ...` to publish the manifest and runnable images to Observatory.
-- Policy developers can run `uv run cogames coworld play <local-manifest-or-public-uri-or-coworld-id>` to play a
-  Coworld locally, and `uv run cogames coworld download <coworld-id>` to materialize the public manifest and image
+- Authors run `uv run coworld certify ...` to smoke test the package locally.
+- Authors run `uv run coworld upload-coworld ...` to publish the manifest and runnable images to Observatory.
+- Policy developers can run `uv run coworld play <local-manifest-or-public-uri-or-coworld-id>` to play a
+  Coworld locally, and `uv run coworld download <coworld-id>` to materialize the public manifest and image
   references for local development.
-- Operators and authors can inspect uploaded Coworlds and images with `uv run cogames coworld list`,
-  `uv run cogames coworld show <coworld-id>`, and `uv run cogames coworld images [image-id]`.
+- Operators and authors can inspect uploaded Coworlds and images with `uv run coworld list`,
+  `uv run coworld show <coworld-id>`, and `uv run coworld images [image-id]`.
 
 The public package should not know Observatory's private ECR layout, cross-account roles, job storage, or v2 league
 tables.
@@ -105,12 +105,12 @@ The backend dispatches Coworld jobs to the eval cluster as ordinary Kubernetes J
 
 - `coworld-init-config`, which writes the concrete game config and generated player tokens.
 - `game`, which runs `manifest.game.runnable`.
-- `worker`, the coordinator entrypoint from `cogames.coworld.runner.kubernetes_runner`.
+- `worker`, the coordinator entrypoint from `coworld.runner.kubernetes_runner`.
 
 The coordinator creates one child pod per player runnable. Player pods receive only their slot token, slot index, and the
 game websocket URL. The game writes results and replay artifacts to the paths/URIs supplied by the runner.
 
-See `packages/cogames/src/cogames/coworld/runner/KUBERNETES_RUNNER_README.md` for pod shape, environment variables,
+See `packages/coworld/src/coworld/runner/KUBERNETES_RUNNER_README.md` for pod shape, environment variables,
 artifact URIs, RBAC, and cleanup behavior.
 
 ## Result processing
@@ -184,7 +184,7 @@ The proxy keeps replay networking centralized:
 - Direct proxy requests made while the replay pod is still starting wait on the Kubernetes Endpoints object instead of
   immediately surfacing the API server's `no endpoints available for service` response.
 
-Episode details also show the equivalent `uv run cogames coworld replay <coworld-id> <replay-uri>` command for running
+Episode details also show the equivalent `uv run coworld replay <coworld-id> <replay-uri>` command for running
 the same replay locally. The local path downloads the public Coworld manifest and materializes the replay artifact on the
 developer machine instead of creating a hosted Kubernetes replay session.
 

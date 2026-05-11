@@ -23,6 +23,8 @@ root_packages =
     metta.app_backend
     cogames
     packages.cogames.tests
+    coworld
+    packages.coworld.tests
     cogames_agents
     mettagrid
     packages.mettagrid.tests
@@ -98,6 +100,21 @@ source_modules =
     packages.cogames.tests
 forbidden_modules =
     cogames_agents
+
+
+[importlinter:contract:coworld-independence]
+name = coworld and package-local tests cannot import from metta or cogames
+type = forbidden
+source_modules =
+    coworld
+    packages.coworld.tests
+forbidden_modules =
+    metta
+    cogames
+    cogames_agents
+    cortex
+    gitta
+    tribal_village
 
 
 [importlinter:contract:cogames-alo-independence]

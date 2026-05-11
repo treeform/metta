@@ -7,12 +7,12 @@ from uuid import UUID
 
 import httpx
 import websockets
+from coworld.types import CoworldManifest
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, WebSocket
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import text
 from sqlmodel import col, select
 
-from cogames.coworld.types import CoworldManifest
 from metta.app_backend.auth import AuthContext, no_auth, require_auth
 from metta.app_backend.coworld.manifest_images import resolve_coworld_manifest, validate_stored_coworld_manifest_images
 from metta.app_backend.database import db_session

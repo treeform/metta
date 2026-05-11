@@ -17,6 +17,7 @@ dependencies = [
   "cogamer",
   "cogamer-api",
   "cogames[neural,cogsguard]",
+  "coworld[auth]",
   "cogames-agents",
   "cogames-rl-researcher",
   "colorama>=0.4.6",
@@ -174,6 +175,7 @@ members = [
   "cogames-agents",
   "cogames-rl-researcher",
   "packages/cogames",
+  "packages/coworld",
   "packages/gitta",
   "external-envs/popgym",
   "packages/mettagrid",
@@ -195,6 +197,7 @@ members = [
 cogames-agents = { workspace = true }
 cogames-rl-researcher = { workspace = true }
 cogames = { workspace = true }
+coworld = { workspace = true }
 gitta = { workspace = true }
 metta-agent = { workspace = true }
 metta-app-backend = { workspace = true }

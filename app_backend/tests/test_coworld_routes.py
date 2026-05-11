@@ -2,11 +2,11 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
+from coworld.types import CoworldManifest
 from fastapi.testclient import TestClient
 from httpx import Response
 from sqlmodel import select
 
-from cogames.coworld.types import CoworldManifest
 from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
 from metta.app_backend.models.container_images import ContainerImage, ContainerImageStatus
