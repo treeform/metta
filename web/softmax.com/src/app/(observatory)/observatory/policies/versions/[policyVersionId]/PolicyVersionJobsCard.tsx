@@ -38,7 +38,6 @@ export const PolicyVersionJobsCard: FC<{
   const repo = await getRepo();
   const [jobs, seasons] = await Promise.all([
     repo.getJobs({
-      job_type: "episode",
       policy_version_id: params.policyVersionId || policyVersionId,
       statuses: params.status ? [params.status] : undefined,
       season_id: params.seasonId || undefined,
