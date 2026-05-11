@@ -440,12 +440,28 @@ jobs:
           base=$(git merge-base HEAD origin/main 2>/dev/null || true)
           if [[ -z "$base" ]]; then
             echo "::notice title=Bazel cache forecast::No merge base with main in last 500 commits — branch is very stale or main was force-pushed."
+            # Still export placeholders so the bazel step's --build_metadata
+            # flags are well-defined and the invocation is searchable in BB.
+            {
+              echo "MERGE_BASE_SHA=unknown"
+              echo "MERGE_BASE_BEHIND=unknown"
+              echo "MERGE_BASE_AGE=unknown"
+            } >> "$GITHUB_ENV"
             exit 0
           fi
           short=$(git rev-parse --short "$base")
           behind=$(git rev-list --count "$base..origin/main")
           age=$(git log -1 --format=%cr "$base")
           echo "::notice title=Bazel cache forecast::Merge base $short is $behind commits / $age behind main. Slow run (>1 min) with behind ≤ 5 → investigate; behind ≫ 0 → expected stale-base miss (rebase the stack with 'gt sync && gt restack')."
+          # Forward to the bazel step so it can attach the same info to the
+          # BuildBuddy invocation via --build_metadata. That makes the
+          # staleness visible on the BB invocation page (and searchable),
+          # not just in the GitHub Checks UI.
+          {
+            echo "MERGE_BASE_SHA=$short"
+            echo "MERGE_BASE_BEHIND=$behind"
+            echo "MERGE_BASE_AGE=$age"
+          } >> "$GITHUB_ENV"
 
       - name: Install Nix
         # Upstream Nix with just cache.nixos.org as substituter. The
@@ -513,6 +529,14 @@ jobs:
           ARGS=()
           if [[ -n "${BUILDBUDDY_API_KEY:-}" ]]; then
             ARGS+=(--config=remote)
+            # Attach merge-base staleness to the BuildBuddy invocation so a
+            # slow run's expected vs surprising character is visible at a
+            # glance on the BB page (not only in GitHub's Checks UI).
+            ARGS+=(
+              "--build_metadata=MERGE_BASE_SHA=${MERGE_BASE_SHA:-unknown}"
+              "--build_metadata=MERGE_BASE_BEHIND=${MERGE_BASE_BEHIND:-unknown}"
+              "--build_metadata=MERGE_BASE_AGE=${MERGE_BASE_AGE:-unknown}"
+            )
           fi
           # Explicit target list. mettagrid lives under @mettagrid//... via
           # bzlmod local_path_override (see root MODULE.bazel) — it keeps its
