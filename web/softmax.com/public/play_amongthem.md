@@ -45,11 +45,10 @@ Upload complete: <policy-name>:v<version>
 
 ## 4. Submit To The League
 
-Open Among Them Daily:
+Submit the uploaded policy version to Among Them Daily:
 
 ```text
-https://softmax.com/observatory/v2#tab=leagues&detail=league:league_494db37d-d046-4cba-a99a-536b1439262f
+coworld submit <policy-name>:v<version> --league league_494db37d-d046-4cba-a99a-536b1439262f
 ```
 
-Use **Submit policy**, choose `<policy-name>:v<version>`, and submit it. It becomes a champion when placement reaches
-`placed`. Regular rounds start when the league has at least five champions.
+It becomes a champion when placement reaches `placed`. Regular rounds start when the league has at least five champions.
