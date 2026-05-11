@@ -66,6 +66,8 @@ Environment:
 - `DASHBOARD_CORS_ORIGINS` (default `*`)
 - `DASHBOARD_AUTH_SECRET` (optional)
 - `DASHBOARD_LOGIN_SERVICE_URL` (default `https://softmax.com`)
+- `OBSERVATORY_AUTH_SECRET` (required in production so short-lived Observatory credentials can resolve user team
+  membership through softmax.com)
 - `DASHBOARD_DEV_AUTH_BYPASS` (default `true`; bypass applies only for localhost requests)
 - `DASHBOARD_PANTHEON_ROOT` (optional; defaults to `outputs/pantheon` when repo root is discoverable)
 - `ANTHROPIC_API_KEY` (optional, for analysis endpoint)

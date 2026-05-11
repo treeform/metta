@@ -80,5 +80,8 @@ resource "kubernetes_secret" "vibeservatory_env" {
   }
   data = {
     STATS_DB_READ_ONLY_URI = data.aws_secretsmanager_secret_version.readonly_db_uri.secret_string
+    # Vibeservatory validates short-lived Observatory user credentials and must
+    # resolve their owners through softmax.com to recover team membership.
+    OBSERVATORY_AUTH_SECRET = random_password.auth_secret.result
   }
 }
