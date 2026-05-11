@@ -98,6 +98,12 @@ def _digest_image_uri(registry: str, repository: str, digest: str) -> str:
     return f"{registry}/{repository}@{digest}"
 
 
+def _container_image_status(image: ContainerImage) -> str:
+    if image.status == ContainerImageStatus.READY and image.public_image_uri is not None:
+        return "published"
+    return image.status.value
+
+
 def _container_image_response(image: ContainerImage, registry: str | None = None) -> ContainerImageResponse:
     image_uri = None
     if image.image_digest is not None and registry is not None:
@@ -107,7 +113,7 @@ def _container_image_response(image: ContainerImage, registry: str | None = None
         name=image.name,
         version=image.version,
         client_hash=image.client_hash,
-        status=image.status,
+        status=_container_image_status(image),
         image_uri=image_uri,
         image_digest=image.image_digest,
         public_image_uri=image.public_image_uri,

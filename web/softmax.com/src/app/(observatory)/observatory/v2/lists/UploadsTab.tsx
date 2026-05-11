@@ -103,16 +103,18 @@ function UploadSection({
   children,
 }: {
   title: string;
-  command: string;
+  command?: string;
   children: ReactNode;
 }) {
   return (
     <section className="space-y-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <SectionHeader>{title}</SectionHeader>
-        <div className="w-full lg:max-w-[560px]">
-          <CopyCodeBlock code={command} label="Upload command" />
-        </div>
+        {command == null ? null : (
+          <div className="w-full lg:max-w-[560px]">
+            <CopyCodeBlock code={command} label="Upload command" />
+          </div>
+        )}
       </div>
       {children}
     </section>
@@ -158,6 +160,12 @@ function leaguesForCoworld(
   return (leaguesByCoworldName.get(coworld.name) ?? []).map(
     (league) => league.name,
   );
+}
+
+function imageUploadStatus(image: ContainerImageResponse) {
+  if (image.public_image_uri != null) return "published";
+  if (image.status === "ready") return "uploaded";
+  return image.status;
 }
 
 export function UploadsTab() {
@@ -370,7 +378,7 @@ export function UploadsTab() {
         ) : null}
       </UploadSection>
 
-      <UploadSection title="Images" command={COWORLD_UPLOAD_COMMAND}>
+      <UploadSection title="Images">
         <Table theme="light">
           <TableHeader>
             <TH>Image</TH>
@@ -382,34 +390,37 @@ export function UploadsTab() {
             {uploads.images.length === 0 ? (
               <EmptyTableRow colSpan={4} message="No images uploaded yet." />
             ) : (
-              uploads.images.map((image) => (
-                <TR key={image.id}>
-                  <TD>
-                    <div className="font-medium text-[var(--ink)]">
-                      {image.name}:v{image.version}
-                    </div>
-                    <code className="text-[11px] text-[var(--fg-muted)]">
-                      {image.id}
-                    </code>
-                  </TD>
-                  <TD>
-                    <span className="inline-flex items-center gap-1.5">
-                      <StatusDot status={image.status} />
-                      {image.status}
-                    </span>
-                  </TD>
-                  <TD>
-                    <code className="text-[12px] break-all">
-                      {image.image_digest ?? "—"}
-                    </code>
-                  </TD>
-                  <TD>
-                    <code className="text-[12px] break-all">
-                      {image.public_image_uri ?? image.image_uri ?? "—"}
-                    </code>
-                  </TD>
-                </TR>
-              ))
+              uploads.images.map((image) => {
+                const status = imageUploadStatus(image);
+                return (
+                  <TR key={image.id}>
+                    <TD>
+                      <div className="font-medium text-[var(--ink)]">
+                        {image.name}:v{image.version}
+                      </div>
+                      <code className="text-[11px] text-[var(--fg-muted)]">
+                        {image.id}
+                      </code>
+                    </TD>
+                    <TD>
+                      <span className="inline-flex items-center gap-1.5">
+                        <StatusDot status={status} />
+                        {status}
+                      </span>
+                    </TD>
+                    <TD>
+                      <code className="text-[12px] break-all">
+                        {image.image_digest ?? "—"}
+                      </code>
+                    </TD>
+                    <TD>
+                      <code className="text-[12px] break-all">
+                        {image.public_image_uri ?? image.image_uri ?? "—"}
+                      </code>
+                    </TD>
+                  </TR>
+                );
+              })
             )}
           </TableBody>
         </Table>

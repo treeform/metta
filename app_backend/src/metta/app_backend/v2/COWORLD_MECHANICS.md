@@ -40,7 +40,8 @@ the private ECR digest and marks the image ready. A singleton `coworld-image-pub
 images with no `public_image_uri`, copies their manifest blobs into `ARTIFACTS_ECR_PUBLIC_REPOSITORY` in ECR Public, and
 records `ContainerImage.public_image_uri`. The mirrored manifest is tagged with the Softmax `container_image_id`; this
 keeps ECR Public serving the image through the registry API while the stored public URI remains digest-pinned. Failed
-copies leave the row unpublished so the worker retries later.
+copies leave the row unpublished so the worker retries later. Container image API responses report `published` once
+`public_image_uri` is present; internally the stored `ready` status remains the runtime pull-eligibility state.
 
 Stored manifests are never passed directly across runtime or public boundaries. `coworld/manifest_images.py` is the
 single resolver for Softmax-managed manifest image references:

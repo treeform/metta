@@ -256,6 +256,7 @@ async def test_container_image_complete_leaves_public_publish_pending(
 
 async def test_coworld_image_publisher_publishes_ready_image(
     test_client: TestClient,
+    regular_headers: dict[str, str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     published: list[tuple[str, str | None]] = []
@@ -296,6 +297,10 @@ async def test_coworld_image_publisher_publishes_ready_image(
         image = (await session.execute(select(ContainerImage))).scalar_one()
     assert image.public_image_uri == "public.ecr.aws/softmax/cogames@sha256:uploaded-image-digest"
     assert image.published_at is not None
+
+    response = test_client.get("/v2/container_images", headers=regular_headers)
+    assert response.status_code == 200
+    assert response.json()[0]["status"] == "published"
 
 
 async def test_complete_docker_image_policy_creates_policy_version(

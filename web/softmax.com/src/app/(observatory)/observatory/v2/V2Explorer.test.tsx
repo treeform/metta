@@ -245,6 +245,14 @@ const COWORLD_IMAGE_UPLOADS = [
     image_digest: "sha256:image",
     public_image_uri: "public.example.com/paintarena@sha256:image",
   },
+  {
+    id: "img_124",
+    name: "paintarena-grader",
+    version: 1,
+    client_hash: "sha256:grader-client",
+    status: "ready",
+    image_digest: "sha256:grader-image",
+  },
 ];
 
 const COWORLD_LEAGUE = {
@@ -645,13 +653,15 @@ describe("V2Explorer", () => {
     expect(
       screen.getAllByText(
         "coworld upload-coworld path/to/coworld_manifest.json",
-      ).length,
-    ).toBeGreaterThan(0);
+      ),
+    ).toHaveLength(1);
     expect(
       screen.getByText(
         "coworld upload-policy local-policy-image:latest --name my-policy",
       ),
     ).toBeTruthy();
+    expect(screen.getByText("published")).toBeTruthy();
+    expect(screen.getByText("uploaded")).toBeTruthy();
 
     expect(
       screen
