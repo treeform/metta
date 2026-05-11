@@ -1,0 +1,42 @@
+load("//tools:pytest.bzl", "pytest_test")
+
+_TEST_FILES = glob(
+    ["test_*.py"],
+    allow_empty = False,
+)
+
+[
+    pytest_test(
+        name = test_file.removesuffix(".py"),
+        srcs = [test_file] + glob(["conftest.py", "__init__.py"], allow_empty = True),
+        args = [
+            "--rootdir=packages/cogamer-api/tests",
+            "--confcutdir=packages/cogamer-api/tests",
+            "--import-mode=importlib",
+            "-p",
+            "no:importnb",
+            "-o",
+            "addopts=",
+            "-o",
+            "pythonpath=",
+            # Package pyproject sets asyncio_mode=auto so bare `async def
+            # test_*` functions get collected by pytest-asyncio. The
+            # workspace-root pyproject doesn't set it, so we re-declare
+            # the mode at the bazel layer (pyproject.toml isn't seen
+            # under --confcutdir).
+            "-o",
+            "asyncio_mode=auto",
+        ],
+        deps = [
+            "//packages/cogamer-api:cogamer_api",
+            "@pyenv//:pytest",
+            # asyncio_mode=auto requires the plugin be loaded; pytest's
+            # entry-point discovery only picks it up when the dist is
+            # on the runfiles classpath.
+            "@pyenv//:pytest_asyncio",
+            # TestClient construction pulls in httpx's WSGI/ASGI transport.
+            "@pyenv//:httpx",
+        ],
+    )
+    for test_file in _TEST_FILES
+]

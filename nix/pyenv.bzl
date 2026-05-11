@@ -34,6 +34,8 @@ _MEMBERS = [
     "app_backend",
     "common",
     "external-envs/popgym",
+    "packages/cogamer",
+    "packages/cogamer-api",
     "packages/cogames",
     "packages/gitta",
     "packages/metta-cli-lint",

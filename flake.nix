@@ -605,6 +605,8 @@
             # from uv.lock (uv lock currently fails because of unrelated
             # workspace state) and pulls in pandas/sklearn/matplotlib that
             # aren't otherwise needed — bring it in once uv.lock is fixed.
+            cogamer = [ "test" ];
+            cogamer-api = [ ];
             metta-cli-lint = [ ];
             metta-popgym = [ ];
             metta-replay-analysis = [ ];

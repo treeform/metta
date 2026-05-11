@@ -1,0 +1,55 @@
+load("//tools:pytest.bzl", "pytest_test")
+
+# Every test file under packages/cogamer/tests/ exposed as its own
+# pytest_test. conftest.py travels with each target so cvc/agent fixtures
+# resolve the same way as `metta pytest`.
+_TEST_FILES = glob(
+    ["**/test_*.py"],
+    allow_empty = False,
+)
+
+_SHARED_SRCS = ["conftest.py"] + glob(["**/__init__.py"], allow_empty = True)
+
+# Tests that don't yet pass under bazel:
+#   * test_channel_plugin: the module under test (`cogamer.channel.plugin`)
+#     isn't ported yet — the file's own pytest.importorskip skips every
+#     test, which bazel surfaces as exit code 5 (no tests collected).
+#     Fix is to port the plugin, not to add a runner-level
+#     `--suppress-no-test-exit-code` shim that would hide real
+#     no-tests-collected bugs elsewhere.
+_KNOWN_BROKEN = [
+    "test_channel_plugin",
+]
+
+[
+    pytest_test(
+        name = test_file.removesuffix(".py").replace("/", "_"),
+        srcs = [test_file] + _SHARED_SRCS,
+        args = [
+            "--rootdir=packages/cogamer/tests",
+            "--confcutdir=packages/cogamer/tests",
+            "--import-mode=importlib",
+            "-p",
+            "no:importnb",
+            "-o",
+            "addopts=",
+            "-o",
+            "pythonpath=",
+            # Package pyproject sets asyncio_mode=auto; re-declare since
+            # pytest can't read pyproject.toml through --confcutdir.
+            "-o",
+            "asyncio_mode=auto",
+        ],
+        tags = ["manual"] if test_file.removesuffix(".py").replace("/", "_") in _KNOWN_BROKEN else [],
+        deps = [
+            "//packages/cogamer:cogamer",
+            "@pyenv//:pytest",
+            # asyncio_mode=auto requires pytest-asyncio on the runfiles
+            # classpath for pytest's entry-point discovery.
+            "@pyenv//:pytest_asyncio",
+            # test_cli uses click.testing.CliRunner.
+            "@pyenv//:click",
+        ],
+    )
+    for test_file in _TEST_FILES
+]

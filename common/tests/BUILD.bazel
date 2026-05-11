@@ -1,0 +1,86 @@
+load("//tools:pytest.bzl", "pytest_test")
+
+# Every test file under common/tests/ exposed as its own pytest_test.
+# Tests live in subdirs (tool/, util/, wandb/); flatten the slash into
+# the target name (mirrors app_backend's tests/ layout).
+
+_TEST_FILES = glob(
+    ["**/test_*.py"],
+    allow_empty = False,
+)
+
+# Tests that don't yet pass under bazel:
+#   * tool/test_recipe_discovery: discovers via importing the workspace
+#     `recipes.*` packages (RECIPE_SEARCH_PREFIXES), which aren't part
+#     of `common`'s sources and aren't in @pyenv. Bringing the recipes
+#     tree in as a data dep would only help if @pyenv exposed `recipes`
+#     as an importable package, which it doesn't. Real fix is either
+#     to register a workspace recipe target or to point the test at a
+#     fixture package — neither is a one-liner.
+#   * tool/test_arg_parsing, test_run_tool, test_schema,
+#     test_recipe_type_hints_failures: all import `metta.common.tool.*`,
+#     whose package __init__ pulls in `metta.common.tool.tool`, which
+#     imports `metta.rl.system_config` (workspace private `metta/`, not
+#     in @pyenv). Listed in .importlinter's ignore_imports as a known
+#     layering violation — same fix applies here, decouple Tool from
+#     metta.rl rather than papering over it at the bazel layer.
+_KNOWN_BROKEN = [
+    "tool_test_arg_parsing",
+    "tool_test_recipe_discovery",
+    "tool_test_recipe_type_hints_failures",
+    "tool_test_run_tool",
+    "tool_test_schema",
+]
+
+# Fixture trees referenced by tool/test_run_tool (mypackage) and
+# util/test_module (foo/bar/baz, notebook_fixture.ipynb). Tests use
+# os.path.dirname(__file__) + "fixtures/extra-import-root", so the
+# files must be present in the runfiles tree alongside the test file.
+_FIXTURES = glob(["**/fixtures/**"], allow_empty = False)
+
+_SHARED_SRCS = glob(["**/__init__.py"], allow_empty = True)
+
+[
+    pytest_test(
+        name = test_file.removesuffix(".py").replace("/", "_"),
+        srcs = [test_file] + _SHARED_SRCS,
+        data = _FIXTURES,
+        args = [
+            "--rootdir=common/tests",
+            "--confcutdir=common/tests",
+            "--import-mode=importlib",
+            # importnb's pytest plugin would double-collect every test
+            # as both Module and NotebookModule.
+            "-p",
+            "no:importnb",
+            # Workspace pyproject.toml addopts (-n auto via pytest-xdist)
+            # and pythonpath (packages/mettagrid/python/src, which would
+            # shadow the @pyenv mettagrid wheel) don't apply under bazel.
+            "-o",
+            "addopts=",
+            "-o",
+            "pythonpath=",
+        ],
+        tags = ["manual"] if test_file.removesuffix(".py").replace("/", "_") in _KNOWN_BROKEN else [],
+        deps = [
+            "//common:common",
+            "@pyenv//:pytest",
+            # test_arg_parsing, test_module, test_context import mettagrid
+            # (base_config.Config, util.module.load_symbol).
+            "@pyenv//:mettagrid",
+            # test_context imports wandb directly.
+            "@pyenv//:wandb",
+            # test_arg_parsing / test_schema use pydantic + pydantic_core.
+            "@pyenv//:pydantic",
+            # test_numpy_helpers uses numpy directly.
+            "@pyenv//:numpy",
+            # test_colorama imports colorama.
+            "@pyenv//:colorama",
+            # test_memoization uses @pytest.mark.asyncio; pytest auto-
+            # discovers the plugin via its pytest11 entry point, but
+            # only if the dist is on the runfiles classpath.
+            "@pyenv//:pytest_asyncio",
+        ],
+    )
+    for test_file in _TEST_FILES
+]

@@ -1,0 +1,28 @@
+load("@rules_python//python:defs.bzl", "py_library")
+
+# Local source for cogamer. BUILD targets live above the python source
+# tree to keep wheels clean — see common/BUILD.bazel for the rationale.
+py_library(
+    name = "cogamer",
+    srcs = glob(["src/cogamer/**/*.py"]),
+    imports = ["src"],  # so `import cogamer` resolves
+    visibility = ["//visibility:public"],
+    deps = [
+        # Mirrors packages/cogamer/pyproject.toml [project.dependencies].
+        # Workspace-internal deps go through their bazel targets, not
+        # @pyenv, so source edits stay incremental.
+        "//packages/cogamer-api:cogamer_api",
+        "@pyenv//:click",
+        "@pyenv//:cogames",
+        "@pyenv//:httpx",
+        "@pyenv//:mettagrid",
+        "@pyenv//:pydantic",
+        "@pyenv//:pyyaml",
+        "@pyenv//:rich",
+        # cogamer.channel.mcp_server imports the `mcp` package, which is
+        # not in pyproject.toml [project.dependencies] but is pulled in
+        # transitively via fastapi-mcp (a cogamer-api dep) and then
+        # imported here. Pin it explicitly.
+        "@pyenv//:mcp",
+    ],
+)

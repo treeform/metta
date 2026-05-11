@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-BUILD_CONFIG_PATH = REPO_ROOT / "packages" / "pufferlib-core" / "build_config.py"
-PUFFERLIB_SRC = REPO_ROOT / "packages" / "pufferlib-core" / "src"
+PACKAGE_ROOT = Path(__file__).resolve().parents[1]
+BUILD_CONFIG_PATH = PACKAGE_ROOT / "build_config.py"
+PUFFERLIB_SRC = PACKAGE_ROOT / "src"
 PUFFERLIB_PKG = PUFFERLIB_SRC / "pufferlib"
 
 

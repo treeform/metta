@@ -1,0 +1,52 @@
+load("//tools:pytest.bzl", "pytest_test")
+
+_TEST_FILES = glob(
+    ["test_*.py"],
+    allow_empty = False,
+)
+
+# test_pufferl mixes two kinds of test:
+#   * test_resolve_extension_build_config_* and
+#     test_discover_torch_cuda_arch_list_*: pure helpers loaded out of
+#     build_config.py via importlib.spec_from_file_location.
+#   * test_advantage_cuda_detection_* and test_compute_puff_advantage_*:
+#     subprocess-style. They spawn `sys.executable -c "..."` with a
+#     hand-built PYTHONPATH that copies pufferlib's source tree + the
+#     compiled `pufferlib._C` extension into a tmp dir. Under bazel the
+#     subprocess starts with no @pyenv on its sys.path, so `import
+#     torch` (and pufferlib's own imports) blow up.
+# Splitting one file into "pure" + "subprocess" halves is structural
+# surgery for a 2-test gain; leaving the whole module manual until the
+# subprocess tests get a runfiles-aware PYTHONPATH (or `metta pytest`
+# stays the only runner for them) is the smaller change.
+_KNOWN_BROKEN = [
+    "test_pufferl",
+]
+
+[
+    pytest_test(
+        name = test_file.removesuffix(".py"),
+        srcs = [test_file] + glob(["conftest.py", "__init__.py"], allow_empty = True),
+        args = [
+            "--rootdir=packages/pufferlib-core/tests",
+            "--confcutdir=packages/pufferlib-core/tests",
+            "--import-mode=importlib",
+            "-p",
+            "no:importnb",
+            "-o",
+            "addopts=",
+            "-o",
+            "pythonpath=",
+        ],
+        tags = ["manual"] if test_file.removesuffix(".py") in _KNOWN_BROKEN else [],
+        deps = [
+            "//packages/pufferlib-core:pufferlib",
+            "@pyenv//:pytest",
+            # test_stats imports pufferlib + pufferlib.stats; the local
+            # py_library covers the .py source, @pyenv ships the
+            # compiled extension that `import pufferlib` triggers.
+            "@pyenv//:pufferlib_core",
+        ],
+    )
+    for test_file in _TEST_FILES
+]

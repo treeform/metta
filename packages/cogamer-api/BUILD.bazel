@@ -1,0 +1,27 @@
+load("@rules_python//python:defs.bzl", "py_library")
+
+# Local source for cogamer-api. BUILD targets live above the python
+# source tree to keep wheels clean — see common/BUILD.bazel for the
+# rationale.
+py_library(
+    name = "cogamer_api",
+    srcs = glob(["src/cogamer_api/**/*.py"]),
+    imports = ["src"],  # so `import cogamer_api` resolves
+    visibility = ["//visibility:public"],
+    deps = [
+        # Mirrors packages/cogamer-api/pyproject.toml [project.dependencies].
+        "@pyenv//:boto3",
+        "@pyenv//:fastapi",
+        "@pyenv//:fastapi_mcp",
+        "@pyenv//:httpx",
+        "@pyenv//:mangum",
+        "@pyenv//:pydantic",
+        "@pyenv//:pyjwt",
+        # pyjwt's [crypto] extra in cogamer-api/pyproject.toml; per-dist
+        # @pyenv targets mirror Requires-Dist (not extras), so the
+        # cryptography dep has to be listed explicitly. cogamer_api.github
+        # imports Ed25519PrivateKey directly.
+        "@pyenv//:cryptography",
+        "@pyenv//:uvicorn",
+    ],
+)
