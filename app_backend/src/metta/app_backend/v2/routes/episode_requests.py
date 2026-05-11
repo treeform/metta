@@ -15,8 +15,6 @@ from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.v2.api_types import V2EpisodeRequestParticipant, V2EpisodeRequestRow
 from metta.app_backend.v2.episode_requests import (
-    V2CreateEpisodeRequestRequest,
-    create_user_episode_requests,
     resolve_episode_request_runtimes,
 )
 from metta.app_backend.v2.models import (
@@ -24,6 +22,7 @@ from metta.app_backend.v2.models import (
     EpisodeRequest,
     EpisodeRequestId,
     EpisodeRequestPolicy,
+    Game,
     League,
     Mod,
     ModId,
@@ -45,7 +44,7 @@ def _episode_request_select():
     return (
         select(EpisodeRequest, Mod, MettagridEnvConfig, PolicyPool)
         .outerjoin(Mod, Mod.id == EpisodeRequest.mod_id)
-        .join(MettagridEnvConfig, MettagridEnvConfig.id == EpisodeRequest.env_config_id)
+        .outerjoin(MettagridEnvConfig, MettagridEnvConfig.id == EpisodeRequest.env_config_id)
         .outerjoin(PolicyPool, PolicyPool.id == EpisodeRequest.pool_id)
     )
 
@@ -119,21 +118,33 @@ async def list_episode_requests(
     player_scope = authenticated_player_id(user)
     async with db_session(read_only=True) as session:
         stmt = _episode_request_select().order_by(EpisodeRequest.created_at.desc())
+        stmt = (
+            stmt.outerjoin(Round, Round.id == PolicyPool.round_id)
+            .outerjoin(Division, Division.id == Round.division_id)
+            .outerjoin(League, League.id == Division.league_id)
+            .outerjoin(Game, Game.id == League.game_id)
+        )
+        current_coworld_clause = and_(
+            col(EpisodeRequest.pool_id).is_not(None),
+            col(League.disabled_at).is_(None),
+            col(Game.coworld_name).is_not(None),
+        )
+        stmt = stmt.where(
+            or_(
+                current_coworld_clause,
+                col(EpisodeRequest.pool_id).is_(None),
+            )
+        )
         if not can_access_private_v2_leagues(user):
             requester_clause = (
                 _episode_request_has_player(player_scope)
                 if player_scope is not None
                 else EpisodeRequest.requester_user_id == user.id
             )
-            stmt = (
-                stmt.outerjoin(Round, Round.id == PolicyPool.round_id)
-                .outerjoin(Division, Division.id == Round.division_id)
-                .outerjoin(League, League.id == Division.league_id)
-                .where(
-                    or_(
-                        requester_clause,
-                        and_(col(EpisodeRequest.pool_id).is_not(None), col(League.public).is_(True)),
-                    )
+            stmt = stmt.where(
+                or_(
+                    requester_clause,
+                    and_(current_coworld_clause, col(League.public).is_(True)),
                 )
             )
         if mod_id is not None:
@@ -167,37 +178,6 @@ async def list_episode_requests(
     ]
 
 
-@router.post("/episode-requests")
-@timed_http_handler
-async def submit_episode_request(
-    request: V2CreateEpisodeRequestRequest,
-    user: AuthContext = SUBMITTER_AUTH,
-) -> list[V2EpisodeRequestRow]:
-    created = await create_user_episode_requests(request, user)
-    async with db_session(read_only=True) as session:
-        rows = await _load_episode_request_rows(session, [r.id for r in created])
-        request_ids = [ep_request.id for ep_request, _, _, _ in rows]
-        participants_by_request, policy_version_ids_by_request = await _load_episode_request_participants(
-            session, request_ids
-        )
-    runtime_by_request = await resolve_episode_request_runtimes(
-        request_ids,
-        ep_requests=[ep_request for ep_request, _, _, _ in rows],
-        policy_version_ids_by_request=policy_version_ids_by_request,
-    )
-    return [
-        V2EpisodeRequestRow.from_models(
-            ep_request,
-            mod,
-            env_config,
-            pool,
-            runtime_by_request.get(ep_request.id),
-            participants_by_request[ep_request.id],
-        )
-        for ep_request, mod, env_config, pool in rows
-    ]
-
-
 @router.get("/episode-requests/{episode_request_id}")
 @timed_http_handler
 async def get_episode_request(
@@ -207,21 +187,33 @@ async def get_episode_request(
     player_scope = authenticated_player_id(user)
     async with db_session(read_only=True) as session:
         stmt = _episode_request_select().where(EpisodeRequest.episode_request_id == episode_request_id)
+        stmt = (
+            stmt.outerjoin(Round, Round.id == PolicyPool.round_id)
+            .outerjoin(Division, Division.id == Round.division_id)
+            .outerjoin(League, League.id == Division.league_id)
+            .outerjoin(Game, Game.id == League.game_id)
+        )
+        current_coworld_clause = and_(
+            col(EpisodeRequest.pool_id).is_not(None),
+            col(League.disabled_at).is_(None),
+            col(Game.coworld_name).is_not(None),
+        )
+        stmt = stmt.where(
+            or_(
+                current_coworld_clause,
+                col(EpisodeRequest.pool_id).is_(None),
+            )
+        )
         if not can_access_private_v2_leagues(user):
             requester_clause = (
                 _episode_request_has_player(player_scope)
                 if player_scope is not None
                 else EpisodeRequest.requester_user_id == user.id
             )
-            stmt = (
-                stmt.outerjoin(Round, Round.id == PolicyPool.round_id)
-                .outerjoin(Division, Division.id == Round.division_id)
-                .outerjoin(League, League.id == Division.league_id)
-                .where(
-                    or_(
-                        requester_clause,
-                        and_(col(EpisodeRequest.pool_id).is_not(None), col(League.public).is_(True)),
-                    )
+            stmt = stmt.where(
+                or_(
+                    requester_clause,
+                    and_(current_coworld_clause, col(League.public).is_(True)),
                 )
             )
         if player_scope is not None:

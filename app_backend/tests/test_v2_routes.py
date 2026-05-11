@@ -11,7 +11,7 @@ import pytest_asyncio
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 from fastapi.testclient import TestClient
-from sqlmodel import select
+from sqlmodel import col, select
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportOptionalMemberAccess=false
 # SQLModel relationship/query typing produces false positives in join()/order_by()/in_() assertions.
@@ -29,8 +29,9 @@ from metta.app_backend.v2 import episode_requests as episode_requests_module
 from metta.app_backend.v2 import pipeline
 from metta.app_backend.v2.api_types import V2EpisodeRequestRow
 from metta.app_backend.v2.commissioners import PLACEMENT_DRY_RUN_POOL_TYPE
+from metta.app_backend.v2.coworlds import latest_coworld_runtime_config
 from metta.app_backend.v2.episode_requests import (
-    build_episode_job_spec,
+    build_coworld_episode_job_spec,
     dispatch_episode_requests,
     episode_request_idempotency_key,
     resolve_episode_request_runtimes,
@@ -66,17 +67,96 @@ CVC_COWORLD_MANIFEST_PATH = (
 )
 
 
+def _test_coworld_manifest(name: str, num_agents: int) -> dict[str, Any]:
+    return {
+        "game": {
+            "name": name,
+            "version": "0.1.0",
+            "description": "Test Coworld game.",
+            "owner": "debug_user_id",
+            "runnable": {"type": "game", "image": "test-coworld-game:latest"},
+            "config_schema": {
+                "type": "object",
+                "required": ["tokens", "num_agents"],
+                "properties": {
+                    "tokens": {
+                        "type": "array",
+                        "minItems": num_agents,
+                        "maxItems": num_agents,
+                        "items": {"type": "string"},
+                    },
+                    "num_agents": {"type": "integer"},
+                },
+            },
+            "results_schema": {"type": "object"},
+            "protocols": {
+                "player": {"type": "text", "value": "player docs"},
+                "global": {"type": "text", "value": "global docs"},
+            },
+        },
+        "player": [
+            {
+                "id": "test-player",
+                "name": "Test Player",
+                "type": "player",
+                "image": "test-coworld-player:latest",
+                "description": "Test player.",
+            }
+        ],
+        "variants": [
+            {
+                "id": "default",
+                "name": "Default",
+                "game_config": {"num_agents": num_agents},
+                "description": "Default test config.",
+            }
+        ],
+        "certification": {
+            "game_config": {"num_agents": num_agents},
+            "players": [{"player_id": "test-player"} for _ in range(num_agents)],
+        },
+    }
+
+
 @pytest_asyncio.fixture
 async def seeded_v2_dependencies(stats_repo: str) -> dict[str, str]:  # type: ignore[unused-arg]
     async with db_session() as session:
+        image = ContainerImage(
+            user_id="debug_user_id",
+            name=f"v2-policy-image-{uuid4().hex[:8]}",
+            version=1,
+            ecr_repository=f"cogames/{uuid4().hex}/v2-policy",
+            ecr_tag="v1",
+            image_digest="sha256:fixture-policy-digest",
+            status=ContainerImageStatus.READY,
+        )
+        session.add(image)
+        await session.flush()
+
         player = Player(owner_user_id="debug_user_id", name=f"v2-player-{uuid4().hex[:8]}", is_default=True)
         session.add(player)
         await session.flush()
         player_public_id = PlayerId.validate(f"{PlayerId.prefix}{player.id}")
 
+        coworld_name = f"test-coworld-{uuid4().hex[:8]}"
+        coworld = Coworld(
+            user_id="debug_user_id",
+            name=coworld_name,
+            version="0.1.0",
+            manifest=_test_coworld_manifest(coworld_name, num_agents=4),
+            manifest_hash=f"sha256:{uuid4().hex}",
+            size_bytes=1000,
+        )
+        session.add(coworld)
+        await session.flush()
+
         env_config = MettagridEnvConfig(
             config_hash=f"hash-{uuid4().hex}",
-            config={"game": {"num_agents": 4, "map_builder": {"seed": 0}}},
+            config={
+                "coworld_id": str(coworld.coworld_id),
+                "game_config": {"num_agents": 4, "map_builder": {"seed": 0}},
+            },
+            game_engine="coworld",
             name=f"v2-env-{uuid4().hex[:8]}",
             compat_version=get_compat_version(),
             num_agents=4,
@@ -91,8 +171,8 @@ async def seeded_v2_dependencies(stats_repo: str) -> dict[str, str]:  # type: ig
         policy_version = PolicyVersion(
             policy_id=policy.id,
             version=1,
-            s3_path=f"s3://test-policy-bucket/{uuid4().hex}.tar",
             player_id=player_public_id,
+            container_image_id=image.container_image_id,
         )
         session.add(policy_version)
         await session.commit()
@@ -107,47 +187,77 @@ async def seeded_v2_dependencies(stats_repo: str) -> dict[str, str]:  # type: ig
         }
 
 
+async def _create_mod_for_graph(game_id: str, env_config_id: str, name_suffix: str = "") -> str:
+    async with db_session() as session:
+        game = (await session.execute(select(Game).where(Game.game_id == game_id))).scalar_one()
+        mod = Mod(
+            game_id=game.id,
+            name=f"Legacy Rules{name_suffix}",
+            slug=f"legacy-rules-{uuid4().hex}",
+            owner_user_id="debug_user_id",
+        )
+        session.add(mod)
+        await session.flush()
+        session.add(ModEnvConfig(mod_id=mod.id, env_config_id=UUID(env_config_id)))
+        await session.commit()
+        return str(mod.mod_id)
+
+
+async def _create_coworld_env_config_for_graph(num_agents: int = 4) -> dict[str, str]:
+    async with db_session() as session:
+        coworld_name = f"test-coworld-{uuid4().hex[:8]}"
+        coworld = Coworld(
+            user_id="debug_user_id",
+            name=coworld_name,
+            version="0.1.0",
+            manifest=_test_coworld_manifest(coworld_name, num_agents=num_agents),
+            manifest_hash=f"sha256:{uuid4().hex}",
+            size_bytes=1000,
+        )
+        session.add(coworld)
+        await session.flush()
+        runtime_config = await latest_coworld_runtime_config(session, coworld_name)
+        await session.commit()
+        return {
+            "coworld_name": coworld_name,
+            "coworld_id": str(coworld.coworld_id),
+            "env_config_id": str(runtime_config.env_config_id),
+        }
+
+
 def _create_core_graph(
     test_client: TestClient,
     headers: dict[str, str],
     env_config_id: str,
     name_suffix: str = "",
     league_public: bool = False,
+    default_env_config: bool = True,
 ) -> dict[str, str]:
+    coworld = asyncio.run(_create_coworld_env_config_for_graph())
     game = test_client.post(
         "/v2/games",
         headers=headers,
-        json={"name": f"Arena Prime{name_suffix}", "description": "Core game"},
+        json={
+            "coworld_name": coworld["coworld_name"],
+            "name": f"Arena Prime{name_suffix}",
+            "description": "Core game",
+        },
     )
     assert game.status_code == 200, game.text
     game_id = game.json()["id"]
 
-    mod = test_client.post(
-        "/v2/mods",
-        headers=headers,
-        json={"game_id": game_id, "name": f"Standard Rules{name_suffix}"},
-    )
-    assert mod.status_code == 200, mod.text
-    mod_id = mod.json()["id"]
+    mod_id = asyncio.run(_create_mod_for_graph(game_id, coworld["env_config_id"], name_suffix))
 
-    mod_env_config = test_client.post(
-        "/v2/mod-env-configs",
-        headers=headers,
-        json={
-            "mod_id": mod_id,
-            "env_config_id": env_config_id,
-        },
-    )
-    assert mod_env_config.status_code == 200, mod_env_config.text
+    commissioner_config = {"minimum_champions": 2}
 
     league = test_client.post(
         "/v2/leagues",
         headers=headers,
         json={
             "game_id": game_id,
-            "mod_id": mod_id,
             "name": f"Arena League{name_suffix}",
             "commissioner_key": "manual",
+            "commissioner_config": commissioner_config,
         },
     )
     assert league.status_code == 200, league.text
@@ -166,6 +276,9 @@ def _create_core_graph(
     return {
         "game_id": game_id,
         "mod_id": mod_id,
+        "coworld_name": coworld["coworld_name"],
+        "coworld_id": coworld["coworld_id"],
+        "env_config_id": coworld["env_config_id"],
         "league_id": league_id,
         "division_id": division_id,
     }
@@ -201,6 +314,44 @@ async def _create_player(owner_user_id: str) -> dict[str, str]:
 
 async def _create_policy_version(owner_user_id: str) -> dict[str, str]:
     async with db_session() as session:
+        image = ContainerImage(
+            user_id=owner_user_id,
+            name=f"v2-coworld-policy-{uuid4().hex[:8]}",
+            version=1,
+            ecr_repository=f"cogames/{uuid4().hex}/v2-coworld-policy",
+            ecr_tag="v1",
+            image_digest="sha256:player-digest",
+            status=ContainerImageStatus.READY,
+        )
+        session.add(image)
+        await session.flush()
+
+        player = Player(owner_user_id=owner_user_id, name=f"v2-player-{uuid4().hex[:8]}")
+        session.add(player)
+        await session.flush()
+        player_public_id = PlayerId.validate(f"{PlayerId.prefix}{player.id}")
+
+        policy = Policy(name=f"v2-policy-{uuid4().hex[:8]}", user_id=owner_user_id)
+        session.add(policy)
+        await session.flush()
+
+        policy_version = PolicyVersion(
+            policy_id=policy.id,
+            version=1,
+            container_image_id=image.container_image_id,
+            player_id=player_public_id,
+        )
+        session.add(policy_version)
+        await session.commit()
+
+        return {
+            "player_id": str(player_public_id),
+            "policy_version_id": str(policy_version.id),
+        }
+
+
+async def _create_s3_policy_version(owner_user_id: str) -> dict[str, str]:
+    async with db_session() as session:
         player = Player(owner_user_id=owner_user_id, name=f"v2-player-{uuid4().hex[:8]}")
         session.add(player)
         await session.flush()
@@ -221,6 +372,31 @@ async def _create_policy_version(owner_user_id: str) -> dict[str, str]:
 
         return {
             "player_id": str(player_public_id),
+            "policy_id": str(policy.id),
+            "policy_name": policy.name,
+            "policy_version_id": str(policy_version.id),
+        }
+
+
+async def _create_s3_policy_version_for_existing_player(owner_user_id: str, player_id: str) -> dict[str, str]:
+    async with db_session() as session:
+        policy = Policy(name=f"v2-policy-{uuid4().hex[:8]}", user_id=owner_user_id)
+        session.add(policy)
+        await session.flush()
+
+        policy_version = PolicyVersion(
+            policy_id=policy.id,
+            version=1,
+            s3_path=f"s3://test-policy-bucket/{uuid4().hex}.tar",
+            player_id=PlayerId.validate(player_id),
+        )
+        session.add(policy_version)
+        await session.commit()
+
+        return {
+            "player_id": player_id,
+            "policy_id": str(policy.id),
+            "policy_name": policy.name,
             "policy_version_id": str(policy_version.id),
         }
 
@@ -231,6 +407,20 @@ async def _create_policy_version_for_existing_player(
     s3_path: str | None = None,
 ) -> dict[str, str]:
     async with db_session() as session:
+        image = None
+        if s3_path is None:
+            image = ContainerImage(
+                user_id=owner_user_id,
+                name=f"v2-coworld-policy-{uuid4().hex[:8]}",
+                version=1,
+                ecr_repository=f"cogames/{uuid4().hex}/v2-coworld-policy",
+                ecr_tag="v1",
+                image_digest="sha256:player-digest",
+                status=ContainerImageStatus.READY,
+            )
+            session.add(image)
+            await session.flush()
+
         policy = Policy(name=f"v2-policy-{uuid4().hex[:8]}", user_id=owner_user_id)
         session.add(policy)
         await session.flush()
@@ -238,7 +428,8 @@ async def _create_policy_version_for_existing_player(
         policy_version = PolicyVersion(
             policy_id=policy.id,
             version=1,
-            s3_path=s3_path or f"s3://test-policy-bucket/{uuid4().hex}.tar",
+            s3_path=s3_path,
+            container_image_id=None if image is None else image.container_image_id,
             player_id=PlayerId.validate(player_id),
         )
         session.add(policy_version)
@@ -308,16 +499,42 @@ async def _create_container_image_policy_version_for_existing_player(
 
 async def _create_coworld_env_config() -> str:
     async with db_session() as session:
+        coworld_name = f"test-coworld-{uuid4().hex[:8]}"
+        coworld = Coworld(
+            user_id="debug_user_id",
+            name=coworld_name,
+            version="0.1.0",
+            manifest=_test_coworld_manifest(coworld_name, num_agents=2),
+            manifest_hash=f"sha256:{uuid4().hex}",
+            size_bytes=1000,
+        )
+        session.add(coworld)
+        await session.flush()
+
         env_config = MettagridEnvConfig(
             config_hash=f"coworld-{uuid4().hex}",
             config={
-                "coworld_id": f"cow_{uuid4()}",
+                "coworld_id": str(coworld.coworld_id),
                 "game_config": {"width": 12, "height": 8, "players": [{"name": "A"}, {"name": "B"}]},
             },
             game_engine="coworld",
             name=f"coworld-env-{uuid4().hex[:8]}",
             compat_version=get_compat_version(),
             num_agents=2,
+        )
+        session.add(env_config)
+        await session.commit()
+        return str(env_config.id)
+
+
+async def _create_mettagrid_env_config(num_agents: int = 4) -> str:
+    async with db_session() as session:
+        env_config = MettagridEnvConfig(
+            config_hash=f"hash-{uuid4().hex}",
+            config={"game": {"num_agents": num_agents, "map_builder": {"seed": 0}}},
+            name=f"v2-env-{uuid4().hex[:8]}",
+            compat_version=get_compat_version(),
+            num_agents=num_agents,
         )
         session.add(env_config)
         await session.commit()
@@ -410,6 +627,14 @@ def _cogs_vs_clips_daily_game_config() -> dict[str, Any]:
     manifest = _cogs_vs_clips_coworld_manifest()
     variant = next(variant for variant in manifest["variants"] if variant["id"] == "machina-1-daily")
     return variant["game_config"]
+
+
+def _stub_coworld_dispatch_artifacts(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("metta.app_backend.routes.coworld_job_payloads._artifacts_registry", lambda: "registry.test")
+    monkeypatch.setattr(
+        "metta.app_backend.routes.coworld_job_payloads.ensure_ecr_pull_policy",
+        lambda _repository: None,
+    )
 
 
 async def _insert_cogs_vs_clips_seed_coworld() -> str:
@@ -506,8 +731,32 @@ async def _load_submission_with_dry_run(
         return submission, pool, ep_request, job
 
 
+async def _complete_submission_dry_run(submission_id: str) -> None:
+    assert await run_submission_processor_once() == 1
+    _, _, _, job = await _load_submission_with_dry_run(submission_id)
+    async with db_session() as session:
+        job_row = await session.get(JobRequest, job.id)
+        assert job_row is not None
+        job_row.status = JobStatus.completed
+        job_row.completed_at = datetime.now(UTC)
+        await session.commit()
+    assert await run_submission_processor_once() == 1
+
+
 async def _create_policy_version_without_player(owner_user_id: str) -> dict[str, str]:
     async with db_session() as session:
+        image = ContainerImage(
+            user_id=owner_user_id,
+            name=f"v2-coworld-policy-{uuid4().hex[:8]}",
+            version=1,
+            ecr_repository=f"cogames/{uuid4().hex}/v2-coworld-policy",
+            ecr_tag="v1",
+            image_digest="sha256:player-digest",
+            status=ContainerImageStatus.READY,
+        )
+        session.add(image)
+        await session.flush()
+
         policy = Policy(name=f"v2-policy-{uuid4().hex[:8]}", user_id=owner_user_id)
         session.add(policy)
         await session.flush()
@@ -515,7 +764,7 @@ async def _create_policy_version_without_player(owner_user_id: str) -> dict[str,
         policy_version = PolicyVersion(
             policy_id=policy.id,
             version=1,
-            s3_path=f"s3://test-policy-bucket/{uuid4().hex}.tar",
+            container_image_id=image.container_image_id,
         )
         session.add(policy_version)
         await session.commit()
@@ -524,54 +773,33 @@ async def _create_policy_version_without_player(owner_user_id: str) -> dict[str,
 
 
 @pytest.mark.asyncio
-async def test_v2_seed_reconciles_existing_league_metadata(stats_repo: str) -> None:  # type: ignore[unused-arg]
-    await seed_v2()
-
-    async with db_session() as session:
-        league = (await session.execute(select(League).where(League.slug == "one-score"))).scalar_one()
-        league.commissioner_key = "multi_stage"
-        league.description = "stale description"
-        league.public = True
-        league.hidden = True
-        mod = (await session.execute(select(Mod).where(Mod.slug == "one-score"))).scalar_one()
-        mod.description = "stale mod description"
-        await session.commit()
-
+async def test_v2_seed_does_not_create_legacy_cogs_vs_clips_leagues(stats_repo: str) -> None:  # type: ignore[unused-arg]
     await seed_v2()
 
     async with db_session(read_only=True) as session:
-        league = (await session.execute(select(League).where(League.slug == "one-score"))).scalar_one()
-        mod = (await session.execute(select(Mod).where(Mod.slug == "one-score"))).scalar_one()
-        assert league.commissioner_key == "auto"
-        assert league.description == "8-agent OneScore league with multi-stage elimination rounds."
-        assert league.public is True
-        assert league.hidden is True
-        assert mod.description == "8-agent CogsGuard arena on a fixed map. The format used by the main tournament."
+        game = (await session.execute(select(Game).where(Game.slug == "cogs-vs-clips"))).scalar_one_or_none()
+        legacy_mods = (
+            (
+                await session.execute(
+                    select(Mod).where(col(Mod.slug).in_(["cogs-vs-clips-daily", "four-score", "one-score"]))
+                )
+            )
+            .scalars()
+            .all()
+        )
+        legacy_leagues = (
+            (
+                await session.execute(
+                    select(League).where(col(League.slug).in_(["cogs-vs-clips-daily", "four-score", "one-score"]))
+                )
+            )
+            .scalars()
+            .all()
+        )
 
-
-@pytest.mark.asyncio
-async def test_v2_seed_hides_legacy_cogs_vs_clips_daily_league(stats_repo: str) -> None:  # type: ignore[unused-arg]
-    await seed_v2()
-
-    async with db_session(read_only=True) as session:
-        game = (await session.execute(select(Game).where(Game.slug == "cogs-vs-clips"))).scalar_one()
-        mod = (
-            await session.execute(select(Mod).where(Mod.game_id == game.id, Mod.slug == "cogs-vs-clips-daily"))
-        ).scalar_one()
-        league = (await session.execute(select(League).where(League.slug == "cogs-vs-clips-daily"))).scalar_one()
-        divisions = (await session.execute(select(Division).where(Division.league_id == league.id))).scalars().all()
-
-    assert game.name == "Cogs vs Clips"
-    assert mod.name == "Cogs vs Clips Daily"
-    assert league.game_id == game.id
-    assert league.mod_id == mod.id
-    assert league.name == "Cogs vs Clips Daily Legacy"
-    assert league.public is False
-    assert league.hidden is True
-    assert league.commissioner_key == "manual"
-    assert league.commissioner_config is None
-    assert league.rules is None
-    assert {division.name for division in divisions} == {"Daily"}
+    assert game is None
+    assert legacy_mods == []
+    assert legacy_leagues == []
 
 
 @pytest.mark.asyncio
@@ -582,38 +810,30 @@ async def test_v2_seed_cogs_vs_clips_coworld_daily_uses_uploaded_manifest(stats_
     await reconcile_seed_coworld_leagues()
 
     async with db_session(read_only=True) as session:
-        legacy_league = (await session.execute(select(League).where(League.slug == "cogs-vs-clips-daily"))).scalar_one()
-        legacy_game = (await session.execute(select(Game).where(Game.slug == "cogs-vs-clips"))).scalar_one()
         legacy_mods = (
-            (await session.execute(select(Mod).where(Mod.game_id == legacy_game.id).order_by(Mod.slug))).scalars().all()
-        )
-        game = (await session.execute(select(Game).where(Game.slug == "cogs-vs-clips-coworld"))).scalar_one()
-        mod = (
-            await session.execute(select(Mod).where(Mod.game_id == game.id, Mod.slug == "cogs-vs-clips-coworld"))
-        ).scalar_one_or_none()
-        league = (
-            await session.execute(select(League).where(League.slug == "cogs-vs-clips-coworld-daily"))
-        ).scalar_one()
-        divisions = (await session.execute(select(Division).where(Division.league_id == league.id))).scalars().all()
-        env_config = (
-            await session.execute(
-                select(MettagridEnvConfig).where(MettagridEnvConfig.name == "coworld_cogs_vs_clips_machina_1_daily")
+            (
+                await session.execute(
+                    select(Mod).where(col(Mod.slug).in_(["cogs-vs-clips-daily", "four-score", "one-score"]))
+                )
             )
-        ).scalar_one()
+            .scalars()
+            .all()
+        )
+        game = (await session.execute(select(Game).where(Game.slug == "cogs-vs-clips"))).scalar_one()
+        mods = (await session.execute(select(Mod).where(Mod.game_id == game.id))).scalars().all()
+        league = (await session.execute(select(League).where(League.slug == "cogs-vs-clips-daily"))).scalar_one()
+        divisions = (await session.execute(select(Division).where(Division.league_id == league.id))).scalars().all()
 
-    assert legacy_league.public is False
-    assert legacy_league.hidden is True
-    assert {mod.slug for mod in legacy_mods} == {"cogs-vs-clips-daily", "four-score", "one-score"}
+    assert legacy_mods == []
     assert game.name == "Cogs vs Clips"
-    assert mod is None
+    assert game.coworld_name == "cogs_vs_clips"
+    assert mods == []
     assert league.game_id == game.id
     assert league.mod_id is None
-    assert league.coworld_name == "cogs_vs_clips"
     assert league.public is True
     assert league.hidden is False
     assert league.commissioner_key == "auto"
     assert league.commissioner_config == {
-        "default_env_config_ids": [str(env_config.id)],
         "default_execution_backend": "dispatch",
         "minimum_champions": 5,
         "schedule_interval_minutes": 30,
@@ -629,6 +849,13 @@ async def test_v2_seed_cogs_vs_clips_coworld_daily_uses_uploaded_manifest(stats_
         }
     }
     assert {division.name for division in divisions} == {"Daily"}
+
+    async with db_session() as session:
+        runtime_config = await latest_coworld_runtime_config(session, "cogs_vs_clips")
+        env_config = await session.get(MettagridEnvConfig, runtime_config.env_config_id)
+        assert env_config is not None
+    assert runtime_config.coworld_id == coworld_id
+    assert runtime_config.game_config == _cogs_vs_clips_daily_game_config()
     assert env_config.config == {
         "coworld_id": coworld_id,
         "game_config": _cogs_vs_clips_daily_game_config(),
@@ -648,24 +875,21 @@ def test_v2_seeded_cogs_vs_clips_coworld_daily_league_schedules_coworld_dispatch
     asyncio.run(reconcile_seed_coworld_leagues())
 
     async def load_seeded_graph() -> dict[str, str]:
-        async with db_session(read_only=True) as session:
-            league = (
-                await session.execute(select(League).where(League.slug == "cogs-vs-clips-coworld-daily"))
-            ).scalar_one()
+        async with db_session() as session:
+            league = (await session.execute(select(League).where(League.slug == "cogs-vs-clips-daily"))).scalar_one()
             assert league.mod_id is None
-            assert league.coworld_name == "cogs_vs_clips"
+            game = await session.get(Game, league.game_id)
+            assert game is not None
+            assert game.coworld_name == "cogs_vs_clips"
             division = (
                 await session.execute(select(Division).where(Division.league_id == league.id, Division.name == "Daily"))
             ).scalar_one()
-            env_config = (
-                await session.execute(
-                    select(MettagridEnvConfig).where(MettagridEnvConfig.name == "coworld_cogs_vs_clips_machina_1_daily")
-                )
-            ).scalar_one()
+            runtime_config = await latest_coworld_runtime_config(session, "cogs_vs_clips")
+            await session.commit()
             return {
                 "league_id": str(league.league_id),
                 "division_id": str(division.division_id),
-                "env_config_id": str(env_config.id),
+                "env_config_id": str(runtime_config.env_config_id),
             }
 
     graph = asyncio.run(load_seeded_graph())
@@ -858,40 +1082,36 @@ async def test_v2_seed_paintarena_uses_manifest_variants(stats_repo: str) -> Non
             await session.execute(select(Mod).where(Mod.game_id == game.id, Mod.slug == "paintarena-variants"))
         ).scalar_one_or_none()
         league = (await session.execute(select(League).where(League.slug == "paintarena-daily"))).scalar_one()
-        env_configs = (
+        materialized_env_configs = (
             (
                 await session.execute(
-                    select(MettagridEnvConfig)
-                    .where(MettagridEnvConfig.name.in_(["coworld_paintarena_default", "coworld_paintarena_wide_arena"]))
-                    .order_by(MettagridEnvConfig.name)
+                    select(MettagridEnvConfig).where(MettagridEnvConfig.name.like("coworld_paintarena%"))
                 )
             )
             .scalars()
             .all()
         )
 
-    env_config_by_name = {env_config.name: env_config for env_config in env_configs}
-    assert set(env_config_by_name) == {"coworld_paintarena_default", "coworld_paintarena_wide_arena"}
-    assert env_config_by_name["coworld_paintarena_default"].config == {
+    assert materialized_env_configs == []
+    assert game.coworld_name == "paintarena"
+    async with db_session() as session:
+        runtime_config = await latest_coworld_runtime_config(session, "paintarena")
+        default_env_config = await session.get(MettagridEnvConfig, runtime_config.env_config_id)
+        assert default_env_config is not None
+        await session.commit()
+
+    assert runtime_config.coworld_id == coworld_id
+    assert runtime_config.variant_id == "default"
+    assert default_env_config.config == {
         "coworld_id": coworld_id,
         "game_config": {"width": 12, "height": 8, "player_names": ["A", "B"]},
     }
-    assert env_config_by_name["coworld_paintarena_wide_arena"].config["game_config"] == {
-        "width": 20,
-        "height": 8,
-        "player_names": ["A", "B"],
-    }
-    assert all(env_config.game_engine == "coworld" for env_config in env_configs)
-    assert all(env_config.num_agents == 2 for env_config in env_configs)
+    assert default_env_config.game_engine == "coworld"
+    assert default_env_config.num_agents == 2
     assert mod is None
     assert league.game_id == game.id
     assert league.mod_id is None
-    assert league.coworld_name == "paintarena"
     assert league.commissioner_config == {
-        "default_env_config_ids": [
-            str(env_config_by_name["coworld_paintarena_default"].id),
-            str(env_config_by_name["coworld_paintarena_wide_arena"].id),
-        ],
         "default_execution_backend": "dispatch",
         "minimum_champions": 2,
         "schedule_interval_minutes": 30,
@@ -925,16 +1145,15 @@ async def test_v2_seed_paintarena_uses_manifest_variants(stats_repo: str) -> Non
         newer_coworld_id = str(newer_coworld.coworld_id)
         await session.commit()
 
-    await run_round_runner_once()
-
-    async with db_session(read_only=True) as session:
-        updated_default = (
-            await session.execute(
-                select(MettagridEnvConfig).where(MettagridEnvConfig.name == "coworld_paintarena_default")
-            )
-        ).scalar_one()
+    async with db_session() as session:
+        updated_runtime_config = await latest_coworld_runtime_config(session, "paintarena")
+        updated_default = await session.get(MettagridEnvConfig, updated_runtime_config.env_config_id)
+        assert updated_default is not None
         updated_league = (await session.execute(select(League).where(League.slug == "paintarena-daily"))).scalar_one()
+        await session.commit()
 
+    assert updated_runtime_config.env_config_id != runtime_config.env_config_id
+    assert updated_runtime_config.variant_id == "default"
     assert updated_default.config == {
         "coworld_id": newer_coworld_id,
         "game_config": {"width": 30, "height": 8, "player_names": ["A", "B"]},
@@ -1036,19 +1255,14 @@ async def test_v2_seed_replaces_legacy_among_them_daily_league_with_coworld(stat
         league = (await session.execute(select(League).where(League.slug == "among-them-daily"))).scalar_one()
         divisions = (await session.execute(select(Division).where(Division.league_id == league.id))).scalars().all()
         membership = await session.get(LeaguePolicyMembership, legacy_membership_id)
-        coworld_env_config = (
-            await session.execute(
-                select(MettagridEnvConfig).where(MettagridEnvConfig.name == "coworld_among_them_certification_smoke")
-            )
-        ).scalar_one()
 
     assert game.name == "Among Them"
+    assert game.coworld_name == "among_them"
     assert mod is None
     assert internal_league is None
     assert league.id == legacy_league_id
     assert league.game_id == game.id
     assert league.mod_id is None
-    assert league.coworld_name == "among_them"
     assert league.public is True
     assert league.hidden is False
     assert league.commissioner_key == "auto"
@@ -1056,7 +1270,6 @@ async def test_v2_seed_replaces_legacy_among_them_daily_league_with_coworld(stat
     assert membership.is_active is False
     assert membership.end_time is not None
     assert league.commissioner_config == {
-        "default_env_config_ids": [str(coworld_env_config.id)],
         "default_execution_backend": "dispatch",
         "minimum_champions": 5,
         "schedule_interval_minutes": 30,
@@ -1072,6 +1285,12 @@ async def test_v2_seed_replaces_legacy_among_them_daily_league_with_coworld(stat
         }
     }
     assert {division.name for division in divisions} == {"Daily"}
+    async with db_session() as session:
+        runtime_config = await latest_coworld_runtime_config(session, "among_them")
+        coworld_env_config = await session.get(MettagridEnvConfig, runtime_config.env_config_id)
+        assert coworld_env_config is not None
+        await session.commit()
+    assert runtime_config.coworld_id == coworld_id
     assert coworld_env_config.config == {
         "coworld_id": coworld_id,
         "game_config": _among_them_coworld_manifest()["variants"][0]["game_config"],
@@ -1091,29 +1310,24 @@ def test_v2_seeded_among_them_daily_league_schedules_coworld_dispatch_jobs(
     asyncio.run(reconcile_seed_coworld_leagues())
 
     async def load_seeded_graph() -> dict[str, str]:
-        async with db_session(read_only=True) as session:
+        async with db_session() as session:
             game = (await session.execute(select(Game).where(Game.slug == "among-them"))).scalar_one()
             mod = (
                 await session.execute(select(Mod).where(Mod.game_id == game.id, Mod.slug == "among-them"))
             ).scalar_one_or_none()
             league = (await session.execute(select(League).where(League.slug == "among-them-daily"))).scalar_one()
             assert league.mod_id is None
-            assert league.coworld_name == "among_them"
+            assert game.coworld_name == "among_them"
             division = (
                 await session.execute(select(Division).where(Division.league_id == league.id, Division.name == "Daily"))
             ).scalar_one()
-            env_config = (
-                await session.execute(
-                    select(MettagridEnvConfig).where(
-                        MettagridEnvConfig.name == "coworld_among_them_certification_smoke"
-                    )
-                )
-            ).scalar_one()
+            runtime_config = await latest_coworld_runtime_config(session, "among_them")
+            await session.commit()
             assert mod is None
             return {
                 "league_id": str(league.league_id),
                 "division_id": str(division.division_id),
-                "env_config_id": str(env_config.id),
+                "env_config_id": str(runtime_config.env_config_id),
             }
 
     graph = asyncio.run(load_seeded_graph())
@@ -1202,7 +1416,9 @@ def test_v2_external_users_only_see_public_league_uploads(
     test_client: TestClient,
     softmax_headers: dict[str, str],
     seeded_v2_dependencies: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    _install_fake_episode_submitter(monkeypatch)
     public_graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"], " Public")
     private_graph = _create_core_graph(
         test_client, softmax_headers, seeded_v2_dependencies["env_config_id"], " Private"
@@ -1213,7 +1429,6 @@ def test_v2_external_users_only_see_public_league_uploads(
         headers=softmax_headers,
         json={
             "game_id": public_graph["game_id"],
-            "mod_id": public_graph["mod_id"],
             "name": "Arena League Public Duplicate",
             "commissioner_key": "manual",
         },
@@ -1221,7 +1436,12 @@ def test_v2_external_users_only_see_public_league_uploads(
     assert duplicate_public_league.status_code == 200, duplicate_public_league.text
     asyncio.run(_set_league_public(duplicate_public_league.json()["id"], True))
 
-    private_policy = asyncio.run(_create_policy_version("debug_user_id"))
+    private_policy = asyncio.run(
+        _create_container_image_policy_version_for_existing_player(
+            "debug_user_id",
+            seeded_v2_dependencies["player_id"],
+        )
+    )
 
     public_submission = test_client.post(
         "/v2/league-submissions",
@@ -1232,6 +1452,19 @@ def test_v2_external_users_only_see_public_league_uploads(
         },
     )
     assert public_submission.status_code == 200, public_submission.text
+    assert asyncio.run(run_submission_processor_once()) == 1
+    _, _, _, public_job = asyncio.run(_load_submission_with_dry_run(public_submission.json()["id"]))
+
+    async def complete_public_dry_run() -> None:
+        async with db_session() as session:
+            job_row = await session.get(JobRequest, public_job.id)
+            assert job_row is not None
+            job_row.status = JobStatus.completed
+            job_row.completed_at = datetime.now(UTC)
+            await session.commit()
+
+    asyncio.run(complete_public_dry_run())
+    assert asyncio.run(run_submission_processor_once()) == 1
 
     private_submission = test_client.post(
         "/v2/league-submissions",
@@ -1247,7 +1480,12 @@ def test_v2_external_users_only_see_public_league_uploads(
     external_headers = get_user_headers(
         AuthContext(id="debug_user_id", email="external@example.com", is_softmax_team_member=False)
     )
-    hidden_policy = asyncio.run(_create_policy_version("debug_user_id"))
+    hidden_policy = asyncio.run(
+        _create_container_image_policy_version_for_existing_player(
+            "debug_user_id",
+            seeded_v2_dependencies["player_id"],
+        )
+    )
     hidden_submission = test_client.post(
         "/v2/league-submissions",
         headers=external_headers,
@@ -1270,24 +1508,9 @@ def test_v2_external_users_only_see_public_league_uploads(
     assert games_response.status_code == 200, games_response.text
     assert {game["id"] for game in games_response.json()} == {public_graph["game_id"]}
 
-    mods_response = test_client.get("/v2/mods", headers=external_headers)
-    assert mods_response.status_code == 200, mods_response.text
-    assert {mod["id"] for mod in mods_response.json()} == {public_graph["mod_id"]}
-
     game_response = test_client.get(f"/v2/games/{public_graph['game_id']}", headers=external_headers)
     assert game_response.status_code == 200, game_response.text
     assert game_response.json()["id"] == public_graph["game_id"]
-
-    mod_response = test_client.get(f"/v2/mods/{public_graph['mod_id']}", headers=external_headers)
-    assert mod_response.status_code == 200, mod_response.text
-    assert mod_response.json()["id"] == public_graph["mod_id"]
-
-    env_config_response = test_client.get(
-        f"/v2/env-configs/{seeded_v2_dependencies['env_config_id']}",
-        headers=external_headers,
-    )
-    assert env_config_response.status_code == 200, env_config_response.text
-    assert env_config_response.json()["id"] == seeded_v2_dependencies["env_config_id"]
 
     divisions_response = test_client.get("/v2/divisions", headers=external_headers)
     assert divisions_response.status_code == 200, divisions_response.text
@@ -1302,8 +1525,6 @@ def test_v2_external_users_only_see_public_league_uploads(
     assert {membership["league"]["id"] for membership in memberships_response.json()} == {public_graph["league_id"]}
 
     for path in (
-        "/v2/env-configs",
-        "/v2/mod-env-configs",
         "/v2/competition-events?audience=public&limit=50",
         "/v2/rounds?limit=200",
         "/v2/pools?limit=200",
@@ -1313,82 +1534,36 @@ def test_v2_external_users_only_see_public_league_uploads(
         assert response.status_code == 200, response.text
 
 
-@pytest.mark.parametrize(
-    "game_engine,config,expected_key",
-    [
-        ("mettagrid", {"game": {"num_agents": 5, "max_steps": 10000}}, ("game", "max_steps")),
-        ("bitworld", {"game_engine": "bitworld", "num_players": 5, "max_ticks": 10000}, ("max_ticks",)),
-    ],
-)
-def test_v2_episode_job_spec_applies_max_steps_to_env(game_engine: str, config: dict, expected_key: tuple) -> None:
-    env_config = MettagridEnvConfig(
-        config_hash=f"{game_engine}-max-steps",
-        config=config,
-        game_engine=game_engine,
-        name=f"{game_engine}_test_env",
-        compat_version=get_compat_version(),
-        num_agents=5,
-    )
-
-    job_spec = build_episode_job_spec(
-        env_config=env_config,
-        policy_version_ids=[uuid4()],
-        seed=11,
-        assignments=[0, 0, 0, 0, 0],
-        episode_tags={"league": "among-them-daily"},
-        max_steps=30,
-    )
-
-    assert job_spec["game_engine"] == game_engine
-    # Navigate to the expected key location and check value
-    env = job_spec["env"]
-    for key in expected_key[:-1]:
-        env = env[key]
-    assert env[expected_key[-1]] == 30
-    assert "max_steps" not in job_spec
-
-
-def test_v2_episode_job_spec_omits_unassigned_policy_uris() -> None:
+def test_v2_episode_job_spec_uses_coworld_runtime_payload() -> None:
     policy_version_ids = [uuid4(), uuid4(), uuid4(), uuid4()]
-    env_config = MettagridEnvConfig(
-        config_hash="compact-policy-uris",
-        config={"game": {"num_agents": 4}},
-        game_engine="bitworld",
-        name="compact_policy_uris",
-        compat_version=get_compat_version(),
-        num_agents=4,
-    )
+    game_config = {"num_agents": 4}
 
-    job_spec = build_episode_job_spec(
-        env_config=env_config,
+    job_spec = build_coworld_episode_job_spec(
+        coworld_id="cow_test",
+        game_config=game_config,
         policy_version_ids=policy_version_ids,
-        seed=11,
         assignments=[1, 3, 1, 3],
         episode_tags={},
     )
 
-    assert job_spec["policy_uris"] == [
-        f"metta://policy/{policy_version_ids[1]}",
-        f"metta://policy/{policy_version_ids[3]}",
+    assert job_spec["coworld_id"] == "cow_test"
+    assert job_spec["game_config"] == game_config
+    assert job_spec["policy_version_ids"] == [
+        str(policy_version_ids[1]),
+        str(policy_version_ids[3]),
+        str(policy_version_ids[1]),
+        str(policy_version_ids[3]),
     ]
-    assert job_spec["assignments"] == [0, 1, 0, 1]
+    assert "assignments" not in job_spec
 
 
 def test_v2_episode_job_spec_keeps_idempotency_out_of_runner_payload() -> None:
     episode_request_id = uuid4()
-    env_config = MettagridEnvConfig(
-        config_hash="idempotency-runner-payload",
-        config={"game": {"num_agents": 1}},
-        game_engine="mettagrid",
-        name="idempotency_runner_payload",
-        compat_version=get_compat_version(),
-        num_agents=1,
-    )
 
-    job_spec = build_episode_job_spec(
-        env_config=env_config,
+    job_spec = build_coworld_episode_job_spec(
+        coworld_id="cow_test",
+        game_config={"num_agents": 1},
         policy_version_ids=[uuid4()],
-        seed=11,
         assignments=[0],
         episode_tags={"episode_request_id": str(episode_request_id)},
     )
@@ -1401,25 +1576,17 @@ def test_v2_episode_request_row_exposes_coworld_id() -> None:
     coworld_id = f"cow_{uuid4()}"
     ep_request = EpisodeRequest(
         episode_request_id=EpisodeRequestId.validate(f"ereq_{uuid4()}"),
-        env_config_id=uuid4(),
+        coworld_id=coworld_id,
+        game_config={},
         requester_user_id="debug_user_id",
         assignments=[0],
         seed=17,
-    )
-    env_config = MettagridEnvConfig(
-        id=ep_request.env_config_id,
-        config_hash=f"coworld-{uuid4().hex}",
-        config={"coworld_id": coworld_id, "game_config": {}},
-        game_engine="coworld",
-        name="coworld-env",
-        compat_version=get_compat_version(),
-        num_agents=1,
     )
 
     row = V2EpisodeRequestRow.from_models(
         ep_request=ep_request,
         mod=None,
-        env_config=env_config,
+        env_config=None,
         pool=None,
         runtime=None,
         participants=[],
@@ -1485,6 +1652,8 @@ def test_v2_coworld_episode_requests_dispatch_coworld_jobs(
             ep_request = EpisodeRequest(
                 mod_id=mod.id,
                 env_config_id=env_config.id,
+                coworld_id=env_config.config["coworld_id"],
+                game_config=env_config.config["game_config"],
                 requester_user_id="debug_user_id",
                 assignments=[0, 0],
                 seed=17,
@@ -1518,7 +1687,7 @@ def test_v2_coworld_episode_requests_dispatch_coworld_jobs(
     policy_version_id = UUID(seeded_v2_dependencies["policy_version_id"])
     assert created_job.job_type == JobType.coworld_episode
     assert created_job.idempotency_key == episode_request_idempotency_key(ep_request_id)
-    assert created_job.job["policy_version_ids"] == [policy_version_id, policy_version_id]
+    assert created_job.job["policy_version_ids"] == [str(policy_version_id), str(policy_version_id)]
     assert created_job.job["game_config"] == {"width": 12, "height": 8, "players": [{"name": "A"}, {"name": "B"}]}
     assert created_job.job["episode_tags"] == {"source": "v2-test"}
     assert "policy_uris" not in created_job.job
@@ -1598,29 +1767,12 @@ def test_v2_core_entities_use_prefixed_ids(
     )
 
     assert graph["game_id"].startswith("game_")
-    assert graph["mod_id"].startswith("mod_")
     assert graph["league_id"].startswith("league_")
     assert graph["division_id"].startswith("div_")
 
     game_response = test_client.get(f"/v2/games/{graph['game_id']}", headers=softmax_headers)
     assert game_response.status_code == 200
     assert game_response.json()["id"] == graph["game_id"]
-
-    mod_env_configs_response = test_client.get(
-        f"/v2/mod-env-configs?mod_id={graph['mod_id']}",
-        headers=softmax_headers,
-    )
-    assert mod_env_configs_response.status_code == 200
-    mod_env_configs = mod_env_configs_response.json()
-    assert len(mod_env_configs) == 1
-    assert mod_env_configs[0]["env_config"]["id"] == seeded_v2_dependencies["env_config_id"]
-    assert mod_env_configs[0]["mod"]["id"] == graph["mod_id"]
-
-    env_configs_response = test_client.get("/v2/env-configs", headers=softmax_headers)
-    assert env_configs_response.status_code == 200
-    assert any(
-        env_config["id"] == seeded_v2_dependencies["env_config_id"] for env_config in env_configs_response.json()
-    )
 
     divisions_response = test_client.get(f"/v2/divisions?league_id={graph['league_id']}", headers=softmax_headers)
     assert divisions_response.status_code == 200
@@ -1697,7 +1849,6 @@ def test_v2_league_visibility_flags_control_list_and_detail_access(
         headers=softmax_headers,
         json={
             "game_id": graph["game_id"],
-            "mod_id": graph["mod_id"],
             "name": "Public API League",
             "commissioner_key": "manual",
             "public": True,
@@ -1712,7 +1863,6 @@ def test_v2_league_visibility_flags_control_list_and_detail_access(
         headers=softmax_headers,
         json={
             "game_id": graph["game_id"],
-            "mod_id": graph["mod_id"],
             "name": "Hidden API League",
             "commissioner_key": "manual",
             "public": True,
@@ -1753,12 +1903,15 @@ def test_v2_league_policy_membership_and_episode_request_flow(
     test_client: TestClient,
     softmax_headers: dict[str, str],
     seeded_v2_dependencies: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    _install_fake_episode_submitter(monkeypatch)
     graph = _create_core_graph(
         test_client,
         softmax_headers,
         seeded_v2_dependencies["env_config_id"],
         league_public=True,
+        default_env_config=False,
     )
 
     submission_response = test_client.post(
@@ -1773,8 +1926,18 @@ def test_v2_league_policy_membership_and_episode_request_flow(
     assert submission_response.status_code == 200, submission_response.text
     submission = submission_response.json()
     assert submission["id"].startswith("sub_")
-    assert submission["status"] == "placed"
+    assert submission["status"] == "pending"
     assert submission["player"]["id"] == seeded_v2_dependencies["player_id"]
+    assert submission["league_policy_membership_id"] is None
+
+    asyncio.run(_complete_submission_dry_run(submission["id"]))
+    submissions_response = test_client.get(
+        f"/v2/league-submissions?league_id={graph['league_id']}",
+        headers=softmax_headers,
+    )
+    assert submissions_response.status_code == 200, submissions_response.text
+    submission = next(row for row in submissions_response.json() if row["id"] == submission["id"])
+    assert submission["status"] == "placed"
     assert submission["league_policy_membership_id"].startswith("lpm_")
 
     memberships_response = test_client.get(
@@ -1821,7 +1984,6 @@ def test_v2_league_policy_membership_and_episode_request_flow(
         "/v2/episode-requests",
         headers=softmax_headers,
         json={
-            "mod_id": graph["mod_id"],
             "policy_version_ids": [seeded_v2_dependencies["policy_version_id"]],
             "requested_seed": 42,
             "num_episodes": 3,
@@ -1829,65 +1991,140 @@ def test_v2_league_policy_membership_and_episode_request_flow(
             "notes": "episode run",
         },
     )
-    assert episode_request_response.status_code == 200, episode_request_response.text
-    episode_requests = episode_request_response.json()
-    assert len(episode_requests) == 3
-    assert all(r["id"].startswith("ereq_") for r in episode_requests)
-    assert all(r["status"] == "submitted" for r in episode_requests)
-    assert all(r["assignments"] == [0, 0, 0, 0] for r in episode_requests)
-    expected_participant = {
-        "position": 0,
-        "policy_version_id": seeded_v2_dependencies["policy_version_id"],
-        "policy_id": seeded_v2_dependencies["policy_id"],
-        "policy_name": seeded_v2_dependencies["policy_name"],
-        "version": 1,
-        "player_id": seeded_v2_dependencies["player_id"],
-        "player_name": seeded_v2_dependencies["player_name"],
-    }
-    assert all(r["participants"] == [expected_participant] for r in episode_requests)
-    assert all(r["policy_version_ids"] == [seeded_v2_dependencies["policy_version_id"]] for r in episode_requests)
+    assert episode_request_response.status_code == 405, episode_request_response.text
 
     listed_response = test_client.get("/v2/episode-requests", headers=softmax_headers)
     assert listed_response.status_code == 200, listed_response.text
-    listed_by_id = {row["id"]: row for row in listed_response.json()}
-    assert listed_by_id[episode_requests[0]["id"]]["participants"] == [expected_participant]
+    assert listed_response.json() == []
 
-    limited_response = test_client.get("/v2/episode-requests?limit=2", headers=softmax_headers)
-    assert limited_response.status_code == 200, limited_response.text
-    assert len(limited_response.json()) == 2
 
-    detail_response = test_client.get(f"/v2/episode-requests/{episode_requests[0]['id']}", headers=softmax_headers)
-    assert detail_response.status_code == 200, detail_response.text
-    assert detail_response.json()["participants"] == [expected_participant]
+def test_v2_episode_request_reads_preserve_poolless_historical_requests(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    regular_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+    policy = asyncio.run(_create_policy_version("regular@example.com"))
 
-    async def verify_dispatched_jobs() -> None:
-        async with db_session(read_only=True) as session:
-            stored_requests = (
-                (
-                    await session.execute(
-                        select(EpisodeRequest).where(
-                            EpisodeRequest.episode_request_id.in_([r["id"] for r in episode_requests])
-                        )
-                    )
-                )
-                .scalars()
-                .all()
+    async def create_poolless_request() -> str:
+        async with db_session() as session:
+            mod = (await session.execute(select(Mod).where(Mod.mod_id == graph["mod_id"]))).scalar_one()
+            ep_request = EpisodeRequest(
+                mod_id=mod.id,
+                env_config_id=UUID(seeded_v2_dependencies["env_config_id"]),
+                requester_user_id="regular@example.com",
+                assignments=[0],
+                seed=42,
             )
-            assert len(stored_requests) == 3
+            session.add(ep_request)
+            await session.flush()
+            session.add(
+                EpisodeRequestPolicy(
+                    episode_request_id=ep_request.id,
+                    position=0,
+                    policy_version_id=UUID(policy["policy_version_id"]),
+                )
+            )
+            episode_request_id = str(ep_request.episode_request_id)
+            await session.commit()
+            return episode_request_id
 
-            for req in stored_requests:
-                assert req.job_request_id is not None
-                job = await session.get(JobRequest, req.job_request_id)
-                assert job is not None
-                assert job.status == JobStatus.dispatched
-                assert job.job["assignments"] == [0, 0, 0, 0]
-                assert job.job["env"]["game"]["max_steps"] == 500
-                assert job.job["episode_tags"] == {}
-                assert job.idempotency_key == episode_request_idempotency_key(req.id)
-                assert "idempotency_key" not in job.job
-                assert "max_steps" not in job.job
+    episode_request_id = asyncio.run(create_poolless_request())
 
-    asyncio.run(verify_dispatched_jobs())
+    listed_response = test_client.get("/v2/episode-requests", headers=regular_headers)
+    assert listed_response.status_code == 200, listed_response.text
+    rows = listed_response.json()
+    assert [row["id"] for row in rows] == [episode_request_id]
+    assert rows[0]["pool_id"] is None
+    assert rows[0]["requester_user_id"] == "regular@example.com"
+
+    detail_response = test_client.get(f"/v2/episode-requests/{episode_request_id}", headers=regular_headers)
+    assert detail_response.status_code == 200, detail_response.text
+    assert detail_response.json()["id"] == episode_request_id
+
+
+def test_v2_league_policy_membership_writes_reject_non_coworld_league(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+    seeded_v2_dependencies: dict[str, str],
+) -> None:
+    second_policy = asyncio.run(
+        _create_policy_version_for_existing_player("debug_user_id", seeded_v2_dependencies["player_id"])
+    )
+
+    async def create_legacy_membership() -> dict[str, str]:
+        async with db_session() as session:
+            game = Game(
+                name=f"Legacy Game {uuid4().hex}",
+                slug=f"legacy-game-{uuid4().hex}",
+                owner_user_id="debug_user_id",
+            )
+            session.add(game)
+            await session.flush()
+            mod = Mod(
+                game_id=game.id,
+                name=f"Legacy Mod {uuid4().hex}",
+                slug=f"legacy-mod-{uuid4().hex}",
+                owner_user_id="debug_user_id",
+            )
+            session.add(mod)
+            await session.flush()
+            league = League(
+                game_id=game.id,
+                mod_id=mod.id,
+                name=f"Legacy League {uuid4().hex}",
+                slug=f"legacy-league-{uuid4().hex}",
+                commissioner_key="manual",
+                public=True,
+            )
+            session.add(league)
+            await session.flush()
+            division = Division(
+                league_id=league.id,
+                name="Legacy Division",
+                level=1,
+            )
+            session.add(division)
+            await session.flush()
+            membership = LeaguePolicyMembership(
+                league_id=league.id,
+                division_id=division.id,
+                policy_version_id=UUID(seeded_v2_dependencies["policy_version_id"]),
+                player_id=PlayerId.validate(seeded_v2_dependencies["player_id"]),
+                is_champion=True,
+            )
+            session.add(membership)
+            await session.flush()
+            ids = {
+                "league_id": str(league.league_id),
+                "division_id": str(division.division_id),
+                "membership_id": str(membership.league_policy_membership_id),
+            }
+            await session.commit()
+            return ids
+
+    legacy = asyncio.run(create_legacy_membership())
+
+    create_response = test_client.post(
+        "/v2/league-policy-memberships",
+        headers=softmax_headers,
+        json={
+            "league_id": legacy["league_id"],
+            "division_id": legacy["division_id"],
+            "policy_version_id": second_policy["policy_version_id"],
+        },
+    )
+    assert create_response.status_code == 400, create_response.text
+    assert "not Coworld-backed" in create_response.json()["detail"]
+
+    update_response = test_client.patch(
+        f"/v2/league-policy-memberships/{legacy['membership_id']}",
+        headers=softmax_headers,
+        json={"is_champion": False},
+    )
+    assert update_response.status_code == 400, update_response.text
+    assert "not Coworld-backed" in update_response.json()["detail"]
 
 
 def test_v2_player_auth_submits_and_scopes_episode_requests(
@@ -1895,12 +2132,6 @@ def test_v2_player_auth_submits_and_scopes_episode_requests(
     softmax_headers: dict[str, str],
     seeded_v2_dependencies: dict[str, str],
 ) -> None:
-    graph = _create_core_graph(
-        test_client,
-        softmax_headers,
-        seeded_v2_dependencies["env_config_id"],
-        league_public=True,
-    )
     other_policy = asyncio.run(_create_policy_version("debug_user_id"))
     player_headers = _login_player_headers(test_client, softmax_headers, seeded_v2_dependencies["player_id"])
 
@@ -1908,45 +2139,35 @@ def test_v2_player_auth_submits_and_scopes_episode_requests(
         "/v2/episode-requests",
         headers=player_headers,
         json={
-            "mod_id": graph["mod_id"],
             "policy_version_ids": [seeded_v2_dependencies["policy_version_id"]],
             "requested_seed": 42,
         },
     )
-    assert own_response.status_code == 200, own_response.text
-    own_episode_request_id = own_response.json()[0]["id"]
+    assert own_response.status_code == 405, own_response.text
 
     mismatched_response = test_client.post(
         "/v2/episode-requests",
         headers=player_headers,
         json={
-            "mod_id": graph["mod_id"],
             "policy_version_ids": [other_policy["policy_version_id"]],
             "requested_seed": 43,
         },
     )
-    assert mismatched_response.status_code == 403, mismatched_response.text
+    assert mismatched_response.status_code == 405, mismatched_response.text
 
     other_response = test_client.post(
         "/v2/episode-requests",
         headers=softmax_headers,
         json={
-            "mod_id": graph["mod_id"],
             "policy_version_ids": [other_policy["policy_version_id"]],
             "requested_seed": 44,
         },
     )
-    assert other_response.status_code == 200, other_response.text
-    other_episode_request_id = other_response.json()[0]["id"]
+    assert other_response.status_code == 405, other_response.text
 
     listed_response = test_client.get("/v2/episode-requests", headers=player_headers)
     assert listed_response.status_code == 200, listed_response.text
-    listed_ids = {episode_request["id"] for episode_request in listed_response.json()}
-    assert own_episode_request_id in listed_ids
-    assert other_episode_request_id not in listed_ids
-
-    other_detail = test_client.get(f"/v2/episode-requests/{other_episode_request_id}", headers=player_headers)
-    assert other_detail.status_code == 404, other_detail.text
+    assert listed_response.json() == []
 
 
 def test_v2_episode_request_rejects_ambiguous_env_config(
@@ -1954,35 +2175,14 @@ def test_v2_episode_request_rejects_ambiguous_env_config(
     softmax_headers: dict[str, str],
     seeded_v2_dependencies: dict[str, str],
 ) -> None:
-    graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
-
-    async def add_second_env_config() -> None:
-        async with db_session() as session:
-            mod = (await session.execute(select(Mod).where(Mod.mod_id == graph["mod_id"]))).scalar_one()
-            env_config = MettagridEnvConfig(
-                config_hash=f"hash-{uuid4().hex}",
-                config={"game": {"num_agents": 4, "map_builder": {"seed": 99}}},
-                name=f"v2-env-{uuid4().hex[:8]}",
-                compat_version=get_compat_version(),
-                num_agents=4,
-            )
-            session.add(env_config)
-            await session.flush()
-            session.add(ModEnvConfig(mod_id=mod.id, env_config_id=env_config.id))
-            await session.commit()
-
-    asyncio.run(add_second_env_config())
-
     response = test_client.post(
         "/v2/episode-requests",
         headers=softmax_headers,
         json={
-            "mod_id": graph["mod_id"],
             "policy_version_ids": [seeded_v2_dependencies["policy_version_id"]],
         },
     )
-    assert response.status_code == 409, response.text
-    assert "multiple env_configs" in response.json()["detail"]
+    assert response.status_code == 405, response.text
 
 
 def test_v2_write_routes_reject_client_workflow_fields(
@@ -2026,7 +2226,6 @@ def test_v2_write_routes_reject_client_workflow_fields(
         json={
             "division_id": graph["division_id"],
             "round_config": {
-                "mod_id": graph["mod_id"],
                 "num_episodes": 2,
             },
         },
@@ -2034,7 +2233,7 @@ def test_v2_write_routes_reject_client_workflow_fields(
     assert round_response.status_code == 422
 
 
-def test_v2_league_entry_rejects_policy_without_s3_path(
+def test_v2_league_entry_rejects_policy_without_container_image(
     test_client: TestClient,
     softmax_headers: dict[str, str],
     seeded_v2_dependencies: dict[str, str],
@@ -2058,7 +2257,7 @@ def test_v2_league_entry_rejects_policy_without_s3_path(
         },
     )
     assert submission_response.status_code == 400, submission_response.text
-    assert "has no s3_path" in submission_response.json()["detail"]
+    assert "has no container_image_id" in submission_response.json()["detail"]
 
     membership_response = test_client.post(
         "/v2/league-policy-memberships",
@@ -2070,10 +2269,10 @@ def test_v2_league_entry_rejects_policy_without_s3_path(
         },
     )
     assert membership_response.status_code == 400, membership_response.text
-    assert "has no s3_path" in membership_response.json()["detail"]
+    assert "has no container_image_id" in membership_response.json()["detail"]
 
 
-def test_v2_league_entry_rejects_policy_in_foreign_s3_bucket(
+def test_v2_league_entry_rejects_legacy_s3_policy_artifact(
     test_client: TestClient,
     softmax_headers: dict[str, str],
     seeded_v2_dependencies: dict[str, str],
@@ -2101,7 +2300,7 @@ def test_v2_league_entry_rejects_policy_in_foreign_s3_bucket(
         },
     )
     assert submission_response.status_code == 400, submission_response.text
-    assert "must use bucket test-policy-bucket" in submission_response.json()["detail"]
+    assert "has no container_image_id" in submission_response.json()["detail"]
 
     membership_response = test_client.post(
         "/v2/league-policy-memberships",
@@ -2113,7 +2312,7 @@ def test_v2_league_entry_rejects_policy_in_foreign_s3_bucket(
         },
     )
     assert membership_response.status_code == 400, membership_response.text
-    assert "must use bucket test-policy-bucket" in membership_response.json()["detail"]
+    assert "has no container_image_id" in membership_response.json()["detail"]
 
 
 def test_v2_coworld_league_entry_accepts_container_image_policy(
@@ -2177,7 +2376,6 @@ def test_v2_coworld_submission_creates_placement_dry_run_on_first_scheduled_env(
         _set_league_commissioner_config(
             graph["league_id"],
             {
-                "default_mod_id": graph["mod_id"],
                 "default_env_config_ids": [first_env_config_id, second_env_config_id],
                 "default_execution_backend": "dispatch",
                 "minimum_champions": 2,
@@ -2211,12 +2409,14 @@ def test_v2_coworld_submission_creates_placement_dry_run_on_first_scheduled_env(
     assert pool.status == PoolStatus.running
     assert pool.config["league_submission_id"] == submission_id
     assert ep_request.pool_id == pool.id
-    assert str(ep_request.env_config_id) == first_env_config_id
-    assert ep_request.assignments == [0, 0]
+    assert str(ep_request.env_config_id) == graph["env_config_id"]
+    assert ep_request.assignments == [0, 0, 0, 0]
     assert ep_request.episode_tags["purpose"] == "placement_dry_run"
     assert ep_request.episode_tags["league_submission_id"] == submission_id
     assert job.status == JobStatus.dispatched
     assert job.job["policy_version_ids"] == [
+        policy_version["policy_version_id"],
+        policy_version["policy_version_id"],
         policy_version["policy_version_id"],
         policy_version["policy_version_id"],
     ]
@@ -2243,7 +2443,6 @@ def test_v2_coworld_submission_places_after_successful_dry_run(
         _set_league_commissioner_config(
             graph["league_id"],
             {
-                "default_mod_id": graph["mod_id"],
                 "default_env_config_id": env_config_id,
                 "default_execution_backend": "dispatch",
                 "minimum_champions": 2,
@@ -2312,7 +2511,6 @@ def test_v2_coworld_submission_rejects_after_failed_dry_run(
         _set_league_commissioner_config(
             graph["league_id"],
             {
-                "default_mod_id": graph["mod_id"],
                 "default_env_config_id": env_config_id,
                 "default_execution_backend": "dispatch",
                 "minimum_champions": 2,
@@ -2402,9 +2600,9 @@ def test_v2_league_submission_auto_binds_unbound_policy_to_default_player(
         headers=softmax_headers,
         json={
             "game_id": graph["game_id"],
-            "mod_id": graph["mod_id"],
             "name": "Second League",
             "commissioner_key": "manual",
+            "commissioner_config": {"default_env_config_id": seeded_v2_dependencies["env_config_id"]},
         },
     )
     assert second_league.status_code == 200, second_league.text
@@ -3008,7 +3206,7 @@ def test_v2_division_leaderboard_collapses_same_player_policy_versions_per_round
     assert entries[0]["recent_rounds"][0]["rank"] == 1
 
 
-def test_v2_create_round_rejects_unknown_mod(
+def test_v2_create_round_rejects_mod_id(
     test_client: TestClient,
     softmax_headers: dict[str, str],
     seeded_v2_dependencies: dict[str, str],
@@ -3025,33 +3223,28 @@ def test_v2_create_round_rejects_unknown_mod(
         headers=softmax_headers,
         json={
             "division_id": graph["division_id"],
-            "execution_backend": "mock",
             "round_config": {
                 "mod_id": f"mod_{uuid4()}",
                 "seed": 17,
             },
         },
     )
-    assert round_response.status_code == 404
-    assert "not found" in round_response.json()["detail"]
+    assert round_response.status_code == 422
 
 
 def test_v2_create_round_uses_league_defaults_when_config_omitted(
     test_client: TestClient,
     softmax_headers: dict[str, str],
     seeded_v2_dependencies: dict[str, str],
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("metta.app_backend.v2.commissioners.settings.LOCAL_DEV", True)
     graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
 
     async def set_league_defaults() -> None:
         async with db_session() as session:
             league = (await session.execute(select(League).where(League.league_id == graph["league_id"]))).scalar_one()
             league.commissioner_config = {
-                "default_mod_id": graph["mod_id"],
                 "default_env_config_id": seeded_v2_dependencies["env_config_id"],
-                "default_execution_backend": "mock",
+                "default_execution_backend": "dispatch",
                 "minimum_champions": 8,
                 "stages": [
                     {"label": "Play-ins", "num_episodes": 1, "top_k": 8},
@@ -3070,9 +3263,9 @@ def test_v2_create_round_uses_league_defaults_when_config_omitted(
 
     assert round_response.status_code == 200, round_response.text
     created_round = round_response.json()
-    assert created_round["execution_backend"] == "mock"
-    assert created_round["round_config"]["mod_id"] == graph["mod_id"]
-    assert created_round["round_config"]["env_config_id"] == seeded_v2_dependencies["env_config_id"]
+    assert created_round["execution_backend"] == "dispatch"
+    assert "mod_id" not in created_round["round_config"]
+    assert "env_config_id" not in created_round["round_config"]
     assert created_round["round_config"]["stages"] == [
         {"label": "Play-ins", "num_episodes": 1, "min_episodes_per_entrant": None, "top_k": 8},
         {"label": "Final", "num_episodes": 5, "min_episodes_per_entrant": None, "top_k": None},
@@ -3085,6 +3278,16 @@ def test_v2_create_round_rejects_duplicate_active_round(
     seeded_v2_dependencies: dict[str, str],
 ) -> None:
     graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+    asyncio.run(
+        _set_league_commissioner_config(
+            graph["league_id"],
+            {
+                "default_env_config_id": seeded_v2_dependencies["env_config_id"],
+                "default_execution_backend": "dispatch",
+                "minimum_champions": 2,
+            },
+        )
+    )
     membership_response = test_client.post(
         "/v2/league-policy-memberships",
         headers=softmax_headers,
@@ -3103,9 +3306,8 @@ def test_v2_create_round_rejects_duplicate_active_round(
             headers=softmax_headers,
             json={
                 "division_id": graph["division_id"],
-                "execution_backend": "mock",
+                "execution_backend": "dispatch",
                 "round_config": {
-                    "mod_id": graph["mod_id"],
                     "seed": seed,
                 },
             },
@@ -3119,7 +3321,14 @@ def test_v2_create_round_rejects_duplicate_active_round(
     assert duplicate_status == 409
     assert duplicate_body["detail"] == f"Division {graph['division_id']} already has active round {first_round['id']}"
 
-    assert asyncio.run(run_round_runner_once()) == 1
+    async def mark_round_completed(round_id: str) -> None:
+        async with db_session() as session:
+            round_row = (await session.execute(select(Round).where(Round.round_id == round_id))).scalar_one()
+            round_row.status = RoundStatus.completed
+            round_row.completed_at = datetime.now(UTC)
+            await session.commit()
+
+    asyncio.run(mark_round_completed(first_round["id"]))
 
     completed_detail = test_client.get(f"/v2/rounds/{first_round['id']}", headers=softmax_headers)
     assert completed_detail.status_code == 200, completed_detail.text
@@ -3147,10 +3356,8 @@ def test_v2_pipeline_write_batch_keeps_one_active_round_per_division(
                 rounds=[
                     pipeline.RoundSpec(
                         division_id=division.id,
-                        execution_backend="mock",
+                        execution_backend="dispatch",
                         round_config=pipeline.V2RoundConfig(
-                            mod_id=graph["mod_id"],
-                            env_config_id=UUID(seeded_v2_dependencies["env_config_id"]),
                             seed=seed,
                         ),
                     )
@@ -3197,7 +3404,6 @@ def test_v2_create_round_resolves_mock_default_to_dispatch_outside_local_dev(
         async with db_session() as session:
             league = (await session.execute(select(League).where(League.league_id == graph["league_id"]))).scalar_one()
             league.commissioner_config = {
-                "default_mod_id": graph["mod_id"],
                 "default_env_config_id": seeded_v2_dependencies["env_config_id"],
                 "default_execution_backend": "mock",
                 "minimum_champions": 8,
@@ -3223,15 +3429,24 @@ def test_v2_create_round_rejects_seed_outside_database_range(
     seeded_v2_dependencies: dict[str, str],
 ) -> None:
     graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+    asyncio.run(
+        _set_league_commissioner_config(
+            graph["league_id"],
+            {
+                "default_env_config_id": seeded_v2_dependencies["env_config_id"],
+                "default_execution_backend": "dispatch",
+                "minimum_champions": 2,
+            },
+        )
+    )
 
     round_response = test_client.post(
         "/v2/rounds",
         headers=softmax_headers,
         json={
             "division_id": graph["division_id"],
-            "execution_backend": "mock",
+            "execution_backend": "dispatch",
             "round_config": {
-                "mod_id": graph["mod_id"],
                 "seed": 2**31,
             },
         },
@@ -3239,17 +3454,16 @@ def test_v2_create_round_rejects_seed_outside_database_range(
     assert round_response.status_code == 422
 
 
-def test_v2_create_round_rejects_mod_without_env_config_for_compat(
+def test_v2_create_round_does_not_require_default_env_config(
     test_client: TestClient,
     softmax_headers: dict[str, str],
     seeded_v2_dependencies: dict[str, str],
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
-
-    monkeypatch.setattr(
-        "metta.app_backend.v2.routes.rounds.get_compat_version",
-        lambda: "nonexistent-compat",
+    graph = _create_core_graph(
+        test_client,
+        softmax_headers,
+        seeded_v2_dependencies["env_config_id"],
+        default_env_config=False,
     )
 
     round_response = test_client.post(
@@ -3257,15 +3471,14 @@ def test_v2_create_round_rejects_mod_without_env_config_for_compat(
         headers=softmax_headers,
         json={
             "division_id": graph["division_id"],
-            "execution_backend": "mock",
+            "execution_backend": "dispatch",
             "round_config": {
-                "mod_id": graph["mod_id"],
                 "seed": 17,
             },
         },
     )
-    assert round_response.status_code == 404
-    assert "no env_config for compat_version" in round_response.json()["detail"]
+    assert round_response.status_code == 200, round_response.text
+    assert "env_config_id" not in round_response.json()["round_config"]
 
 
 def test_v2_manual_league_policy_membership_allows_multiple_active_policies_per_player_and_only_one_champion(
@@ -3321,12 +3534,15 @@ def test_v2_league_submission_limits_user_to_two_active_players_per_league(
     test_client: TestClient,
     softmax_headers: dict[str, str],
     seeded_v2_dependencies: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    _install_fake_episode_submitter(monkeypatch)
     graph = _create_core_graph(
         test_client,
         softmax_headers,
         seeded_v2_dependencies["env_config_id"],
         league_public=True,
+        default_env_config=False,
     )
     second_policy = asyncio.run(_create_policy_version("debug_user_id"))
     third_policy = asyncio.run(_create_policy_version("debug_user_id"))
@@ -3350,7 +3566,8 @@ def test_v2_league_submission_limits_user_to_two_active_players_per_league(
             },
         )
         assert response.status_code == 200, response.text
-        assert response.json()["status"] == "placed"
+        assert response.json()["status"] == "pending"
+        asyncio.run(_complete_submission_dry_run(response.json()["id"]))
 
     active_response = test_client.get(
         f"/v2/league-policy-memberships?league_id={graph['league_id']}&active_only=true",
@@ -3373,29 +3590,6 @@ def test_v2_league_submission_limits_user_to_two_active_players_per_league(
     assert first_membership["is_active"] is False
     assert first_membership["is_champion"] is False
     assert first_membership["end_time"] is not None
-
-    round_response = test_client.post(
-        "/v2/rounds",
-        headers=softmax_headers,
-        json={
-            "division_id": graph["division_id"],
-            "execution_backend": "mock",
-            "round_config": {
-                "mod_id": graph["mod_id"],
-                "seed": 17,
-                "assignments": [0, 1, 0, 1],
-            },
-        },
-    )
-    assert round_response.status_code == 200, round_response.text
-    asyncio.run(run_round_runner_once())
-
-    detail_response = test_client.get(f"/v2/rounds/{round_response.json()['id']}", headers=softmax_headers)
-    assert detail_response.status_code == 200, detail_response.text
-    assert {result["policy_version"]["id"] for result in detail_response.json()["results"]} == {
-        second_policy["policy_version_id"],
-        third_policy["policy_version_id"],
-    }
 
 
 def test_v2_champion_patch_enforces_two_active_players_per_user_per_league(
@@ -3542,8 +3736,20 @@ def test_v2_round_runner_only_uses_active_champions(
     test_client: TestClient,
     softmax_headers: dict[str, str],
     seeded_v2_dependencies: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    _install_fake_episode_submitter(monkeypatch)
     graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+    asyncio.run(
+        _set_league_commissioner_config(
+            graph["league_id"],
+            {
+                "default_env_config_id": seeded_v2_dependencies["env_config_id"],
+                "default_execution_backend": "dispatch",
+                "minimum_champions": 2,
+            },
+        )
+    )
     second_policy = asyncio.run(
         _create_policy_version_for_existing_player("debug_user_id", seeded_v2_dependencies["player_id"])
     )
@@ -3577,9 +3783,8 @@ def test_v2_round_runner_only_uses_active_champions(
         headers=softmax_headers,
         json={
             "division_id": graph["division_id"],
-            "execution_backend": "mock",
+            "execution_backend": "dispatch",
             "round_config": {
-                "mod_id": graph["mod_id"],
                 "seed": 17,
             },
         },
@@ -3592,9 +3797,8 @@ def test_v2_round_runner_only_uses_active_champions(
     detail_response = test_client.get(f"/v2/rounds/{round_id}", headers=softmax_headers)
     assert detail_response.status_code == 200, detail_response.text
     round_detail = detail_response.json()
-    assert round_detail["status"] == "completed"
-    assert len(round_detail["results"]) == 1
-    assert round_detail["results"][0]["policy_version"]["id"] == seeded_v2_dependencies["policy_version_id"]
+    assert round_detail["status"] == "running"
+    assert round_detail["results"] == []
 
     pool_response = test_client.get(f"/v2/pools/{round_detail['pools'][0]['id']}", headers=softmax_headers)
     assert pool_response.status_code == 200, pool_response.text
@@ -3607,8 +3811,20 @@ def test_v2_round_runner_explicit_entrants_include_active_non_champions(
     test_client: TestClient,
     softmax_headers: dict[str, str],
     seeded_v2_dependencies: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    _install_fake_episode_submitter(monkeypatch)
     graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+    asyncio.run(
+        _set_league_commissioner_config(
+            graph["league_id"],
+            {
+                "default_env_config_id": seeded_v2_dependencies["env_config_id"],
+                "default_execution_backend": "dispatch",
+                "minimum_champions": 2,
+            },
+        )
+    )
     first_policy_version_id = seeded_v2_dependencies["policy_version_id"]
     second_policy = asyncio.run(
         _create_policy_version_for_existing_player("debug_user_id", seeded_v2_dependencies["player_id"])
@@ -3644,9 +3860,8 @@ def test_v2_round_runner_explicit_entrants_include_active_non_champions(
         headers=softmax_headers,
         json={
             "division_id": graph["division_id"],
-            "execution_backend": "mock",
+            "execution_backend": "dispatch",
             "round_config": {
-                "mod_id": graph["mod_id"],
                 "seed": 17,
                 "entrant_policy_version_ids": [first_policy_version_id, second_policy_version_id],
             },
@@ -3660,7 +3875,7 @@ def test_v2_round_runner_explicit_entrants_include_active_non_champions(
     detail_response = test_client.get(f"/v2/rounds/{round_id}", headers=softmax_headers)
     assert detail_response.status_code == 200, detail_response.text
     round_detail = detail_response.json()
-    assert round_detail["status"] == "completed"
+    assert round_detail["status"] == "running"
 
     pool_response = test_client.get(f"/v2/pools/{round_detail['pools'][0]['id']}", headers=softmax_headers)
     assert pool_response.status_code == 200, pool_response.text
@@ -3669,15 +3884,6 @@ def test_v2_round_runner_explicit_entrants_include_active_non_champions(
         first_policy_version_id,
         second_policy_version_id,
     ]
-
-    event_response = test_client.get(
-        f"/v2/competition-events?round_id={round_id}&event_type=round_completed",
-        headers=softmax_headers,
-    )
-    assert event_response.status_code == 200, event_response.text
-    event = event_response.json()[0]
-    assert event["payload"]["result_count"] == 1
-    assert event["summary"] == "1 player scored; 1 new ranked player."
 
 
 def test_v2_episode_request_runtime_scores_use_persisted_metrics_for_legacy_attributes(
@@ -3773,28 +3979,18 @@ def test_v2_league_submission_immediately_places_membership_in_division(
     test_client: TestClient,
     softmax_headers: dict[str, str],
     seeded_v2_dependencies: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    game = test_client.post("/v2/games", headers=softmax_headers, json={"name": "Auto League Game"})
-    game_id = game.json()["id"]
-    mod = test_client.post("/v2/mods", headers=softmax_headers, json={"game_id": game_id, "name": "Rules"})
-    mod_id = mod.json()["id"]
-    league = test_client.post(
-        "/v2/leagues",
-        headers=softmax_headers,
-        json={
-            "game_id": game_id,
-            "mod_id": mod_id,
-            "name": "Auto Arena",
-        },
+    _install_fake_episode_submitter(monkeypatch)
+    graph = _create_core_graph(
+        test_client,
+        softmax_headers,
+        seeded_v2_dependencies["env_config_id"],
+        name_suffix=" Immediate",
+        league_public=True,
+        default_env_config=False,
     )
-    assert league.status_code == 200, league.text
-    league_id = league.json()["id"]
-    division = test_client.post(
-        "/v2/divisions",
-        headers=softmax_headers,
-        json={"league_id": league_id, "name": "Bronze", "level": 1},
-    )
-    assert division.status_code == 200, division.text
+    league_id = graph["league_id"]
 
     submission = test_client.post(
         "/v2/league-submissions",
@@ -3805,11 +4001,10 @@ def test_v2_league_submission_immediately_places_membership_in_division(
         },
     )
     assert submission.status_code == 200, submission.text
-    assert submission.json()["status"] == "placed"
-    assert submission.json()["league_policy_membership_id"].startswith("lpm_")
+    assert submission.json()["status"] == "pending"
+    assert submission.json()["league_policy_membership_id"] is None
 
-    processed = asyncio.run(run_submission_processor_once())
-    assert processed == 0
+    asyncio.run(_complete_submission_dry_run(submission.json()["id"]))
 
     memberships = test_client.get(
         f"/v2/league-policy-memberships?league_id={league_id}&active_only=true",
@@ -3837,15 +4032,24 @@ def test_v2_round_runner_fails_round_when_pool_has_no_entries(
     seeded_v2_dependencies: dict[str, str],
 ) -> None:
     graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+    asyncio.run(
+        _set_league_commissioner_config(
+            graph["league_id"],
+            {
+                "default_env_config_id": seeded_v2_dependencies["env_config_id"],
+                "default_execution_backend": "dispatch",
+                "minimum_champions": 2,
+            },
+        )
+    )
 
     round_response = test_client.post(
         "/v2/rounds",
         headers=softmax_headers,
         json={
             "division_id": graph["division_id"],
-            "execution_backend": "mock",
+            "execution_backend": "dispatch",
             "round_config": {
-                "mod_id": graph["mod_id"],
                 "seed": 17,
             },
         },
@@ -3875,19 +4079,33 @@ def test_v2_mock_round_runner_is_deterministic_and_persists_round_detail(
         seeded_v2_dependencies["env_config_id"],
         league_public=True,
     )
-    second_policy = asyncio.run(_create_policy_version("debug_user_id"))
-    second_headers = _login_player_headers(test_client, softmax_headers, second_policy["player_id"])
-
-    def submit_and_place(policy_version_id: str, submission_headers: dict[str, str]) -> None:
-        submission_response = test_client.post(
-            "/v2/league-submissions",
-            headers=submission_headers,
-            json={"league_id": graph["league_id"], "policy_version_id": policy_version_id},
+    asyncio.run(
+        _set_league_commissioner_config(
+            graph["league_id"],
+            {
+                "default_env_config_id": seeded_v2_dependencies["env_config_id"],
+                "default_execution_backend": "mock",
+                "minimum_champions": 2,
+            },
         )
-        assert submission_response.status_code == 200, submission_response.text
+    )
+    second_policy = asyncio.run(_create_policy_version("debug_user_id"))
 
-    submit_and_place(seeded_v2_dependencies["policy_version_id"], softmax_headers)
-    submit_and_place(second_policy["policy_version_id"], second_headers)
+    def add_membership(policy_version_id: str) -> None:
+        membership_response = test_client.post(
+            "/v2/league-policy-memberships",
+            headers=softmax_headers,
+            json={
+                "league_id": graph["league_id"],
+                "division_id": graph["division_id"],
+                "policy_version_id": policy_version_id,
+                "is_champion": True,
+            },
+        )
+        assert membership_response.status_code == 200, membership_response.text
+
+    add_membership(seeded_v2_dependencies["policy_version_id"])
+    add_membership(second_policy["policy_version_id"])
 
     def create_round() -> str:
         round_response = test_client.post(
@@ -3897,7 +4115,6 @@ def test_v2_mock_round_runner_is_deterministic_and_persists_round_detail(
                 "division_id": graph["division_id"],
                 "execution_backend": "mock",
                 "round_config": {
-                    "mod_id": graph["mod_id"],
                     "seed": 17,
                     "assignments": [0, 1, 0, 1],
                 },
@@ -3949,6 +4166,16 @@ def test_v2_round_completion_records_rank_shift_event(
     seeded_v2_dependencies: dict[str, str],
 ) -> None:
     graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+    asyncio.run(
+        _set_league_commissioner_config(
+            graph["league_id"],
+            {
+                "default_env_config_id": seeded_v2_dependencies["env_config_id"],
+                "default_execution_backend": "mock",
+                "minimum_champions": 2,
+            },
+        )
+    )
     rival = asyncio.run(_create_policy_version("debug_user_id"))
 
     for policy_version_id in [seeded_v2_dependencies["policy_version_id"], rival["policy_version_id"]]:
@@ -3984,7 +4211,6 @@ def test_v2_round_completion_records_rank_shift_event(
                 "division_id": graph["division_id"],
                 "execution_backend": "mock",
                 "round_config": {
-                    "mod_id": graph["mod_id"],
                     "seed": 17,
                     "assignments": [0, 1, 0, 1],
                     "mock_scores": {
@@ -4050,6 +4276,16 @@ def test_v2_round_completion_event_compares_leaderboard_window_snapshots(
     seeded_v2_dependencies: dict[str, str],
 ) -> None:
     graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+    asyncio.run(
+        _set_league_commissioner_config(
+            graph["league_id"],
+            {
+                "default_env_config_id": seeded_v2_dependencies["env_config_id"],
+                "default_execution_backend": "mock",
+                "minimum_champions": 2,
+            },
+        )
+    )
     rival = asyncio.run(_create_policy_version("debug_user_id"))
 
     membership_response = test_client.post(
@@ -4141,7 +4377,6 @@ def test_v2_round_completion_event_compares_leaderboard_window_snapshots(
             "division_id": graph["division_id"],
             "execution_backend": "mock",
             "round_config": {
-                "mod_id": graph["mod_id"],
                 "seed": 17,
                 "assignments": [0, 1, 0, 1],
                 "mock_scores": {
@@ -4195,20 +4430,33 @@ def test_v2_mock_round_runner_recovers_after_recording_episode_before_completion
         softmax_headers,
         seeded_v2_dependencies["env_config_id"],
         league_public=True,
+        default_env_config=False,
     )
     second_policy = asyncio.run(_create_policy_version("debug_user_id"))
-    second_headers = _login_player_headers(test_client, softmax_headers, second_policy["player_id"])
 
-    for policy_version_id, submission_headers in [
-        (seeded_v2_dependencies["policy_version_id"], softmax_headers),
-        (second_policy["policy_version_id"], second_headers),
-    ]:
-        submission_response = test_client.post(
-            "/v2/league-submissions",
-            headers=submission_headers,
-            json={"league_id": graph["league_id"], "policy_version_id": policy_version_id},
+    for policy_version_id in [seeded_v2_dependencies["policy_version_id"], second_policy["policy_version_id"]]:
+        membership_response = test_client.post(
+            "/v2/league-policy-memberships",
+            headers=softmax_headers,
+            json={
+                "league_id": graph["league_id"],
+                "division_id": graph["division_id"],
+                "policy_version_id": policy_version_id,
+                "is_champion": True,
+            },
         )
-        assert submission_response.status_code == 200, submission_response.text
+        assert membership_response.status_code == 200, membership_response.text
+
+    asyncio.run(
+        _set_league_commissioner_config(
+            graph["league_id"],
+            {
+                "default_env_config_id": seeded_v2_dependencies["env_config_id"],
+                "default_execution_backend": "mock",
+                "minimum_champions": 2,
+            },
+        )
+    )
 
     round_response = test_client.post(
         "/v2/rounds",
@@ -4217,7 +4465,6 @@ def test_v2_mock_round_runner_recovers_after_recording_episode_before_completion
             "division_id": graph["division_id"],
             "execution_backend": "mock",
             "round_config": {
-                "mod_id": graph["mod_id"],
                 "seed": 29,
                 "assignments": [0, 1, 0, 1],
             },
@@ -4288,19 +4535,36 @@ def test_v2_multi_stage_round_only_advances_non_eliminated_entries(
         softmax_headers,
         seeded_v2_dependencies["env_config_id"],
         league_public=True,
+        default_env_config=False,
     )
-    extra_policies = [(seeded_v2_dependencies["policy_version_id"], softmax_headers)]
+    extra_policies = [seeded_v2_dependencies["policy_version_id"]]
     for owner_index in range(5):
         policy = asyncio.run(_create_policy_version(f"v2-stage-user-{owner_index}"))
-        extra_policies.append((policy["policy_version_id"], softmax_headers))
+        extra_policies.append(policy["policy_version_id"])
 
-    for policy_version_id, submission_headers in extra_policies:
-        submission_response = test_client.post(
-            "/v2/league-submissions",
-            headers=submission_headers,
-            json={"league_id": graph["league_id"], "policy_version_id": policy_version_id},
+    for policy_version_id in extra_policies:
+        membership_response = test_client.post(
+            "/v2/league-policy-memberships",
+            headers=softmax_headers,
+            json={
+                "league_id": graph["league_id"],
+                "division_id": graph["division_id"],
+                "policy_version_id": policy_version_id,
+                "is_champion": True,
+            },
         )
-        assert submission_response.status_code == 200, submission_response.text
+        assert membership_response.status_code == 200, membership_response.text
+
+    asyncio.run(
+        _set_league_commissioner_config(
+            graph["league_id"],
+            {
+                "default_env_config_id": seeded_v2_dependencies["env_config_id"],
+                "default_execution_backend": "mock",
+                "minimum_champions": 2,
+            },
+        )
+    )
 
     round_response = test_client.post(
         "/v2/rounds",
@@ -4309,7 +4573,6 @@ def test_v2_multi_stage_round_only_advances_non_eliminated_entries(
             "division_id": graph["division_id"],
             "execution_backend": "mock",
             "round_config": {
-                "mod_id": graph["mod_id"],
                 "seed": 11,
                 "stages": [
                     {"label": "Play-ins", "num_episodes": 1, "top_k": 4},
@@ -4345,6 +4608,16 @@ def test_v2_dispatch_round_fails_before_submit_for_policy_without_s3_path(
     seeded_v2_dependencies: dict[str, str],
 ) -> None:
     graph = _create_core_graph(test_client, softmax_headers, seeded_v2_dependencies["env_config_id"])
+    asyncio.run(
+        _set_league_commissioner_config(
+            graph["league_id"],
+            {
+                "default_env_config_id": seeded_v2_dependencies["env_config_id"],
+                "default_execution_backend": "dispatch",
+                "minimum_champions": 2,
+            },
+        )
+    )
     policy_version = asyncio.run(
         _create_policy_version_without_s3_for_existing_player("debug_user_id", seeded_v2_dependencies["player_id"])
     )
@@ -4375,7 +4648,6 @@ def test_v2_dispatch_round_fails_before_submit_for_policy_without_s3_path(
             "division_id": graph["division_id"],
             "execution_backend": "dispatch",
             "round_config": {
-                "mod_id": graph["mod_id"],
                 "seed": 23,
             },
         },
@@ -4399,25 +4671,42 @@ def test_v2_dispatch_round_runner_reuses_persisted_episode_requests(
     seeded_v2_dependencies: dict[str, str],
     monkeypatch,
 ) -> None:
+    _stub_coworld_dispatch_artifacts(monkeypatch)
     graph = _create_core_graph(
         test_client,
         softmax_headers,
         seeded_v2_dependencies["env_config_id"],
         league_public=True,
+        default_env_config=False,
     )
     second_policy = asyncio.run(_create_policy_version("debug_user_id"))
-    second_headers = _login_player_headers(test_client, softmax_headers, second_policy["player_id"])
 
-    def submit_and_place(policy_version_id: str, submission_headers: dict[str, str]) -> None:
-        submission_response = test_client.post(
-            "/v2/league-submissions",
-            headers=submission_headers,
-            json={"league_id": graph["league_id"], "policy_version_id": policy_version_id},
+    def add_membership(policy_version_id: str) -> None:
+        membership_response = test_client.post(
+            "/v2/league-policy-memberships",
+            headers=softmax_headers,
+            json={
+                "league_id": graph["league_id"],
+                "division_id": graph["division_id"],
+                "policy_version_id": policy_version_id,
+                "is_champion": True,
+            },
         )
-        assert submission_response.status_code == 200, submission_response.text
+        assert membership_response.status_code == 200, membership_response.text
 
-    submit_and_place(seeded_v2_dependencies["policy_version_id"], softmax_headers)
-    submit_and_place(second_policy["policy_version_id"], second_headers)
+    add_membership(seeded_v2_dependencies["policy_version_id"])
+    add_membership(second_policy["policy_version_id"])
+
+    asyncio.run(
+        _set_league_commissioner_config(
+            graph["league_id"],
+            {
+                "default_env_config_id": seeded_v2_dependencies["env_config_id"],
+                "default_execution_backend": "dispatch",
+                "minimum_champions": 2,
+            },
+        )
+    )
 
     round_response = test_client.post(
         "/v2/rounds",
@@ -4426,7 +4715,6 @@ def test_v2_dispatch_round_runner_reuses_persisted_episode_requests(
             "division_id": graph["division_id"],
             "execution_backend": "dispatch",
             "round_config": {
-                "mod_id": graph["mod_id"],
                 "seed": 23,
                 "assignments": [0, 1, 0, 1],
             },
@@ -4489,26 +4777,44 @@ def test_v2_dispatch_round_runner_creates_jobs_and_aggregates_completed_episodes
     test_client: TestClient,
     softmax_headers: dict[str, str],
     seeded_v2_dependencies: dict[str, str],
+    monkeypatch,
 ) -> None:
+    _stub_coworld_dispatch_artifacts(monkeypatch)
     graph = _create_core_graph(
         test_client,
         softmax_headers,
         seeded_v2_dependencies["env_config_id"],
         league_public=True,
+        default_env_config=False,
     )
     second_policy = asyncio.run(_create_policy_version("debug_user_id"))
-    second_headers = _login_player_headers(test_client, softmax_headers, second_policy["player_id"])
 
-    def submit_and_place(policy_version_id: str, submission_headers: dict[str, str]) -> None:
-        submission_response = test_client.post(
-            "/v2/league-submissions",
-            headers=submission_headers,
-            json={"league_id": graph["league_id"], "policy_version_id": policy_version_id},
+    def add_membership(policy_version_id: str) -> None:
+        membership_response = test_client.post(
+            "/v2/league-policy-memberships",
+            headers=softmax_headers,
+            json={
+                "league_id": graph["league_id"],
+                "division_id": graph["division_id"],
+                "policy_version_id": policy_version_id,
+                "is_champion": True,
+            },
         )
-        assert submission_response.status_code == 200, submission_response.text
+        assert membership_response.status_code == 200, membership_response.text
 
-    submit_and_place(seeded_v2_dependencies["policy_version_id"], softmax_headers)
-    submit_and_place(second_policy["policy_version_id"], second_headers)
+    add_membership(seeded_v2_dependencies["policy_version_id"])
+    add_membership(second_policy["policy_version_id"])
+
+    asyncio.run(
+        _set_league_commissioner_config(
+            graph["league_id"],
+            {
+                "default_env_config_id": seeded_v2_dependencies["env_config_id"],
+                "default_execution_backend": "dispatch",
+                "minimum_champions": 2,
+            },
+        )
+    )
 
     round_response = test_client.post(
         "/v2/rounds",
@@ -4517,7 +4823,6 @@ def test_v2_dispatch_round_runner_creates_jobs_and_aggregates_completed_episodes
             "division_id": graph["division_id"],
             "execution_backend": "dispatch",
             "round_config": {
-                "mod_id": graph["mod_id"],
                 "seed": 23,
                 "assignments": [0, 1, 0, 1],
             },
@@ -4598,7 +4903,11 @@ def test_v2_dispatch_round_runner_creates_jobs_and_aggregates_completed_episodes
                 episode = Episode(
                     data_uri=f"s3://episodes/{job_id}.json",
                     attributes={
-                        "stats": {"agent": [{"reward": reward} for reward in rewards], "game": {}, "steps": 10},
+                        "coworld": {
+                            "results": {
+                                "scores": rewards,
+                            },
+                        },
                     },
                 )
                 session.add(episode)

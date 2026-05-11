@@ -1,10 +1,8 @@
 "use client";
 
 import clsx from "clsx";
-import { FormEvent, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
-import { Button } from "@observatory/components/Button";
-import { PolicyVersionPickerModal } from "@observatory/components/PolicyVersionPickerModal";
 import {
   Table,
   TableBody,
@@ -13,15 +11,8 @@ import {
   TH,
   TR,
 } from "@observatory/components/Table";
-import type { PolicyVersionRow } from "@observatory/lib/api";
 
-import {
-  apiPost,
-  Field,
-  formatDate,
-  SectionHeader,
-  StatusTag,
-} from "../shared";
+import { formatDate, SectionHeader, StatusTag } from "../shared";
 import { useV2Explorer } from "../V2ExplorerContext";
 
 type StatusFilter = "all" | "pending" | "running" | "completed" | "failed";
@@ -54,221 +45,6 @@ type EnvSummary = {
   hasScores: boolean;
 };
 
-function RequestExperienceForm({ onSubmitted }: { onSubmitted: () => void }) {
-  const { data } = useV2Explorer();
-  const [open, setOpen] = useState(false);
-  const [modId, setModId] = useState("");
-  const [policyVersions, setPolicyVersions] = useState<PolicyVersionRow[]>([]);
-  const [numEpisodes, setNumEpisodes] = useState(1);
-  const [seed, setSeed] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
-  const [pickerValue, setPickerValue] = useState<PolicyVersionRow | null>(null);
-
-  const numAgents = useMemo(() => {
-    if (!modId) return null;
-    const mec = data.modEnvConfigs.find((c) => c.mod.id === modId);
-    return mec
-      ? (data.envConfigs.find((e) => e.id === mec.env_config.id)?.num_agents ??
-          null)
-      : null;
-  }, [modId, data.modEnvConfigs, data.envConfigs]);
-
-  function addPolicyVersion(pv: PolicyVersionRow | null) {
-    setPickerValue(null);
-    if (!pv) return;
-    if (policyVersions.some((existing) => existing.id === pv.id)) return;
-    setPolicyVersions((prev) => [...prev, pv]);
-  }
-
-  function removePolicyVersion(id: string) {
-    setPolicyVersions((prev) => prev.filter((pv) => pv.id !== id));
-  }
-
-  const needsAssignments = policyVersions.length > 1 && numAgents == null;
-
-  function buildAssignments(): number[] | undefined {
-    if (policyVersions.length <= 1) return undefined;
-    if (numAgents == null) return undefined;
-    const n = numAgents;
-    const k = policyVersions.length;
-    return Array.from({ length: n }, (_, i) => i % k);
-  }
-
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (!modId || policyVersions.length === 0) return;
-    setSubmitting(true);
-    setFormError(null);
-    setSuccess(null);
-
-    const body: Record<string, unknown> = {
-      mod_id: modId,
-      policy_version_ids: policyVersions.map((pv) => pv.id),
-      num_episodes: numEpisodes,
-    };
-    const agentAssignments = buildAssignments();
-    if (agentAssignments) body.assignments = agentAssignments;
-    if (seed.trim()) body.requested_seed = parseInt(seed, 10);
-
-    await apiPost("/v2/episode-requests", body)
-      .then(() => {
-        setSuccess(
-          `Requested ${numEpisodes} episode${numEpisodes > 1 ? "s" : ""}`,
-        );
-        setPolicyVersions([]);
-        setModId("");
-        setNumEpisodes(1);
-        setSeed("");
-        onSubmitted();
-      })
-      .catch((err: unknown) => {
-        setFormError(err instanceof Error ? err.message : String(err));
-      })
-      .finally(() => {
-        setSubmitting(false);
-      });
-  }
-
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => {
-          setOpen(true);
-          setSuccess(null);
-        }}
-        className="rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-[13px] font-semibold text-[var(--ink)] transition-colors hover:border-[var(--border-strong)]"
-      >
-        + Request Experience
-      </button>
-    );
-  }
-
-  return (
-    <div className="rounded-[4px] border border-[var(--border)] bg-[var(--surface)] p-5">
-      <SectionHeader>Request Experience</SectionHeader>
-      <form onSubmit={(e) => void handleSubmit(e)} className="mt-3 space-y-4">
-        <Field label="Mod">
-          <select
-            value={modId}
-            onChange={(e) => setModId(e.target.value)}
-            className="w-full rounded border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-[13px] focus:border-[var(--accent-strong)] focus:outline-none"
-          >
-            <option value="">Select a mod...</option>
-            {data.mods.map((mod) => (
-              <option key={mod.id} value={mod.id}>
-                {mod.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-
-        <Field
-          label="Policy Versions"
-          hint="Add one or more policies to test against each other."
-        >
-          <PolicyVersionPickerModal
-            instanceId="xp-request"
-            value={pickerValue}
-            onChange={addPolicyVersion}
-            placeholder="Search and add policies..."
-          />
-          {policyVersions.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {policyVersions.map((pv) => (
-                <span
-                  key={pv.id}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-alt)] px-2.5 py-1 text-[11px] text-[var(--ink)]"
-                >
-                  <span style={{ fontFamily: "var(--font-mono)" }}>
-                    {pv.name}:v{pv.version}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => removePolicyVersion(pv.id)}
-                    className="text-[var(--fg-muted)] hover:text-[var(--err)]"
-                  >
-                    ×
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-          {policyVersions.length > 1 && numAgents != null && (
-            <p className="mt-1 text-[11px] text-[var(--fg-muted)]">
-              {numAgents} agents distributed evenly across{" "}
-              {policyVersions.length} policies (
-              {Math.floor(numAgents / policyVersions.length)} each
-              {numAgents % policyVersions.length > 0
-                ? `, +1 for first ${numAgents % policyVersions.length}`
-                : ""}
-              )
-            </p>
-          )}
-        </Field>
-
-        <div className="flex gap-4">
-          <Field label="Num Episodes">
-            <input
-              type="number"
-              min={1}
-              max={100}
-              value={numEpisodes}
-              onChange={(e) =>
-                setNumEpisodes(parseInt(e.target.value, 10) || 1)
-              }
-              className="w-24 rounded border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-[13px] focus:border-[var(--accent-strong)] focus:outline-none"
-            />
-          </Field>
-          <Field label="Seed" hint="Optional">
-            <input
-              type="number"
-              value={seed}
-              onChange={(e) => setSeed(e.target.value)}
-              placeholder="Random"
-              className="w-32 rounded border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-[13px] focus:border-[var(--accent-strong)] focus:outline-none"
-            />
-          </Field>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <Button
-            type="submit"
-            disabled={
-              !modId ||
-              policyVersions.length === 0 ||
-              needsAssignments ||
-              submitting
-            }
-          >
-            {submitting ? "Submitting..." : "Request"}
-          </Button>
-          <button
-            type="button"
-            onClick={() => setOpen(false)}
-            className="text-[12px] text-[var(--fg-muted)] hover:text-[var(--fg)]"
-          >
-            Cancel
-          </button>
-          {needsAssignments && (
-            <span className="text-[12px] text-[var(--warn,#c59a00)]">
-              Select a mod to assign agents across multiple policies.
-            </span>
-          )}
-          {formError && (
-            <span className="text-[12px] text-[var(--err)]">{formError}</span>
-          )}
-          {success && (
-            <span className="text-[12px] text-[var(--ok)]">{success}</span>
-          )}
-        </div>
-      </form>
-    </div>
-  );
-}
-
 const STATUS_TABS: { key: StatusFilter; label: string }[] = [
   { key: "all", label: "All" },
   { key: "pending", label: "Pending" },
@@ -278,7 +54,7 @@ const STATUS_TABS: { key: StatusFilter; label: string }[] = [
 ];
 
 export function EpisodeRequestsList() {
-  const { data, refreshData, setDetailView, selectedPlayer } = useV2Explorer();
+  const { data, setDetailView, selectedPlayer } = useV2Explorer();
   const [selectedEnv, setSelectedEnv] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>("all");
@@ -377,8 +153,6 @@ export function EpisodeRequestsList() {
 
   return (
     <div className="space-y-5">
-      <RequestExperienceForm onSubmitted={() => void refreshData()} />
-
       {envSummaries.length > 1 && (
         <div className="space-y-2">
           <SectionHeader>Games Tested</SectionHeader>

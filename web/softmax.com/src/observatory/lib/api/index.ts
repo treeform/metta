@@ -298,8 +298,6 @@ export type V2CreateLeagueSubmissionRequest =
   Schemas["V2CreateLeagueSubmissionRequest"];
 export type V2CreateLeaguePolicyMembershipRequest =
   Schemas["V2CreateLeaguePolicyMembershipRequest"];
-export type V2CreateEpisodeRequestRequest =
-  Schemas["V2CreateEpisodeRequestRequest"];
 export type V2CreateRoundRequest = Schemas["V2CreateRoundRequest"];
 
 // ── User dashboard ─────────────────────────────────────────────────────

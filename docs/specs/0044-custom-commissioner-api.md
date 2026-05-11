@@ -278,16 +278,17 @@ The platform monitors commissioner health via:
 
 ### Variant Resolution
 
-The v2 system currently uses `Mod` + `MettagridEnvConfig` to define what game runs in an episode. When a coworld is
-deployed, the platform registers its variants as the authoritative env configs for that league:
+The v2 tournament surface is coworld-native. A `Game` points at a coworld name, and runtime scheduling resolves the
+latest uploaded coworld manifest for that name:
 
-1. Each coworld variant becomes a registered env config (variant `game_config` → `MettagridEnvConfig` row).
-2. The commissioner references variants by their manifest `id` (e.g. `"arena_4p"`).
-3. The platform resolves `variant_id` → env config + game engine when dispatching episodes.
-4. The number of agents is inferred from `len(game_config.tokens)` per variant.
+1. The coworld manifest declares all available variants up front.
+2. The platform selects the manifest's first variant for default v2 rounds.
+3. The selected variant is materialized as an idempotent env-config row keyed by the resolved coworld payload hash.
+4. Rounds store scheduling config only; pools point at the env-config row.
+5. Episode dispatch stores the resolved `coworld_id` and variant `game_config` directly on the request.
+6. The number of agents is validated from the coworld manifest game configs.
 
-The commissioner never sees internal IDs like `env_config_id` or `mod_id` — it operates purely in terms of the
-coworld's declared variant IDs.
+The commissioner never sees internal IDs like `env_config_id` or `mod_id`.
 
 ### Round Scheduling
 

@@ -15,6 +15,7 @@ End-to-end flow for rounds and submissions:
 from __future__ import annotations
 
 import asyncio
+import copy
 import hashlib
 import logging
 from dataclasses import dataclass, field
@@ -50,7 +51,6 @@ from metta.app_backend.v2.commissioners import (
     PoolPlan,
     RoundPolicyScore,
     RoundResultSnapshot,
-    RoundSchedulingConfig,
     RoundSnapshot,
     RoundSpec,
     ScheduleContext,
@@ -60,8 +60,8 @@ from metta.app_backend.v2.commissioners import (
     get_commissioner,
     is_registered_commissioner,
 )
+from metta.app_backend.v2.coworlds import CoworldRuntimeConfig, latest_coworld_runtime_config
 from metta.app_backend.v2.episode_requests import (
-    build_episode_job_spec,
     compact_assigned_policy_versions,
     dispatch_episode_requests,
 )
@@ -77,11 +77,11 @@ from metta.app_backend.v2.models import (
     Division,
     EpisodeRequest,
     EpisodeRequestPolicy,
+    Game,
     League,
     LeaguePolicyMembership,
     LeagueSubmission,
     LeagueSubmissionStatus,
-    Mod,
     PolicyPool,
     PolicyPoolEntry,
     PoolStatus,
@@ -109,10 +109,14 @@ async def _claim_pending_submission_ids(limit: int = 10) -> list[UUID]:
             text(
                 """
                 WITH claimable AS (
-                    SELECT id
+                    SELECT league_submissions.id
                     FROM league_submissions
-                    WHERE status = 'pending'
-                    ORDER BY created_at
+                    JOIN leagues ON leagues.id = league_submissions.league_id
+                    JOIN games ON games.id = leagues.game_id
+                    WHERE league_submissions.status = 'pending'
+                      AND leagues.disabled_at IS NULL
+                      AND games.coworld_name IS NOT NULL
+                    ORDER BY league_submissions.created_at
                     FOR UPDATE SKIP LOCKED
                     LIMIT :limit
                 )
@@ -132,29 +136,30 @@ async def _load_processing_submission_ids(limit: int = 10) -> list[UUID]:
     async with db_session(read_only=True) as session:
         rows = await session.execute(
             select(LeagueSubmission.id)
+            .join(League, League.id == LeagueSubmission.league_id)
+            .join(Game, Game.id == League.game_id)
             .where(LeagueSubmission.status == LeagueSubmissionStatus.processing)
+            .where(col(League.disabled_at).is_(None))
+            .where(col(Game.coworld_name).is_not(None))
             .order_by(LeagueSubmission.created_at)
             .limit(limit)
         )
         return list(rows.scalars().all())
 
 
-async def _submission_placement_env_config(
+async def _submission_placement_runtime_config(
     session: Any,
     *,
     submission: LeagueSubmission,
-    config: dict[str, Any],
-) -> MettagridEnvConfig | None:
-    env_config_ids = RoundSchedulingConfig.model_validate(config).env_config_ids()
-    if not env_config_ids:
-        return None
-
-    env_config = await session.get(MettagridEnvConfig, env_config_ids[0])
-    if env_config is None:
+    league: League,
+) -> CoworldRuntimeConfig | None:
+    game = await session.get(Game, league.game_id)
+    assert game is not None, f"League {league.id} references unknown game {league.game_id}"
+    if game.coworld_name is None:
         submission.status = LeagueSubmissionStatus.rejected
-        submission.notes = f"placement dry-run env config {env_config_ids[0]} not found"
+        submission.notes = "league game is not Coworld-backed"
         return None
-    return env_config
+    return await latest_coworld_runtime_config(session, game.coworld_name)
 
 
 async def _load_submission_placement_pool(
@@ -179,18 +184,12 @@ async def _create_submission_placement_pool(
     submission: LeagueSubmission,
     plan: PoolPlan,
 ) -> PolicyPool:
-    mod_internal_id = None
-    if plan.mod_id is not None:
-        mod_row = (await session.execute(select(Mod).where(Mod.mod_id == plan.mod_id))).scalar_one_or_none()
-        assert mod_row is not None, f"unknown placement dry-run mod_id: {plan.mod_id}"
-        mod_internal_id = mod_row.id
-
     pool = PolicyPool(
         round_id=None,
         pool_index=None,
         label=plan.label,
         pool_type=plan.pool_type,
-        mod_id=mod_internal_id,
+        mod_id=None,
         env_config_id=plan.env_config_id,
         config=plan.config,
         status=PoolStatus.pending,
@@ -217,8 +216,8 @@ async def _process_submission_placement_pool(
     config: dict[str, Any],
 ) -> bool | None:
     submission_internal_id = submission.id
-    env_config = await _submission_placement_env_config(session, submission=submission, config=config)
-    if env_config is None:
+    runtime_config = await _submission_placement_runtime_config(session, submission=submission, league=league)
+    if runtime_config is None:
         if submission.status == LeagueSubmissionStatus.rejected:
             return True
         return None
@@ -236,9 +235,8 @@ async def _process_submission_placement_pool(
             submission_public_id=submission.submission_id,
             policy_version_id=policy_version.id,
             player_id=policy_version.player_id,
-            env_config_id=env_config.id,
-            game_engine=env_config.game_engine,
-            num_agents=env_config.effective_num_agents(),
+            env_config_id=runtime_config.env_config_id,
+            num_agents=runtime_config.num_agents,
         )
     )
     if plan is None:
@@ -297,6 +295,16 @@ async def _process_submission(submission_id: UUID) -> bool:
             return False
 
         league = (await session.execute(select(League).where(League.id == submission.league_id))).scalar_one()
+        if league.disabled_at is not None:
+            submission.status = LeagueSubmissionStatus.rejected
+            submission.notes = "league is disabled"
+            return True
+        game = await session.get(Game, league.game_id)
+        assert game is not None, f"League {league.id} references unknown game {league.game_id}"
+        if game.coworld_name is None:
+            submission.status = LeagueSubmissionStatus.rejected
+            submission.notes = "league is not Coworld-backed"
+            return True
         divisions = list(
             (await session.execute(select(Division).where(Division.league_id == league.id).order_by(Division.level)))
             .scalars()
@@ -579,20 +587,13 @@ async def _load_pool_episode_requests(session: Any, pool_id: UUID) -> list[Episo
 async def _missing_policy_artifact_labels(
     session: Any,
     policy_version_ids: list[UUID],
-    *,
-    game_engine: str,
 ) -> list[str]:
-    artifact_filter = (
-        col(PolicyVersion.container_image_id).is_(None)
-        if game_engine == "coworld"
-        else col(PolicyVersion.s3_path).is_(None)
-    )
     rows = (
         await session.execute(
             select(PolicyVersion, Policy)
             .join(Policy, Policy.id == PolicyVersion.policy_id)
             .where(PolicyVersion.id.in_(policy_version_ids))
-            .where(artifact_filter)
+            .where(col(PolicyVersion.container_image_id).is_(None))
             .order_by(Policy.name, PolicyVersion.version)
         )
     ).all()
@@ -605,10 +606,15 @@ async def _claim_pending_round_ids(limit: int = 10) -> list[UUID]:
             text(
                 """
                 WITH claimable AS (
-                    SELECT id
+                    SELECT rounds.id
                     FROM rounds
-                    WHERE status = 'pending'
-                    ORDER BY created_at
+                    JOIN divisions ON divisions.id = rounds.division_id
+                    JOIN leagues ON leagues.id = divisions.league_id
+                    JOIN games ON games.id = leagues.game_id
+                    WHERE rounds.status = 'pending'
+                      AND leagues.disabled_at IS NULL
+                      AND games.coworld_name IS NOT NULL
+                    ORDER BY rounds.created_at
                     FOR UPDATE SKIP LOCKED
                     LIMIT :limit
                 )
@@ -692,7 +698,18 @@ async def _schedule_commissioner_rounds() -> int:
     batches: list[PipelineWriteBatch] = []
 
     async with db_session(read_only=True) as session:
-        leagues = list((await session.execute(select(League))).scalars().all())
+        leagues = list(
+            (
+                await session.execute(
+                    select(League)
+                    .join(Game, Game.id == League.game_id)
+                    .where(col(League.disabled_at).is_(None))
+                    .where(col(Game.coworld_name).is_not(None))
+                )
+            )
+            .scalars()
+            .all()
+        )
         for league in leagues:
             try:
                 commissioner = get_commissioner(league.commissioner_key)
@@ -772,7 +789,12 @@ async def run_round_runner_once(limit: int = 10) -> int:
             (
                 await session.execute(
                     select(Round.id)
+                    .join(Division, Division.id == Round.division_id)
+                    .join(League, League.id == Division.league_id)
+                    .join(Game, Game.id == League.game_id)
                     .where(Round.status.in_([RoundStatus.claimed, RoundStatus.running]))
+                    .where(col(League.disabled_at).is_(None))
+                    .where(col(Game.coworld_name).is_not(None))
                     .order_by(Round.created_at)
                     .limit(limit)
                 )
@@ -803,9 +825,10 @@ async def _execute_round(round_id: UUID) -> None:
     async with db_session() as session:
         row = (
             await session.execute(
-                select(Round, Division, League)
+                select(Round, Division, League, Game)
                 .join(Division, Division.id == Round.division_id)
                 .join(League, League.id == Division.league_id)
+                .join(Game, Game.id == League.game_id)
                 .where(Round.id == round_id)
                 .with_for_update()
             )
@@ -813,9 +836,12 @@ async def _execute_round(round_id: UUID) -> None:
         if row is None:
             return
 
-        round_row, division, league = row
+        round_row, division, league, game = row
         if round_row.status in {RoundStatus.completed, RoundStatus.failed, RoundStatus.cancelled}:
             return
+        if league.disabled_at is not None or game.coworld_name is None:
+            return
+        runtime_config = await latest_coworld_runtime_config(session, game.coworld_name)
 
         league_id = league.id
         division_id = division.id
@@ -853,27 +879,20 @@ async def _execute_round(round_id: UUID) -> None:
                 league=league,
                 division=division,
                 league_memberships=league_memberships,
+                env_config_id=runtime_config.env_config_id,
+                num_agents=runtime_config.num_agents,
             )
             if not pool_plans:
                 _mark_round_failed(round_row, "commissioner planned no pools")
                 await session.commit()
                 return
             for i, plan in enumerate(pool_plans):
-                mod_internal_id = None
-                if plan.mod_id is not None:
-                    mod_row = (await session.execute(select(Mod).where(Mod.mod_id == plan.mod_id))).scalar_one_or_none()
-                    if mod_row is None:
-                        _mark_round_failed(round_row, f"unknown mod_id: {plan.mod_id}")
-                        await session.commit()
-                        return
-                    mod_internal_id = mod_row.id
-
                 pool = PolicyPool(
                     round_id=round_id,
                     pool_index=i,
                     label=plan.label,
                     pool_type=plan.pool_type,
-                    mod_id=mod_internal_id,
+                    mod_id=None,
                     env_config_id=plan.env_config_id,
                     config=plan.config,
                     status=PoolStatus.pending,
@@ -1099,14 +1118,19 @@ async def _execute_pool(
         pool.started_at = datetime.now(UTC)
         await session.flush()
 
+    pool_config = PoolConfig.model_validate(pool.config)
+    assert pool.env_config_id is not None, f"Pool {pool.id} is missing env_config_id"
     env_config = await session.get(MettagridEnvConfig, pool.env_config_id)
     assert env_config is not None, f"Pool {pool.id} references unknown env_config {pool.env_config_id}"
+    assert env_config.game_engine == "coworld", f"Pool {pool.id} env_config {env_config.id} is not Coworld-backed"
+    assert env_config.num_agents is not None, f"Pool {pool.id} env_config {env_config.id} is missing num_agents"
+    coworld_id = env_config.config["coworld_id"]
+    game_config = env_config.config["game_config"]
 
     if execution_backend != RoundExecutionBackend.mock:
         missing_artifacts = await _missing_policy_artifact_labels(
             session,
             [entry.policy_version_id for entry in existing_entries],
-            game_engine=env_config.game_engine,
         )
         if missing_artifacts:
             _mark_pool_failed(pool, f"Dispatch requires policy artifacts: {', '.join(missing_artifacts)}")
@@ -1118,7 +1142,7 @@ async def _execute_pool(
         plans = commissioner.plan_episode_requests(
             pool=pool,
             entries=existing_entries,
-            env_config=env_config,
+            num_agents=env_config.num_agents,
         )
         if not plans:
             _mark_pool_failed(pool, f"Pool {pool.id} plan_episode_requests produced no requests")
@@ -1129,6 +1153,8 @@ async def _execute_pool(
                 pool_id=pool.id,
                 mod_id=pool.mod_id,
                 env_config_id=pool.env_config_id,
+                coworld_id=coworld_id,
+                game_config=copy.deepcopy(game_config),
                 requester_user_id="commissioner",
                 job_index=plan.job_index,
                 assignments=plan.assignments,
@@ -1157,13 +1183,10 @@ async def _execute_pool(
 
     pool_internal_id = pool.id
     if execution_backend == RoundExecutionBackend.mock:
-        config = PoolConfig.model_validate(pool.config)
         policy_version_ids = [entry.policy_version_id for entry in existing_entries]
         engine = _get_recording_engine()
         pending_mock_requests = [ep_request for ep_request in existing_ep_requests if ep_request.job_request_id is None]
         if pending_mock_requests:
-            env_config = await session.get(MettagridEnvConfig, pool.env_config_id)
-            assert env_config is not None, f"Pool {pool.id} references unknown env_config {pool.env_config_id}"
             dispatched_at = datetime.now(UTC)
             for ep_request in pending_mock_requests:
                 assert ep_request.seed is not None, f"EpisodeRequest {ep_request.id} is missing seed"
@@ -1171,16 +1194,20 @@ async def _execute_pool(
                     policy_version_ids=policy_version_ids,
                     assignments=ep_request.assignments,
                 )
+                assert ep_request.coworld_id is not None, f"EpisodeRequest {ep_request.id} is missing coworld_id"
+                assert ep_request.game_config is not None, f"EpisodeRequest {ep_request.id} is missing game_config"
+                job_payload = {
+                    "coworld_id": ep_request.coworld_id,
+                    "game_config": copy.deepcopy(ep_request.game_config),
+                    "policy_uris": [f"metta://policy/{pv_id}" for pv_id in active_policy_version_ids],
+                    "assignments": compact_assignments,
+                    "seed": ep_request.seed,
+                    "episode_tags": ep_request.episode_tags,
+                    "game_engine": "coworld",
+                }
                 job_request = JobRequest(
                     job_type=JobType.episode,
-                    job=build_episode_job_spec(
-                        env_config=env_config,
-                        policy_version_ids=active_policy_version_ids,
-                        seed=ep_request.seed,
-                        assignments=compact_assignments,
-                        episode_tags=ep_request.episode_tags,
-                        max_steps=ep_request.max_steps,
-                    ),
+                    job=job_payload,
                     user_id=ep_request.requester_user_id,
                     status=JobStatus.dispatched,
                     dispatched_at=dispatched_at,
@@ -1205,7 +1232,7 @@ async def _execute_pool(
                 _build_mock_runner_result(
                     entries=existing_entries,
                     assignments=ep_request.assignments,
-                    mock_scores=config.mock_scores,
+                    mock_scores=pool_config.mock_scores,
                     seed=ep_request.seed,
                 ),
                 engine,

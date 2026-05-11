@@ -14,9 +14,12 @@ from sqlmodel import select
 
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false
 from metta.app_backend.database import db_session
+from metta.app_backend.models.container_images import ContainerImage, ContainerImageStatus
+from metta.app_backend.models.job_request import JobRequest, JobStatus
 from metta.app_backend.models.players import Player, PlayerId
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
+from metta.app_backend.v2 import episode_requests as episode_requests_module
 from metta.app_backend.v2.commissioners import (
     Commissioner,
     DivisionChange,
@@ -40,6 +43,7 @@ from metta.app_backend.v2.commissioners import (
     register_commissioner,
 )
 from metta.app_backend.v2.models import (
+    Coworld,
     Division,
     League,
 )
@@ -47,9 +51,72 @@ from metta.app_backend.v2.pipeline import run_round_runner_once, run_submission_
 from metta.common.compat_version import get_compat_version
 
 
+def _test_coworld_manifest(name: str, num_agents: int = 8) -> dict:
+    return {
+        "game": {
+            "name": name,
+            "version": "0.1.0",
+            "description": "Commissioner scheduling test Coworld.",
+            "owner": "debug_user_id",
+            "runnable": {"type": "game", "image": "test-coworld-game:latest"},
+            "config_schema": {
+                "type": "object",
+                "required": ["tokens", "num_agents"],
+                "properties": {
+                    "tokens": {
+                        "type": "array",
+                        "minItems": num_agents,
+                        "maxItems": num_agents,
+                        "items": {"type": "string"},
+                    },
+                    "num_agents": {"type": "integer"},
+                },
+            },
+            "results_schema": {"type": "object"},
+            "protocols": {
+                "player": {"type": "text", "value": "player docs"},
+                "global": {"type": "text", "value": "global docs"},
+            },
+        },
+        "player": [
+            {
+                "id": "test-player",
+                "name": "Test Player",
+                "type": "player",
+                "image": "test-coworld-player:latest",
+                "description": "Test player.",
+            }
+        ],
+        "variants": [
+            {
+                "id": "default",
+                "name": "Default",
+                "game_config": {"num_agents": num_agents},
+                "description": "Default test config.",
+            }
+        ],
+        "certification": {
+            "game_config": {"num_agents": num_agents},
+            "players": [{"player_id": "test-player"} for _ in range(num_agents)],
+        },
+    }
+
+
 @pytest_asyncio.fixture
 async def seeded_v2_dependencies(stats_repo: str) -> dict[str, str]:
     async with db_session() as session:
+        image = ContainerImage(
+            user_id="debug_user_id",
+            name=f"v2-policy-image-{uuid4().hex[:8]}",
+            version=1,
+            ecr_repository=f"cogames/{uuid4().hex}/v2-policy",
+            ecr_tag="v1",
+            image_digest="sha256:fixture-policy-digest",
+            status=ContainerImageStatus.READY,
+        )
+        session.add(image)
+        await session.flush()
+
         player = Player(owner_user_id="debug_user_id", name=f"v2-player-{uuid4().hex[:8]}", is_default=True)
         session.add(player)
         await session.flush()
@@ -57,7 +124,11 @@ async def seeded_v2_dependencies(stats_repo: str) -> dict[str, str]:
 
         env_config = MettagridEnvConfig(
             config_hash=f"hash-{uuid4().hex}",
-            config={"game": {"num_agents": 8, "map_builder": {"seed": 0}}},
+            config={
+                "coworld_id": f"cow_{uuid4()}",
+                "game_config": {"num_agents": 8, "map_builder": {"seed": 0}},
+            },
+            game_engine="coworld",
             name=f"v2-env-{uuid4().hex[:8]}",
             compat_version=get_compat_version(),
             num_agents=8,
@@ -72,7 +143,7 @@ async def seeded_v2_dependencies(stats_repo: str) -> dict[str, str]:
         policy_version = PolicyVersion(
             policy_id=policy.id,
             version=1,
-            s3_path=f"s3://test-policy-bucket/{uuid4().hex}.tar",
+            container_image_id=image.container_image_id,
             player_id=player_public_id,
         )
         session.add(policy_version)
@@ -85,6 +156,54 @@ async def seeded_v2_dependencies(stats_repo: str) -> dict[str, str]:
         }
 
 
+async def _create_test_coworld(num_agents: int = 8) -> str:
+    async with db_session() as session:
+        coworld_name = f"test-coworld-{uuid4().hex[:8]}"
+        coworld = Coworld(
+            user_id="debug_user_id",
+            name=coworld_name,
+            version="0.1.0",
+            manifest=_test_coworld_manifest(coworld_name, num_agents=num_agents),
+            manifest_hash=f"sha256:{uuid4().hex}",
+            size_bytes=1000,
+        )
+        session.add(coworld)
+        await session.commit()
+        return coworld_name
+
+
+def _install_fake_episode_submitter(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def _submit(request_specs: list) -> list[UUID]:
+        job_ids: list[UUID] = []
+        async with db_session() as session:
+            for spec in request_specs:
+                job = JobRequest(
+                    job_type=spec.job_type,
+                    job=spec.job,
+                    user_id="debug_user_id",
+                    status=JobStatus.dispatched,
+                    dispatched_at=datetime.now(UTC),
+                )
+                session.add(job)
+                await session.flush()
+                job_ids.append(job.id)
+            await session.commit()
+        return job_ids
+
+    monkeypatch.setattr(episode_requests_module, "submit_episode_jobs", _submit)
+
+
+async def _complete_dispatched_jobs() -> None:
+    async with db_session() as session:
+        jobs = (
+            (await session.execute(select(JobRequest).where(JobRequest.status == JobStatus.dispatched))).scalars().all()
+        )
+        for job in jobs:
+            job.status = JobStatus.completed
+            job.completed_at = datetime.now(UTC)
+        await session.commit()
+
+
 def _create_league_with_divisions(
     test_client: TestClient,
     headers: dict[str, str],
@@ -92,29 +211,31 @@ def _create_league_with_divisions(
     *,
     commissioner_key: str = "auto",
     commissioner_config: dict | None = None,
+    default_env_config: bool = True,
     division_names: list[tuple[str, int]] | None = None,
 ) -> dict[str, str]:
     if division_names is None:
         division_names = [("Bronze", 1), ("Silver", 2)]
 
-    game = test_client.post("/v2/games", headers=headers, json={"name": f"Game-{uuid4().hex[:6]}"})
+    coworld_name = asyncio.run(_create_test_coworld())
+    game = test_client.post(
+        "/v2/games",
+        headers=headers,
+        json={"coworld_name": coworld_name, "name": f"Game-{uuid4().hex[:6]}"},
+    )
     assert game.status_code == 200, game.text
     game_id = game.json()["id"]
 
-    mod = test_client.post("/v2/mods", headers=headers, json={"game_id": game_id, "name": "Rules"})
-    assert mod.status_code == 200, mod.text
-    mod_id = mod.json()["id"]
-
-    test_client.post("/v2/mod-env-configs", headers=headers, json={"mod_id": mod_id, "env_config_id": env_config_id})
-
     league_json: dict = {
         "game_id": game_id,
-        "mod_id": mod_id,
         "name": f"League-{uuid4().hex[:6]}",
         "commissioner_key": commissioner_key,
+        "commissioner_config": {},
     }
+    if default_env_config:
+        league_json["commissioner_config"]["default_env_config_id"] = env_config_id
     if commissioner_config is not None:
-        league_json["commissioner_config"] = commissioner_config
+        league_json["commissioner_config"].update(commissioner_config)
     league = test_client.post("/v2/leagues", headers=headers, json=league_json)
     assert league.status_code == 200, league.text
     league_id = league.json()["id"]
@@ -129,11 +250,23 @@ def _create_league_with_divisions(
         assert div.status_code == 200, div.text
         division_ids[name] = div.json()["id"]
 
-    return {"game_id": game_id, "mod_id": mod_id, "league_id": league_id, **division_ids}
+    return {"game_id": game_id, "league_id": league_id, **division_ids}
 
 
 async def _create_policy_version(owner_user_id: str) -> dict[str, str]:
     async with db_session() as session:
+        image = ContainerImage(
+            user_id=owner_user_id,
+            name=f"v2-policy-image-{uuid4().hex[:8]}",
+            version=1,
+            ecr_repository=f"cogames/{uuid4().hex}/v2-policy",
+            ecr_tag="v1",
+            image_digest="sha256:policy-digest",
+            status=ContainerImageStatus.READY,
+        )
+        session.add(image)
+        await session.flush()
+
         player = Player(owner_user_id=owner_user_id, name=f"v2-player-{uuid4().hex[:8]}")
         session.add(player)
         await session.flush()
@@ -146,7 +279,7 @@ async def _create_policy_version(owner_user_id: str) -> dict[str, str]:
         policy_version = PolicyVersion(
             policy_id=policy.id,
             version=1,
-            s3_path=f"s3://test-policy-bucket/{uuid4().hex}.tar",
+            container_image_id=image.container_image_id,
             player_id=player_public_id,
         )
         session.add(policy_version)
@@ -202,12 +335,15 @@ def test_default_division_name_config(
     test_client: TestClient,
     softmax_headers: dict[str, str],
     seeded_v2_dependencies: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    _install_fake_episode_submitter(monkeypatch)
     graph = _create_league_with_divisions(
         test_client,
         softmax_headers,
         seeded_v2_dependencies["env_config_id"],
         commissioner_config={"default_division_name": "Silver"},
+        default_env_config=False,
     )
 
     submission = test_client.post(
@@ -220,6 +356,8 @@ def test_default_division_name_config(
     )
     assert submission.status_code == 200, submission.text
 
+    asyncio.run(run_submission_processor_once())
+    asyncio.run(_complete_dispatched_jobs())
     asyncio.run(run_submission_processor_once())
 
     memberships = test_client.get(
@@ -236,12 +374,15 @@ def test_default_division_falls_back_to_lowest_level(
     test_client: TestClient,
     softmax_headers: dict[str, str],
     seeded_v2_dependencies: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    _install_fake_episode_submitter(monkeypatch)
     graph = _create_league_with_divisions(
         test_client,
         softmax_headers,
         seeded_v2_dependencies["env_config_id"],
         commissioner_config={"default_division_name": "nonexistent"},
+        default_env_config=False,
     )
 
     submission = test_client.post(
@@ -254,6 +395,8 @@ def test_default_division_falls_back_to_lowest_level(
     )
     assert submission.status_code == 200, submission.text
 
+    asyncio.run(run_submission_processor_once())
+    asyncio.run(_complete_dispatched_jobs())
     asyncio.run(run_submission_processor_once())
 
     memberships = test_client.get(
@@ -281,6 +424,11 @@ def test_entrant_policy_version_ids_filters_pool_entries(
         softmax_headers,
         seeded_v2_dependencies["env_config_id"],
         commissioner_key="manual",
+        commissioner_config={
+            "default_env_config_id": seeded_v2_dependencies["env_config_id"],
+            "default_execution_backend": "mock",
+            "minimum_champions": 2,
+        },
         division_names=[("Alpha", 1)],
     )
 
@@ -308,7 +456,6 @@ def test_entrant_policy_version_ids_filters_pool_entries(
             "division_id": graph["Alpha"],
             "execution_backend": "mock",
             "round_config": {
-                "mod_id": graph["mod_id"],
                 "seed": 42,
                 "entrant_policy_version_ids": [pv1, pv2],
             },
@@ -348,13 +495,11 @@ def test_auto_scheduler_waits_for_enough_champions_then_runs_top_eight_final(
         commissioner_key="auto",
         division_names=[("Practice", 1)],
     )
-    graph_mod_id = graph["mod_id"]
 
     async def set_scheduler_config() -> None:
         async with db_session() as session:
             league = (await session.execute(select(League).where(League.league_id == graph["league_id"]))).scalar_one()
             league.commissioner_config = {
-                "default_mod_id": graph_mod_id,
                 "default_env_config_id": seeded_v2_dependencies["env_config_id"],
                 "default_execution_backend": "mock",
                 "minimum_champions": 8,
@@ -461,8 +606,6 @@ def test_auto_scheduler_waits_for_enough_champions_then_runs_top_eight_final(
 # Pure unit tests for commissioner mixins (no DB needed)
 # ---------------------------------------------------------------------------
 
-_FAKE_MOD_ID = f"mod_{uuid4()}"
-
 
 def test_assignment_offset_rotates_equal_size_pools_across_agent_slots() -> None:
     assignments = [
@@ -547,7 +690,7 @@ class TestPercentileGraduationMixin:
             league=_make_league_snapshot(id=league_id),
             division=bronze,
             all_divisions=[bronze, silver],
-            round_config=V2RoundConfig(mod_id=_FAKE_MOD_ID, env_config_id=uuid4()),
+            round_config=V2RoundConfig(),
             round_results=results,
             division_memberships=memberships,
             recent_results=results,
@@ -575,7 +718,7 @@ class TestPercentileGraduationMixin:
             league=_make_league_snapshot(),
             division=bronze,
             all_divisions=[bronze],
-            round_config=V2RoundConfig(mod_id=_FAKE_MOD_ID, env_config_id=uuid4()),
+            round_config=V2RoundConfig(),
             round_results=[_make_result_snapshot(round_id, pv, 1, 10.0)],
             division_memberships=[membership],
             recent_results=[_make_result_snapshot(round_id, pv, 1, 10.0)],
@@ -605,7 +748,7 @@ class TestWinStreakGraduationMixin:
             league=_make_league_snapshot(id=league_id),
             division=bronze,
             all_divisions=[bronze, silver],
-            round_config=V2RoundConfig(mod_id=_FAKE_MOD_ID, env_config_id=uuid4()),
+            round_config=V2RoundConfig(),
             round_results=[results[0]],
             division_memberships=[membership],
             recent_results=results,
@@ -638,7 +781,7 @@ class TestWinStreakGraduationMixin:
             league=_make_league_snapshot(id=league_id),
             division=bronze,
             all_divisions=[bronze, silver],
-            round_config=V2RoundConfig(mod_id=_FAKE_MOD_ID, env_config_id=uuid4()),
+            round_config=V2RoundConfig(),
             round_results=[results[0]],
             division_memberships=[membership],
             recent_results=results,
@@ -669,7 +812,6 @@ class TestRandomSchedulingMixin:
             league=_make_league_snapshot(
                 id=league_id,
                 commissioner_config={
-                    "default_mod_id": _FAKE_MOD_ID,
                     "default_env_config_id": str(env_config_id),
                 },
             ),
@@ -708,7 +850,6 @@ class TestRandomSchedulingMixin:
             league=_make_league_snapshot(
                 id=league_id,
                 commissioner_config={
-                    "default_mod_id": _FAKE_MOD_ID,
                     "default_env_config_id": str(env_config_id),
                 },
             ),
@@ -744,7 +885,6 @@ class TestRandomSchedulingMixin:
             league=_make_league_snapshot(
                 id=league_id,
                 commissioner_config={
-                    "default_mod_id": _FAKE_MOD_ID,
                     "default_env_config_id": str(env_config_id),
                     "schedule_interval_minutes": 10,
                 },
@@ -778,7 +918,6 @@ class TestRandomSchedulingMixin:
             league=_make_league_snapshot(
                 id=league_id,
                 commissioner_config={
-                    "default_mod_id": _FAKE_MOD_ID,
                     "default_env_config_id": str(env_config_id),
                 },
             ),
@@ -820,7 +959,6 @@ class TestRandomSchedulingMixin:
             league=_make_league_snapshot(
                 id=league_id,
                 commissioner_config={
-                    "default_mod_id": _FAKE_MOD_ID,
                     "default_env_config_id": str(env_config_id),
                     "minimum_champions": 8,
                     "stages": [
@@ -842,13 +980,12 @@ class TestRandomSchedulingMixin:
             {"label": "Final", "num_episodes": 5, "min_episodes_per_entrant": None, "top_k": None},
         ]
 
-    def test_rotates_configured_env_configs_by_schedule_slot(self) -> None:
+    def test_schedules_without_embedding_env_config_in_round_config(self) -> None:
         class C(RandomSchedulingMixin):
             pass
 
         c = C()
         league_id = uuid4()
-        env_config_ids = [uuid4(), uuid4()]
         bronze = _make_division_snapshot("Bronze", 1, league_id=league_id)
         memberships = [
             _make_membership_snapshot(bronze.id, uuid4(), league_id=league_id),
@@ -858,8 +995,6 @@ class TestRandomSchedulingMixin:
             league=_make_league_snapshot(
                 id=league_id,
                 commissioner_config={
-                    "default_mod_id": _FAKE_MOD_ID,
-                    "default_env_config_ids": [str(env_config_id) for env_config_id in env_config_ids],
                     "schedule_interval_minutes": 30,
                 },
             ),
@@ -873,8 +1008,8 @@ class TestRandomSchedulingMixin:
         with freeze_time(datetime(1970, 1, 1, 0, 30, tzinfo=UTC)):
             second_specs = c.schedule_rounds(ctx)
 
-        assert first_specs[0].round_config.env_config_id == env_config_ids[0]
-        assert second_specs[0].round_config.env_config_id == env_config_ids[1]
+        assert first_specs[0].round_config.model_dump(exclude_defaults=True) == {}
+        assert second_specs[0].round_config.model_dump(exclude_defaults=True) == {}
 
     def test_schedules_on_half_hour_clock_slots(self) -> None:
         class C(RandomSchedulingMixin):
@@ -900,7 +1035,6 @@ class TestRandomSchedulingMixin:
             league=_make_league_snapshot(
                 id=league_id,
                 commissioner_config={
-                    "default_mod_id": _FAKE_MOD_ID,
                     "default_env_config_id": str(env_config_id),
                     "schedule_interval_minutes": 30,
                 },
@@ -977,7 +1111,6 @@ class TestRandomSchedulingMixin:
             league=_make_league_snapshot(
                 id=league_id,
                 commissioner_config={
-                    "default_mod_id": _FAKE_MOD_ID,
                     "default_env_config_id": str(env_config_id),
                     "minimum_champions": 8,
                 },
@@ -1010,13 +1143,12 @@ class TestTopKWinnerSchedulingMixin:
             league=_make_league_snapshot(id=league_id),
             division=bronze,
             all_divisions=[bronze, silver],
-            round_config=V2RoundConfig(mod_id=_FAKE_MOD_ID, env_config_id=env_config_id),
+            round_config=V2RoundConfig(),
             round_results=results,
             division_memberships=memberships,
             recent_results=results,
             commissioner_config={
                 "playoff_top_k": 3,
-                "default_mod_id": _FAKE_MOD_ID,
                 "default_env_config_id": str(env_config_id),
             },
         )
@@ -1046,8 +1178,6 @@ class TestTopKWinnerSchedulingMixin:
             division=bronze,
             all_divisions=[bronze, silver],
             round_config=V2RoundConfig(
-                mod_id=_FAKE_MOD_ID,
-                env_config_id=env_config_id,
                 entrant_policy_version_ids=pv_ids,
             ),
             round_results=results,
@@ -1055,7 +1185,6 @@ class TestTopKWinnerSchedulingMixin:
             recent_results=results,
             commissioner_config={
                 "playoff_top_k": 3,
-                "default_mod_id": _FAKE_MOD_ID,
                 "default_env_config_id": str(env_config_id),
             },
         )
@@ -1121,7 +1250,11 @@ def test_graduation_moves_membership_after_round(
     async def update_league_config() -> None:
         async with db_session() as session:
             league = (await session.execute(select(League).where(League.league_id == graph["league_id"]))).scalar_one()
-            league.commissioner_config = {"target_division_id": silver_internal_id}
+            league.commissioner_config = {
+                "target_division_id": silver_internal_id,
+                "default_env_config_id": seeded_v2_dependencies["env_config_id"],
+                "default_execution_backend": "mock",
+            }
 
     asyncio.run(update_league_config())
 
@@ -1148,7 +1281,6 @@ def test_graduation_moves_membership_after_round(
             "division_id": graph["Bronze"],
             "execution_backend": "mock",
             "round_config": {
-                "mod_id": graph["mod_id"],
                 "seed": 99,
                 "mock_scores": {pv1: 10.0, pv2: 1.0},
             },

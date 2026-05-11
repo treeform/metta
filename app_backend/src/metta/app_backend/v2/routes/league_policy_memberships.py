@@ -23,6 +23,7 @@ from metta.app_backend.v2.league_policy_memberships import (
 from metta.app_backend.v2.models import (
     Division,
     DivisionId,
+    Game,
     League,
     LeagueId,
     LeaguePolicyMembership,
@@ -33,6 +34,8 @@ from metta.app_backend.v2.models import (
 from metta.app_backend.v2.routes._shared import (
     SUBMITTER_AUTH,
     TEAM_AUTH,
+    assert_league_coworld_backed,
+    assert_league_enabled,
     assert_policy_version_has_league_artifact,
     authenticated_player_id,
     can_access_private_v2_leagues,
@@ -81,7 +84,10 @@ async def list_league_policy_memberships(
         stmt = (
             select(LeaguePolicyMembership)
             .join(League, League.id == LeaguePolicyMembership.league_id)
+            .join(Game, Game.id == League.game_id)
             .options(*_MEMBERSHIP_EAGER)
+            .where(col(League.disabled_at).is_(None))
+            .where(col(Game.coworld_name).is_not(None))
             .order_by(LeaguePolicyMembership.start_time.desc(), LeaguePolicyMembership.created_at.desc())
         )
         if league_id is not None:
@@ -124,6 +130,7 @@ async def create_league_policy_membership_route(
     _user: AuthContext = TEAM_AUTH,
 ) -> LeaguePolicyMembership:
     league = await _get_league(request.league_id)
+    assert_league_enabled(league)
     division = await _get_division(request.division_id)
     if division.league_id != league.id:
         raise HTTPException(status_code=400, detail="division_id does not belong to league_id")
@@ -134,6 +141,7 @@ async def create_league_policy_membership_route(
             detail=f"Policy version {policy_version.id} must have a player_id to enter league play",
         )
     async with db_session(read_only=True) as session:
+        await assert_league_coworld_backed(session, league)
         await assert_policy_version_has_league_artifact(session, league, policy_version)
 
     async with db_session() as session:
@@ -177,6 +185,10 @@ async def update_league_policy_membership(
                 status_code=409,
                 detail=f"League policy membership {league_policy_membership_id} is inactive",
             )
+        league = await session.get(League, membership.league_id)
+        assert league is not None, f"League {membership.league_id} not found"
+        assert_league_enabled(league)
+        await assert_league_coworld_backed(session, league)
 
         if request.is_champion:
             if membership.player_id is None:

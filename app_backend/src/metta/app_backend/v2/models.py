@@ -204,6 +204,7 @@ COMPETITION_EVENT_POLICY_ERROR = "policy_error"
 class _GameBase(SQLModel):
     name: str
     slug: str
+    coworld_name: str | None = Field(default=None, sa_column=Column(String, nullable=True))
     description: str | None = None
     owner_user_id: str
     notes: str | None = None
@@ -211,7 +212,10 @@ class _GameBase(SQLModel):
 
 class Game(_GameBase, table=True):
     __tablename__ = "games"  # type: ignore[assignment]
-    __table_args__ = (UniqueConstraint("slug", name="games_slug_key"),)
+    __table_args__ = (
+        UniqueConstraint("slug", name="games_slug_key"),
+        UniqueConstraint("coworld_name", name="games_coworld_name_key"),
+    )
 
     id: UUID = Field(
         default_factory=uuid4,
@@ -356,6 +360,7 @@ class _LeagueBase(SQLModel):
     rules: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB))
     public: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
     hidden: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
+    disabled_at: datetime | None = Field(default=None, sa_type=TIMESTAMP(timezone=True))
     notes: str | None = None
 
 
@@ -365,7 +370,6 @@ class League(_LeagueBase, table=True):
         UniqueConstraint("slug", name="leagues_slug_key"),
         Index("idx_leagues_game_id", "game_id"),
         Index("idx_leagues_mod_id", "mod_id"),
-        Index("idx_leagues_coworld_name", "coworld_name"),
     )
 
     id: UUID = Field(
@@ -380,7 +384,6 @@ class League(_LeagueBase, table=True):
         default=None,
         sa_column=Column(Uuid, ForeignKey("mods.id", ondelete="CASCADE"), nullable=True),
     )
-    coworld_name: str | None = Field(default=None, sa_column=Column(String, nullable=True))
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
         sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
@@ -396,7 +399,6 @@ class LeaguePublic(_LeagueBase):
     id: LeagueId = PydanticField(validation_alias="league_id")
     game: GamePublic
     mod: ModPublic | None
-    coworld_name: str | None = None
     created_at: datetime
 
 
@@ -710,8 +712,9 @@ class PolicyPool(SQLModel, table=True):
         default=None,
         sa_column=Column(Uuid, ForeignKey("mods.id", ondelete="CASCADE"), nullable=True),
     )
-    env_config_id: UUID = Field(
-        sa_column=Column(Uuid, ForeignKey("mettagrid_env_configs.id", ondelete="RESTRICT"), nullable=False)
+    env_config_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(Uuid, ForeignKey("mettagrid_env_configs.id", ondelete="RESTRICT"), nullable=True),
     )
     config: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSONB, nullable=False))
     status: PoolStatus = Field(
@@ -731,11 +734,19 @@ class PolicyPool(SQLModel, table=True):
 
     round: Round | None = Relationship(sa_relationship_kwargs={"lazy": "raise"})
     mod: Mod | None = Relationship(sa_relationship_kwargs={"lazy": "raise"})
-    env_config: MettagridEnvConfig = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    env_config: MettagridEnvConfig | None = Relationship(sa_relationship_kwargs={"lazy": "raise"})
 
     @property
     def round_public_id(self) -> RoundId | None:
         return None if self.round is None else self.round.round_id
+
+    @property
+    def coworld_id(self) -> str | None:
+        if self.env_config is None or self.env_config.game_engine != "coworld":
+            return None
+        value = self.env_config.config["coworld_id"]
+        assert isinstance(value, str), f"Pool {self.id} coworld env_config is missing coworld_id"
+        return value
 
 
 class PolicyPoolPublic(BaseModel):
@@ -746,7 +757,8 @@ class PolicyPoolPublic(BaseModel):
     label: str
     pool_type: str
     mod: ModPublic | None
-    env_config: EnvConfigPublic
+    env_config: EnvConfigPublic | None
+    coworld_id: str | None = None
     config: dict[str, Any]
     status: PoolStatus
     error: str | None = None
@@ -850,9 +862,12 @@ class EpisodeRequest(SQLModel, table=True):
         default=None,
         sa_column=Column(Uuid, ForeignKey("mods.id", ondelete="CASCADE"), nullable=True),
     )
-    env_config_id: UUID = Field(
-        sa_column=Column(Uuid, ForeignKey("mettagrid_env_configs.id", ondelete="RESTRICT"), nullable=False)
+    env_config_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(Uuid, ForeignKey("mettagrid_env_configs.id", ondelete="RESTRICT"), nullable=True),
     )
+    coworld_id: str | None = Field(default=None, sa_column=Column(String, nullable=True))
+    game_config: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB, nullable=True))
     requester_user_id: str
     job_index: int | None = Field(default=None, sa_column=Column(Integer, nullable=True))
     assignments: list[int] = Field(sa_column=Column(ARRAY(INTEGER), nullable=False))
@@ -870,7 +885,7 @@ class EpisodeRequest(SQLModel, table=True):
     )
 
     mod: Mod | None = Relationship(sa_relationship_kwargs={"lazy": "raise"})
-    env_config: MettagridEnvConfig = Relationship(sa_relationship_kwargs={"lazy": "raise"})
+    env_config: MettagridEnvConfig | None = Relationship(sa_relationship_kwargs={"lazy": "raise"})
 
 
 class EpisodeRequestPolicy(SQLModel, table=True):

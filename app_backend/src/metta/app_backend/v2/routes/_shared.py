@@ -13,10 +13,8 @@ from metta.app_backend.database import db_session
 from metta.app_backend.models.container_images import ContainerImage, ContainerImageStatus
 from metta.app_backend.models.players import PlayerId
 from metta.app_backend.models.policies import PolicyVersion
-from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.policy_artifacts import policy_s3_key_from_path
-from metta.app_backend.v2.commissioners import RoundSchedulingConfig
-from metta.app_backend.v2.models import League, ModEnvConfig
+from metta.app_backend.v2.models import Game, League
 
 TEAM_AUTH = Depends(require_auth(require_softmax_team_member=True))
 SUBMITTER_AUTH = Depends(require_auth(allow_player=True))
@@ -92,38 +90,23 @@ def can_access_private_v2_leagues(user: AuthContext) -> bool:
     return can_access_team_routes(user)
 
 
+def assert_league_enabled(league: League) -> None:
+    if league.disabled_at is not None:
+        raise HTTPException(status_code=404, detail=f"League {league.league_id} not found")
+
+
+async def assert_league_coworld_backed(session: Any, league: League) -> None:
+    game = await session.get(Game, league.game_id)
+    assert game is not None, f"League {league.id} references unknown game {league.game_id}"
+    if game.coworld_name is None:
+        raise HTTPException(status_code=400, detail=f"League {league.league_id} is not Coworld-backed")
+
+
 async def league_policy_artifact_kind(session: Any, league: League) -> Literal["container_image", "s3"]:
-    if league.mod_id is None:
-        env_config_ids = RoundSchedulingConfig.model_validate(league.commissioner_config or {}).env_config_ids()
-        game_engines = set(
-            (
-                await session.execute(
-                    select(MettagridEnvConfig.game_engine).where(MettagridEnvConfig.id.in_(env_config_ids))
-                )
-            )
-            .scalars()
-            .all()
-        )
-    else:
-        game_engines = set(
-            (
-                await session.execute(
-                    select(MettagridEnvConfig.game_engine)
-                    .join(ModEnvConfig, ModEnvConfig.env_config_id == MettagridEnvConfig.id)
-                    .where(ModEnvConfig.mod_id == league.mod_id)
-                )
-            )
-            .scalars()
-            .all()
-        )
-    if not game_engines and league.coworld_name is not None:
+    game = await session.get(Game, league.game_id)
+    assert game is not None, f"League {league.id} references unknown game {league.game_id}"
+    if game.coworld_name is not None:
         return "container_image"
-    if not game_engines:
-        return "s3"
-    if game_engines == {"coworld"}:
-        return "container_image"
-    if "coworld" in game_engines:
-        raise HTTPException(status_code=400, detail="League mixes Coworld and non-Coworld env configs")
     return "s3"
 
 

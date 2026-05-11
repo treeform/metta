@@ -23,6 +23,7 @@ from metta.app_backend.v2.models import (
     Division,
     DivisionId,
     DivisionPublic,
+    Game,
     League,
     LeagueId,
     LeaguePolicyMembership,
@@ -32,6 +33,8 @@ from metta.app_backend.v2.models import (
 from metta.app_backend.v2.routes._shared import (
     SUBMITTER_AUTH,
     TEAM_AUTH,
+    assert_league_coworld_backed,
+    assert_league_enabled,
     can_access_private_v2_leagues,
     load_scalar_or_404,
     make_public_id_getter,
@@ -112,6 +115,8 @@ async def list_divisions(
             stmt = stmt.join(League, League.id == Division.league_id).where(League.league_id == league_id)
         else:
             stmt = stmt.join(League, League.id == Division.league_id)
+        stmt = stmt.where(col(League.disabled_at).is_(None))
+        stmt = stmt.join(Game, Game.id == League.game_id).where(col(Game.coworld_name).is_not(None))
         if not can_access_private_v2_leagues(user):
             stmt = stmt.where(col(League.public).is_(True))
         divisions = (await session.execute(stmt)).scalars().all()
@@ -122,7 +127,9 @@ async def list_divisions(
 @timed_http_handler
 async def create_division(request: V2CreateDivisionRequest, _user: AuthContext = TEAM_AUTH) -> DivisionPublic:
     league = await _get_league(request.league_id)
+    assert_league_enabled(league)
     async with db_session() as session:
+        await assert_league_coworld_backed(session, league)
         division = Division(
             league_id=league.id,
             name=request.name.strip(),
@@ -142,7 +149,13 @@ async def create_division(request: V2CreateDivisionRequest, _user: AuthContext =
 async def get_division(division_id: DivisionId, user: AuthContext = SUBMITTER_AUTH) -> DivisionPublic:
     async with db_session(read_only=True) as session:
         stmt = select(Division).options(*_DIVISION_EAGER).where(Division.division_id == division_id)
+        stmt = (
+            stmt.join(League, League.id == Division.league_id)
+            .where(col(League.disabled_at).is_(None))
+            .join(Game, Game.id == League.game_id)
+            .where(col(Game.coworld_name).is_not(None))
+        )
         if not can_access_private_v2_leagues(user):
-            stmt = stmt.join(League, League.id == Division.league_id).where(col(League.public).is_(True))
+            stmt = stmt.where(col(League.public).is_(True))
         division = await load_scalar_or_404(session, stmt, "Division", division_id)
         return (await _division_publics(session, [division]))[0]

@@ -78,8 +78,9 @@ turns the policy version into a player runnable for the episode.
 Coworlds become v2 games through seed data:
 
 - `v2/seed.py` loads uploaded Coworld rows, validates the manifest config contracts, and derives player count.
-- Each manifest variant becomes a v2 env config containing `coworld_id` and concrete `game_config`.
-- Game specs, mods, divisions, and leagues can then reference those Coworld env configs just like built-in game engines.
+- Each Coworld name maps to at most one v2 game; leagues hang off that game.
+- Runtime materializes the latest Coworld's first manifest variant into an idempotent v2 env config containing
+  `coworld_id` and concrete `game_config`.
 
 From this point on, commissioners and pipeline code mostly operate on v2 abstractions: policy versions, pools, rounds,
 env configs, episode requests, and round results.
@@ -88,17 +89,18 @@ env configs, episode requests, and round results.
 
 Coworld match execution starts when v2 pipeline code creates episode requests for a round:
 
-1. A commissioner schedules a round by selecting policy version entries and an env config.
-2. The pipeline expands the round into episode requests and assignments.
-3. For Coworld env configs, `v2/episode_requests.py` emits `JobType.coworld_episode` jobs with `coworld_id`,
-   `game_config`, and the ordered policy version IDs for the player slots.
-4. `routes/coworld_job_payloads.py` hydrates that logical job into the runtime payload:
+1. A commissioner schedules a round by selecting policy version entries and assignments.
+2. The pipeline resolves the league game's Coworld name to the latest upload and first manifest variant.
+3. The pipeline expands the round into episode requests, storing `coworld_id` and `game_config` inline on each request.
+4. `v2/episode_requests.py` emits `JobType.coworld_episode` jobs with `coworld_id`, `game_config`, and the ordered
+   policy version IDs for the player slots.
+5. `routes/coworld_job_payloads.py` hydrates that logical job into the runtime payload:
    - loads the stored Coworld manifest,
    - resolves each policy version to a ready `ContainerImage`,
    - ensures runtime ECR pull permissions for Coworld and policy repositories,
    - rewrites private push-registry refs to the configured pull registry when needed,
    - builds the `CoworldEpisodeJobSpec` consumed by the runner.
-5. `job_routes.py` stores `JobPolicyVersion` rows so later result processing can map player positions back to policy
+6. `job_routes.py` stores `JobPolicyVersion` rows so later result processing can map player positions back to policy
    versions.
 
 ## Kubernetes runner
@@ -194,8 +196,9 @@ developer machine instead of creating a hosted Kubernetes replay session.
 
 Commissioners are game-engine agnostic. They schedule and finalize rounds over v2 policy memberships:
 
-- Scheduling chooses entrants, assignments, env configs, and round shape.
-- Coworld-specific behavior enters through the env config's `game_engine="coworld"` and payload.
+- Scheduling chooses entrants, assignments, and round shape.
+- Coworld-specific behavior enters when the pipeline resolves the league game's Coworld name for pool and episode
+  execution.
 - Finalization receives normalized episode results and writes round rankings/scores.
 - `on_round_completed` may create follow-up rounds or graduation changes depending on the commissioner mixins.
 

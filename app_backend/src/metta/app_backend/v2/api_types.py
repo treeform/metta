@@ -4,13 +4,13 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field
 
 from metta.app_backend.models.players import Player, PlayerId
 from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.v2.commissioners import V2StageConfig
-from metta.app_backend.v2.episode_requests import CoworldEpisodeEnvConfig, EpisodeRequestRuntime, EpisodeRequestScore
+from metta.app_backend.v2.episode_requests import EpisodeRequestRuntime, EpisodeRequestScore
 from metta.app_backend.v2.models import (
     POSTGRES_INT32_MAX,
     POSTGRES_INT32_MIN,
@@ -38,29 +38,15 @@ class _WriteRequestModel(BaseModel):
 
 
 class V2CreateGameRequest(_WriteRequestModel):
+    coworld_name: str = Field(min_length=1)
     name: str = Field(min_length=1)
     slug: str | None = None
     description: str | None = None
     notes: str | None = None
-
-
-class V2CreateModRequest(_WriteRequestModel):
-    game_id: GameId
-    name: str = Field(min_length=1)
-    slug: str | None = None
-    description: str | None = None
-    notes: str | None = None
-
-
-class V2CreateModEnvConfigRequest(_WriteRequestModel):
-    mod_id: ModId
-    env_config_id: UUID
 
 
 class V2CreateLeagueRequest(_WriteRequestModel):
     game_id: GameId
-    mod_id: ModId | None = None
-    coworld_name: str | None = Field(default=None, min_length=1)
     name: str = Field(min_length=1)
     slug: str | None = None
     description: str | None = None
@@ -70,12 +56,6 @@ class V2CreateLeagueRequest(_WriteRequestModel):
     public: bool = False
     hidden: bool = False
     notes: str | None = None
-
-    @model_validator(mode="after")
-    def validate_league_target(self) -> "V2CreateLeagueRequest":
-        if (self.mod_id is None) == (self.coworld_name is None):
-            raise ValueError("exactly one of mod_id or coworld_name is required")
-        return self
 
 
 class V2LeagueVisibilitySettings(BaseModel):
@@ -116,7 +96,6 @@ class V2UpdateLeaguePolicyMembershipRequest(_WriteRequestModel):
 
 
 class V2CreateRoundConfig(_WriteRequestModel):
-    mod_id: ModId | None = None
     seed: int = Field(default=0, ge=POSTGRES_INT32_MIN, le=POSTGRES_INT32_MAX)
     assignments: list[int] | None = None
     mock_scores: dict[UUID, float] | None = None
@@ -132,49 +111,11 @@ class V2CreateRoundRequest(_WriteRequestModel):
 
 # ---------------------------------------------------------------------------
 # Read wrappers that don't fit the XxxPublic/from_attributes pattern:
-#   - V2EnvConfigRow / V2EnvConfigDetail: thin wrappers over an external model.
 #   - V2EpisodeRequestRow: mixes EpisodeRequest fields with EpisodeRequestRuntime
 #     (computed from a separate JobRequest query, not a SQLAlchemy relationship).
 #   - V2PolicyVersionRow: thin wrapper over PolicyVersion + Policy + Player.
 # Everything else lives in v2/models.py alongside its table class.
 # ---------------------------------------------------------------------------
-
-
-class V2EnvConfigRow(BaseModel):
-    id: UUID
-    name: str | None = None
-    compat_version: str | None = None
-    num_agents: int | None = None
-    created_at: datetime
-
-    @classmethod
-    def from_model(cls, env_config: MettagridEnvConfig) -> "V2EnvConfigRow":
-        return cls(
-            id=env_config.id,
-            name=env_config.name,
-            compat_version=env_config.compat_version,
-            num_agents=env_config.num_agents,
-            created_at=env_config.created_at,
-        )
-
-
-class V2EnvConfigDetail(V2EnvConfigRow):
-    config: dict[str, Any]
-    config_hash: str
-    git_commit: str | None = None
-
-    @classmethod
-    def from_model(cls, env_config: MettagridEnvConfig) -> "V2EnvConfigDetail":
-        return cls(
-            id=env_config.id,
-            name=env_config.name,
-            compat_version=env_config.compat_version,
-            num_agents=env_config.num_agents,
-            created_at=env_config.created_at,
-            config=env_config.config,
-            config_hash=env_config.config_hash,
-            git_commit=env_config.git_commit,
-        )
 
 
 class V2EpisodeRequestParticipant(BaseModel):
@@ -211,7 +152,7 @@ class V2EpisodeRequestRow(BaseModel):
     pool_id: PoolId | None = None
     mod_id: ModId | None = None
     mod_name: str | None = None
-    env_config_id: UUID
+    env_config_id: UUID | None = None
     env_config_name: str | None = None
     coworld_id: str | None = None
     seed: int | None = None
@@ -230,7 +171,7 @@ class V2EpisodeRequestRow(BaseModel):
         cls,
         ep_request: EpisodeRequest,
         mod: Mod | None,
-        env_config: MettagridEnvConfig,
+        env_config: MettagridEnvConfig | None,
         pool: PolicyPool | None,
         runtime: EpisodeRequestRuntime | None,
         participants: list[V2EpisodeRequestParticipant],
@@ -241,13 +182,9 @@ class V2EpisodeRequestRow(BaseModel):
             pool_id=None if pool is None else pool.pool_id,
             mod_id=None if mod is None else mod.mod_id,
             mod_name=None if mod is None else mod.name,
-            env_config_id=env_config.id,
-            env_config_name=env_config.name,
-            coworld_id=(
-                CoworldEpisodeEnvConfig.model_validate(env_config.config).coworld_id
-                if env_config.game_engine == "coworld"
-                else None
-            ),
+            env_config_id=None if env_config is None else env_config.id,
+            env_config_name=None if env_config is None else env_config.name,
+            coworld_id=ep_request.coworld_id,
             seed=ep_request.seed,
             assignments=ep_request.assignments,
             max_steps=ep_request.max_steps,

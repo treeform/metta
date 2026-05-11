@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import copy
 import hashlib
 import json
 import logging
@@ -60,7 +59,6 @@ class LeagueSeedSpec(SeedBase):
     name: str = Field(min_length=1)
     description: str
     mod_slug: str | None = Field(default=None, min_length=1)
-    coworld_name: str | None = Field(default=None, min_length=1)
     commissioner_key: str = Field(min_length=1)
     divisions: tuple[DivisionSeedSpec, ...]
     commissioner_config: dict[str, Any] | None = None
@@ -73,6 +71,7 @@ class GameSeedSpec(SeedBase):
     slug: str = Field(min_length=1)
     name: str = Field(min_length=1)
     description: str
+    coworld_name: str | None = Field(default=None, min_length=1)
     mods: tuple[ModSeedSpec, ...]
     leagues: tuple[LeagueSeedSpec, ...]
 
@@ -81,72 +80,7 @@ SEEDED_COWORLD_NAMES = frozenset({"among_them", "cogs_vs_clips", "paintarena"})
 MIN_SEEDED_COWORLD_CHAMPIONS = 5
 _ENV_CONFIG_SLUG_RE = re.compile(r"[^a-z0-9_]+")
 
-BASE_SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = (
-    GameSeedSpec(
-        slug="cogs-vs-clips",
-        name="Cogs vs Clips",
-        description=(
-            "Team-based territory control. Cog agents capture and hold junctions "
-            "while Clips expand by seizing adjacent territory."
-        ),
-        mods=(
-            ModSeedSpec(
-                slug="cogs-vs-clips-daily",
-                name="Cogs vs Clips Daily",
-                description="8-agent Machina1 Cogs vs Clips arena for 30-minute daily league rounds.",
-                env_configs=("cogsguard_machina_1_8agents",),
-            ),
-            ModSeedSpec(
-                slug="one-score",
-                name="OneScore",
-                description="8-agent CogsGuard arena on a fixed map. The format used by the main tournament.",
-                env_configs=("cogsguard_8agents",),
-            ),
-            ModSeedSpec(
-                slug="four-score",
-                name="FourScore",
-                description="4-team corner bases with 8 agents per team competing for junction control.",
-                env_configs=("four_score_32agents",),
-            ),
-        ),
-        leagues=(
-            LeagueSeedSpec(
-                slug="cogs-vs-clips-daily",
-                name="Cogs vs Clips Daily Legacy",
-                description="Legacy Cogs vs Clips daily league preserved for historical results.",
-                mod_slug="cogs-vs-clips-daily",
-                commissioner_key="manual",
-                public=False,
-                hidden=True,
-                divisions=(
-                    DivisionSeedSpec(name="Daily", level=1, description="Rolling daily Cogs vs Clips division"),
-                ),
-            ),
-            LeagueSeedSpec(
-                slug="one-score",
-                name="OneScore",
-                description="8-agent OneScore league with multi-stage elimination rounds.",
-                mod_slug="one-score",
-                commissioner_key="auto",
-                divisions=(
-                    DivisionSeedSpec(name="Bronze", level=1, description="Bronze division"),
-                    DivisionSeedSpec(name="Silver", level=2, description="Silver division"),
-                ),
-            ),
-            LeagueSeedSpec(
-                slug="four-score",
-                name="FourScore",
-                description="32-agent FourScore league.",
-                mod_slug="four-score",
-                commissioner_key="auto",
-                divisions=(
-                    DivisionSeedSpec(name="Bronze", level=1, description="Bronze division"),
-                    DivisionSeedSpec(name="Silver", level=2, description="Silver division"),
-                ),
-            ),
-        ),
-    ),
-)
+BASE_SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = ()
 
 
 class CoworldSeedInfo(SeedBase):
@@ -176,37 +110,23 @@ def _coworld_slug(name: str) -> str:
     return slug
 
 
-def _coworld_variant_env_config_names(coworld: CoworldSeedInfo) -> dict[str, str]:
-    counts: dict[str, int] = {}
-    names: dict[str, str] = {}
-    coworld_name = _env_config_slug(coworld.name)
-    for variant in coworld.manifest.variants:
-        base_name = f"coworld_{coworld_name}_{_env_config_slug(variant.id)}"
-        count = counts.get(base_name, 0) + 1
-        counts[base_name] = count
-        names[variant.id] = base_name if count == 1 else f"{base_name}_{count}"
-    return names
-
-
 def _coworld_game_spec(coworld: CoworldSeedInfo) -> GameSeedSpec:
     coworld_slug = _coworld_slug(coworld.name)
     display_name = _coworld_display_name(coworld.manifest.game.name)
-    env_config_names = tuple(_coworld_variant_env_config_names(coworld).values())
     return GameSeedSpec(
         slug=coworld_slug,
         name=display_name,
         description=coworld.manifest.game.description,
+        coworld_name=coworld.name,
         mods=(),
         leagues=(
             LeagueSeedSpec(
                 slug=f"{coworld_slug}-daily",
                 name=f"{display_name} Daily",
                 description=f"Daily {display_name} Coworld league backed by EpisodeRequests.",
-                coworld_name=coworld.name,
                 commissioner_key="auto",
                 public=True,
                 commissioner_config={
-                    "default_env_config_names": env_config_names,
                     "default_execution_backend": "dispatch",
                     "minimum_champions": min(MIN_SEEDED_COWORLD_CHAMPIONS, coworld.player_count),
                     "schedule_interval_minutes": 30,
@@ -230,17 +150,7 @@ def _coworld_game_spec(coworld: CoworldSeedInfo) -> GameSeedSpec:
 
 
 def _needed_env_config_names(game_specs: tuple[GameSeedSpec, ...]) -> set[str]:
-    names = {env_config for game in game_specs for mod in game.mods for env_config in mod.env_configs}
-    for game in game_specs:
-        for league in game.leagues:
-            config = league.commissioner_config or {}
-            default_env_config_name = config.get("default_env_config_name")
-            if default_env_config_name is not None:
-                names.add(default_env_config_name)
-            default_env_config_names = config.get("default_env_config_names")
-            if default_env_config_names is not None:
-                names.update(default_env_config_names)
-    return names
+    return {env_config for game in game_specs for mod in game.mods for env_config in mod.env_configs}
 
 
 async def _load_seed_coworlds() -> dict[str, CoworldSeedInfo]:
@@ -269,30 +179,7 @@ async def _load_seed_coworlds() -> dict[str, CoworldSeedInfo]:
     return coworlds
 
 
-def _coworld_for_env_config(spec_name: str, coworlds: dict[str, CoworldSeedInfo]) -> CoworldSeedInfo | None:
-    for coworld in coworlds.values():
-        if spec_name in _coworld_variant_env_config_names(coworld).values():
-            return coworld
-    return None
-
-
-def _coworld_env_config_payload(spec_name: str, coworld: CoworldSeedInfo) -> tuple[dict[str, Any], str, int]:
-    variant_names = _coworld_variant_env_config_names(coworld)
-    variant = next(variant for variant in coworld.manifest.variants if variant_names[variant.id] == spec_name)
-    return (
-        {
-            "coworld_id": coworld.coworld_id,
-            "game_config": copy.deepcopy(variant.game_config),
-        },
-        "coworld",
-        coworld.player_count,
-    )
-
-
-def _env_config_payload(spec_name: str, coworlds: dict[str, CoworldSeedInfo]) -> tuple[dict[str, Any], str, int]:
-    if coworld := _coworld_for_env_config(spec_name, coworlds):
-        return _coworld_env_config_payload(spec_name, coworld)
-
+def _env_config_payload(spec_name: str) -> tuple[dict[str, Any], str, int]:
     spec = GAME_SPECS.get(spec_name)
     if spec is None:
         raise KeyError(f"Unknown v2 seed env config {spec_name!r}")
@@ -300,10 +187,7 @@ def _env_config_payload(spec_name: str, coworlds: dict[str, CoworldSeedInfo]) ->
     return env.model_dump(mode="json"), spec.game_engine, spec.num_agents
 
 
-async def _ensure_env_configs(
-    coworlds: dict[str, CoworldSeedInfo],
-    game_specs: tuple[GameSeedSpec, ...],
-) -> dict[str, UUID]:
+async def _ensure_env_configs(game_specs: tuple[GameSeedSpec, ...]) -> dict[str, UUID]:
     """Ensure every mod's referenced game spec has an env config row.
 
     Uses the same lookup key (name, compat_version) and serialization
@@ -316,7 +200,7 @@ async def _ensure_env_configs(
 
     async with db_session() as session:
         for spec_name in needed_specs:
-            config_data, game_engine, num_agents = _env_config_payload(spec_name, coworlds)
+            config_data, game_engine, num_agents = _env_config_payload(spec_name)
             config_hash = hashlib.sha256(json.dumps(config_data, sort_keys=True).encode()).hexdigest()
             existing = (
                 await session.execute(
@@ -358,7 +242,13 @@ async def _ensure_env_configs(
 
 async def _ensure_game(game_spec: GameSeedSpec) -> UUID:
     async with db_session() as session:
-        existing = (await session.execute(select(Game).where(Game.slug == game_spec.slug))).scalar_one_or_none()
+        existing = None
+        if game_spec.coworld_name is not None:
+            existing = (
+                await session.execute(select(Game).where(Game.coworld_name == game_spec.coworld_name))
+            ).scalar_one_or_none()
+        if existing is None:
+            existing = (await session.execute(select(Game).where(Game.slug == game_spec.slug))).scalar_one_or_none()
         if existing:
             updated = False
             if existing.name != game_spec.name:
@@ -367,6 +257,9 @@ async def _ensure_game(game_spec: GameSeedSpec) -> UUID:
             if existing.description != game_spec.description:
                 existing.description = game_spec.description
                 updated = True
+            if existing.coworld_name != game_spec.coworld_name:
+                existing.coworld_name = game_spec.coworld_name
+                updated = True
             if updated:
                 await session.commit()
             return existing.id
@@ -374,6 +267,7 @@ async def _ensure_game(game_spec: GameSeedSpec) -> UUID:
         game = Game(
             name=game_spec.name,
             slug=game_spec.slug,
+            coworld_name=game_spec.coworld_name,
             description=game_spec.description,
             owner_user_id=SEED_OWNER,
         )
@@ -457,7 +351,6 @@ async def _delete_stale_seed_mods(game_spec: GameSeedSpec, game_id: UUID) -> Non
 def _resolve_league_commissioner_config(
     league_spec: LeagueSeedSpec,
     *,
-    mod: Mod | None,
     env_config_ids: dict[str, UUID],
 ) -> dict[str, Any] | None:
     if league_spec.commissioner_config is None:
@@ -466,13 +359,9 @@ def _resolve_league_commissioner_config(
     config = dict(league_spec.commissioner_config)
     default_env_config_name = config.pop("default_env_config_name", None)
     if default_env_config_name is not None:
-        if mod is not None:
-            config["default_mod_id"] = str(mod.mod_id)
         config["default_env_config_id"] = str(env_config_ids[default_env_config_name])
     default_env_config_names = config.pop("default_env_config_names", None)
     if default_env_config_names is not None:
-        if mod is not None:
-            config["default_mod_id"] = str(mod.mod_id)
         config["default_env_config_ids"] = [str(env_config_ids[name]) for name in default_env_config_names]
     return config
 
@@ -493,20 +382,15 @@ async def _ensure_leagues(
             assert expected_mod_id is None or mod is not None, f"Seed mod {league_spec.mod_slug!r} was not created"
             commissioner_config = _resolve_league_commissioner_config(
                 league_spec,
-                mod=mod,
                 env_config_ids=env_config_ids,
             )
 
             if existing:
-                league_backend_changed = (
-                    existing.mod_id != expected_mod_id or existing.coworld_name != league_spec.coworld_name
-                )
+                league_backend_changed = existing.mod_id != expected_mod_id
                 if existing.game_id != game_id:
                     existing.game_id = game_id
                 if existing.mod_id != expected_mod_id:
                     existing.mod_id = expected_mod_id
-                if existing.coworld_name != league_spec.coworld_name:
-                    existing.coworld_name = league_spec.coworld_name
                 if existing.name != league_spec.name:
                     existing.name = league_spec.name
                 if existing.description != league_spec.description:
@@ -517,6 +401,8 @@ async def _ensure_leagues(
                     existing.commissioner_config = commissioner_config
                 if existing.rules != league_spec.rules:
                     existing.rules = league_spec.rules
+                if existing.disabled_at is not None:
+                    existing.disabled_at = None
                 if league_spec.hidden and existing.public != league_spec.public:
                     existing.public = league_spec.public
                 if league_spec.hidden and existing.hidden != league_spec.hidden:
@@ -535,7 +421,6 @@ async def _ensure_leagues(
                 league = League(
                     game_id=game_id,
                     mod_id=expected_mod_id,
-                    coworld_name=league_spec.coworld_name,
                     name=league_spec.name,
                     slug=league_spec.slug,
                     description=league_spec.description,
@@ -573,7 +458,7 @@ async def _ensure_leagues(
 async def seed() -> None:
     """Idempotently ensure all game structure seed data exists."""
     game_specs = BASE_SEED_GAME_SPECS
-    env_config_ids = await _ensure_env_configs({}, game_specs)
+    env_config_ids = await _ensure_env_configs(game_specs)
     for game_spec in game_specs:
         game_id = await _ensure_game(game_spec)
         mod_ids = await _ensure_mods_and_env_configs(game_spec, game_id, env_config_ids)
@@ -589,7 +474,7 @@ async def reconcile_seed_coworld_leagues() -> None:
     if not game_specs:
         return
 
-    env_config_ids = await _ensure_env_configs(coworlds, game_specs)
+    env_config_ids = await _ensure_env_configs(game_specs)
     for game_spec in game_specs:
         game_id = await _ensure_game(game_spec)
         mod_ids = await _ensure_mods_and_env_configs(game_spec, game_id, env_config_ids)

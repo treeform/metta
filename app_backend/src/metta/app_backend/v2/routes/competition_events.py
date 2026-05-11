@@ -19,6 +19,7 @@ from metta.app_backend.v2.models import (
     CompetitionEventPublic,
     Division,
     DivisionId,
+    Game,
     League,
     LeagueId,
     Mod,
@@ -74,8 +75,12 @@ async def list_events(
         )
         if league_id is not None:
             stmt = stmt.join(League, League.id == CompetitionEvent.league_id).where(League.league_id == league_id)
-        elif not can_see_private:
+            stmt = stmt.join(Game, Game.id == League.game_id)
+        else:
             stmt = stmt.outerjoin(League, League.id == CompetitionEvent.league_id)
+            stmt = stmt.outerjoin(Game, Game.id == League.game_id)
+        stmt = stmt.where(or_(col(CompetitionEvent.league_id).is_(None), col(League.disabled_at).is_(None)))
+        stmt = stmt.where(or_(col(CompetitionEvent.league_id).is_(None), col(Game.coworld_name).is_not(None)))
         if division_id is not None:
             stmt = stmt.join(Division, Division.id == CompetitionEvent.division_id).where(
                 Division.division_id == division_id

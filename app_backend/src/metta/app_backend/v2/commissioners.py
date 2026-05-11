@@ -12,7 +12,6 @@ from pydantic import BaseModel, Field
 # pyright: reportArgumentType=false, reportAttributeAccessIssue=false, reportCallIssue=false
 from metta.app_backend.config import settings
 from metta.app_backend.models.players import PlayerId
-from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.v2.episode_requests import validate_assignments
 from metta.app_backend.v2.leaderboards import DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW
 from metta.app_backend.v2.models import (
@@ -22,7 +21,6 @@ from metta.app_backend.v2.models import (
     DivisionCommissionerDescriptionPublic,
     League,
     LeaguePolicyMembership,
-    ModId,
     PolicyPool,
     PolicyPoolEntry,
     Round,
@@ -50,7 +48,6 @@ class PoolEntryMetadata(BaseModel):
 class PoolPlan(BaseModel):
     label: str
     pool_type: str
-    mod_id: ModId | None = None
     env_config_id: UUID
     config: dict[str, Any] = Field(default_factory=dict)
 
@@ -119,8 +116,6 @@ class V2StageConfig(BaseModel):
 
 
 class V2RoundConfig(BaseModel):
-    mod_id: ModId | None = None
-    env_config_id: UUID
     seed: int = Field(default=0, ge=POSTGRES_INT32_MIN, le=POSTGRES_INT32_MAX)
     assignments: list[int] | None = None
     mock_scores: dict[UUID, float] | None = None
@@ -129,8 +124,6 @@ class V2RoundConfig(BaseModel):
 
 
 class PoolConfig(BaseModel):
-    mod_id: ModId | None = None
-    env_config_id: UUID
     seed: int = Field(default=0, ge=POSTGRES_INT32_MIN, le=POSTGRES_INT32_MAX)
     num_episodes: int = Field(default=1, gt=0)
     min_episodes_per_entrant: int | None = Field(default=None, gt=0)
@@ -147,9 +140,6 @@ class SubmissionPlacementPoolConfig(PoolConfig):
 
 class RoundSchedulingConfig(BaseModel):
     schedule_interval_minutes: int = Field(default=10, gt=0)
-    default_mod_id: ModId | None = None
-    default_env_config_id: UUID | None = None
-    default_env_config_ids: list[UUID] | None = None
     default_seed: int = 0
     default_execution_backend: str = "mock"
     minimum_champions: int = Field(default=2, gt=0)
@@ -160,13 +150,6 @@ class RoundSchedulingConfig(BaseModel):
         if backend == RoundExecutionBackend.mock and not settings.LOCAL_DEV:
             return RoundExecutionBackend.dispatch
         return backend
-
-    def env_config_ids(self) -> list[UUID]:
-        if self.default_env_config_ids is not None:
-            return self.default_env_config_ids
-        if self.default_env_config_id is not None:
-            return [self.default_env_config_id]
-        return []
 
 
 DEFAULT_STAGES = [V2StageConfig(label="Round", num_episodes=1)]
@@ -293,7 +276,6 @@ class SubmissionPlacementContext(BaseModel):
     policy_version_id: UUID
     player_id: PlayerId
     env_config_id: UUID
-    game_engine: str
     num_agents: int
 
 
@@ -379,17 +361,6 @@ def _current_schedule_slot(now: datetime, config: RoundSchedulingConfig) -> date
     minute_index = int(now.timestamp() // 60)
     slot_index = minute_index - (minute_index % config.schedule_interval_minutes)
     return datetime.fromtimestamp(slot_index * 60, UTC)
-
-
-def _scheduled_env_config_id(
-    config: RoundSchedulingConfig,
-    *,
-    division: DivisionSnapshot,
-    schedule_slot: datetime,
-) -> UUID:
-    env_config_ids = config.env_config_ids()
-    slot_index = int(schedule_slot.timestamp() // (config.schedule_interval_minutes * 60))
-    return env_config_ids[(slot_index + division.level - 1) % len(env_config_ids)]
 
 
 def _round_structure_description(stages: list[V2StageConfig] | None) -> str:
@@ -561,18 +532,12 @@ class Commissioner(ABC):
     def on_round_completed(self, ctx: OnRoundCompletedContext) -> OnRoundCompletedResult: ...
 
     def plan_submission_placement_pool(self, ctx: SubmissionPlacementContext) -> PoolPlan | None:
-        if ctx.game_engine != "coworld":
-            return None
-
         config = RoundSchedulingConfig.model_validate(ctx.league.commissioner_config or {})
         return PoolPlan(
             label="Placement dry run",
             pool_type=PLACEMENT_DRY_RUN_POOL_TYPE,
-            mod_id=config.default_mod_id,
             env_config_id=ctx.env_config_id,
             config=SubmissionPlacementPoolConfig(
-                mod_id=config.default_mod_id,
-                env_config_id=ctx.env_config_id,
                 seed=config.default_seed,
                 num_episodes=1,
                 assignments=[0] * ctx.num_agents,
@@ -589,6 +554,8 @@ class Commissioner(ABC):
         league: League,
         division: Division,
         league_memberships: list[LeaguePolicyMembership],
+        env_config_id: UUID,
+        num_agents: int,
     ) -> list[PoolPlan]:
         config = V2RoundConfig.model_validate(round_row.round_config)
         stages = config.stages or DEFAULT_STAGES
@@ -597,11 +564,8 @@ class Commissioner(ABC):
             PoolPlan(
                 label=stage.label,
                 pool_type="elimination" if stage.top_k else "arena",
-                mod_id=config.mod_id,
-                env_config_id=config.env_config_id,
+                env_config_id=env_config_id,
                 config=PoolConfig(
-                    mod_id=config.mod_id,
-                    env_config_id=config.env_config_id,
                     seed=config.seed,
                     num_episodes=stage.num_episodes,
                     min_episodes_per_entrant=stage.min_episodes_per_entrant,
@@ -680,10 +644,9 @@ class Commissioner(ABC):
         *,
         pool: PolicyPool,
         entries: list[PolicyPoolEntry],
-        env_config: MettagridEnvConfig,
+        num_agents: int,
     ) -> list[EpisodeRequestPlan]:
         config = PoolConfig.model_validate(pool.config)
-        num_agents = env_config.effective_num_agents()
 
         if pool.pool_type == PLACEMENT_DRY_RUN_POOL_TYPE:
             placement_config = SubmissionPlacementPoolConfig.model_validate(pool.config)
@@ -979,9 +942,8 @@ class RandomSchedulingMixin:
             "stages": [{"label": "Round", "num_episodes": 1}],
         }
 
-    Reads env_config ids from ``commissioner_config``. ``default_mod_id`` is
-    still carried for mod-backed leagues, but coworld-backed leagues schedule
-    directly against env configs.
+    The pipeline resolves the league's Coworld to the latest uploaded manifest
+    and default variant when it writes the round.
     """
 
     def describe_division(self, ctx: DivisionDescriptionContext) -> DivisionCommissionerDescriptionPublic:
@@ -1008,8 +970,6 @@ class RandomSchedulingMixin:
 
     def schedule_rounds(self, ctx: ScheduleContext) -> list[RoundSpec]:
         config = RoundSchedulingConfig.model_validate(ctx.league.commissioner_config or {})
-        if not config.env_config_ids():
-            return []
 
         now = datetime.now(UTC)
         current_slot = _current_schedule_slot(now, config)
@@ -1033,12 +993,6 @@ class RandomSchedulingMixin:
                 RoundSpec(
                     division_id=division.id,
                     round_config=V2RoundConfig(
-                        mod_id=config.default_mod_id,
-                        env_config_id=_scheduled_env_config_id(
-                            config,
-                            division=division,
-                            schedule_slot=current_slot,
-                        ),
                         seed=config.default_seed,
                         stages=config.stages,
                     ),
@@ -1100,24 +1054,13 @@ class TopKWinnerSchedulingMixin(LinearDivisionMixin):
         if len(top_k_pvids) < 2:
             return OnRoundCompletedResult()
 
-        default_mod_id = config.get("default_mod_id")
-        default_env_config_id = config.get("default_env_config_id")
         default_execution_backend = RoundSchedulingConfig.model_validate(config).effective_execution_backend()
-
-        if not default_env_config_id:
-            return OnRoundCompletedResult()
 
         return OnRoundCompletedResult(
             follow_up_rounds=[
                 RoundSpec(
                     division_id=ctx.division.id,
                     round_config=V2RoundConfig(
-                        mod_id=default_mod_id,
-                        env_config_id=(
-                            UUID(default_env_config_id)
-                            if isinstance(default_env_config_id, str)
-                            else default_env_config_id
-                        ),
                         seed=0,
                         entrant_policy_version_ids=top_k_pvids,
                     ),

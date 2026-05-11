@@ -2028,8 +2028,7 @@ export interface paths {
     /** List Episode Requests */
     get: operations["list_episode_requests_v2_episode_requests_get"];
     put?: never;
-    /** Submit Episode Request */
-    post: operations["submit_episode_request_v2_episode_requests_post"];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -3621,6 +3620,8 @@ export interface components {
        * @default false
        */
       hidden: boolean;
+      /** Disabled At */
+      disabled_at?: string | null;
       /** Notes */
       notes?: string | null;
       /** Id */
@@ -5641,26 +5642,6 @@ export interface components {
       level: number;
       /** Description */
       description?: string | null;
-      /** Notes */
-      notes?: string | null;
-    };
-    /** V2CreateEpisodeRequestRequest */
-    V2CreateEpisodeRequestRequest: {
-      /** Mod Id */
-      mod_id: string;
-      /** Policy Version Ids */
-      policy_version_ids: string[];
-      /** Assignments */
-      assignments?: number[] | null;
-      /** Requested Seed */
-      requested_seed?: number | null;
-      /**
-       * Num Episodes
-       * @default 1
-       */
-      num_episodes: number;
-      /** Max Steps */
-      max_steps?: number | null;
       /** Notes */
       notes?: string | null;
     };
@@ -10157,39 +10138,6 @@ export interface operations {
       cookie?: never;
     };
     requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["V2EpisodeRequestRow"][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  submit_episode_request_v2_episode_requests_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["V2CreateEpisodeRequestRequest"];
-      };
-    };
     responses: {
       /** @description Successful Response */
       200: {
