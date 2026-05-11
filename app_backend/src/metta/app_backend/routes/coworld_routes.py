@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import text
 from sqlmodel import col, select
 
-from metta.app_backend.auth import AuthContext, no_auth, require_auth
+from metta.app_backend.auth import AuthContext, can_access_team_routes, no_auth, require_auth
 from metta.app_backend.coworld.manifest_images import resolve_coworld_manifest, validate_stored_coworld_manifest_images
 from metta.app_backend.database import db_session
 from metta.app_backend.job_runner.dispatcher import (
@@ -100,16 +100,19 @@ def create_coworld_router() -> APIRouter:
     async def list_coworlds(
         limit: int = Query(default=200, ge=1, le=500),
         offset: int = Query(default=0, ge=0),
+        mine: bool = Query(default=False),
         user: AuthContext = SUBMITTER_AUTH,
     ) -> list[CoworldPublic]:
         async with db_session(read_only=True) as session:
-            result = await session.execute(
+            stmt = (
                 select(Coworld)
-                .where(col(Coworld.user_id) == user.id)
                 .order_by(col(Coworld.created_at).desc(), col(Coworld.name).asc(), col(Coworld.version).asc())
                 .offset(offset)
                 .limit(limit)
             )
+            if mine or not can_access_team_routes(user):
+                stmt = stmt.where(col(Coworld.user_id) == user.id)
+            result = await session.execute(stmt)
             rows = result.scalars().all()
         return [CoworldPublic.model_validate(row) for row in rows]
 

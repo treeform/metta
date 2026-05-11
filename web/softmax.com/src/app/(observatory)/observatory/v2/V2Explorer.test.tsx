@@ -235,121 +235,85 @@ const COWORLD_POLICY_UPLOADS = [
   })),
 ];
 
+const COWORLD_IMAGE_UPLOADS = [
+  {
+    id: "img_123",
+    name: "paintarena-game",
+    version: 1,
+    client_hash: "sha256:client",
+    status: "ready",
+    image_digest: "sha256:image",
+    public_image_uri: "public.example.com/paintarena@sha256:image",
+  },
+];
+
+const COWORLD_LEAGUE = {
+  id: "league-coworld",
+  name: "Paintarena Daily",
+  slug: "paintarena-daily",
+  game: { id: "game-1", name: "Paintarena", slug: "paintarena" },
+  mod: null,
+  coworld_name: "paintarena",
+  description: null,
+  commissioner_key: "auto",
+  commissioner_config: null,
+  rules: null,
+  public: true,
+  hidden: false,
+  notes: null,
+  created_at: "2026-05-08T12:00:00Z",
+};
+
+const COWORLD_POLICY_MEMBERSHIPS = [
+  {
+    id: "membership-1",
+    division: { id: "division-1", name: "Bronze", level: 1 },
+    league: COWORLD_LEAGUE,
+    is_active: true,
+    is_champion: true,
+    player: { id: "player-1", name: "Painter" },
+    policy_version: {
+      id: "policy-version-1",
+      label: "paintbot:v3",
+      version: 3,
+      policy: { id: "policy-1", name: "paintbot" },
+    },
+    start_time: "2026-05-08T12:04:00Z",
+    created_at: "2026-05-08T12:04:00Z",
+  },
+];
+
 const COWORLD_RESPONSES = new Map<string, unknown>([
   ...FETCH_RESPONSES,
+  ["/api/observatory/v2/container_images?limit=200", COWORLD_IMAGE_UPLOADS],
   [
-    "/api/observatory/v2/container_images?limit=200",
-    [
-      {
-        id: "img_123",
-        name: "paintarena-game",
-        version: 1,
-        client_hash: "sha256:client",
-        status: "ready",
-        image_digest: "sha256:image",
-        public_image_uri: "public.example.com/paintarena@sha256:image",
-      },
-    ],
+    "/api/observatory/v2/container_images?limit=200&mine=true",
+    COWORLD_IMAGE_UPLOADS,
   ],
+  ["/api/observatory/v2/policy-versions?limit=200", COWORLD_POLICY_UPLOADS],
   [
     "/api/observatory/v2/policy-versions?limit=200&mine=true",
     COWORLD_POLICY_UPLOADS,
   ],
+  ["/api/observatory/v2/league-submissions?limit=200", []],
+  ["/api/observatory/v2/league-submissions?limit=200&mine=true", []],
   ["/api/observatory/v2/league-submissions?mine=true&limit=200", []],
-  [
-    "/api/observatory/v2/leagues",
-    [
-      {
-        id: "league-coworld",
-        name: "Paintarena Daily",
-        slug: "paintarena-daily",
-        game: { id: "game-1", name: "Paintarena", slug: "paintarena" },
-        mod: null,
-        coworld_name: "paintarena",
-        description: null,
-        commissioner_key: "auto",
-        commissioner_config: null,
-        rules: null,
-        public: true,
-        hidden: false,
-        notes: null,
-        created_at: "2026-05-08T12:00:00Z",
-      },
-    ],
-  ],
+  ["/api/observatory/v2/leagues", [COWORLD_LEAGUE]],
   [
     "/api/observatory/v2/league-policy-memberships?mine=true&limit=200",
-    [
-      {
-        id: "membership-1",
-        division: { id: "division-1", name: "Bronze", level: 1 },
-        league: {
-          id: "league-coworld",
-          name: "Paintarena Daily",
-          slug: "paintarena-daily",
-          game: { id: "game-1", name: "Paintarena", slug: "paintarena" },
-          mod: null,
-          coworld_name: "paintarena",
-          description: null,
-          commissioner_key: "auto",
-          commissioner_config: null,
-          rules: null,
-          public: true,
-          hidden: false,
-          notes: null,
-          created_at: "2026-05-08T12:00:00Z",
-        },
-        is_active: true,
-        is_champion: true,
-        player: { id: "player-1", name: "Painter" },
-        policy_version: {
-          id: "policy-version-1",
-          label: "paintbot:v3",
-          version: 3,
-          policy: { id: "policy-1", name: "paintbot" },
-        },
-        start_time: "2026-05-08T12:04:00Z",
-        created_at: "2026-05-08T12:04:00Z",
-      },
-    ],
+    COWORLD_POLICY_MEMBERSHIPS,
+  ],
+  ["/api/observatory/v2/league-policy-memberships", COWORLD_POLICY_MEMBERSHIPS],
+  [
+    "/api/observatory/v2/league-policy-memberships?limit=200",
+    COWORLD_POLICY_MEMBERSHIPS,
   ],
   [
-    "/api/observatory/v2/league-policy-memberships",
-    [
-      {
-        id: "membership-1",
-        division: { id: "division-1", name: "Bronze", level: 1 },
-        league: {
-          id: "league-coworld",
-          name: "Paintarena Daily",
-          slug: "paintarena-daily",
-          game: { id: "game-1", name: "Paintarena", slug: "paintarena" },
-          mod: null,
-          coworld_name: "paintarena",
-          description: null,
-          commissioner_key: "auto",
-          commissioner_config: null,
-          rules: null,
-          public: true,
-          hidden: false,
-          notes: null,
-          created_at: "2026-05-08T12:00:00Z",
-        },
-        is_active: true,
-        is_champion: true,
-        player: { id: "player-1", name: "Painter" },
-        policy_version: {
-          id: "policy-version-1",
-          label: "paintbot:v3",
-          version: 3,
-          policy: { id: "policy-1", name: "paintbot" },
-        },
-        start_time: "2026-05-08T12:04:00Z",
-        created_at: "2026-05-08T12:04:00Z",
-      },
-    ],
+    "/api/observatory/v2/league-policy-memberships?limit=200&mine=true",
+    COWORLD_POLICY_MEMBERSHIPS,
   ],
   ["/api/observatory/v2/coworlds?limit=200", [COWORLD_RESPONSE]],
+  ["/api/observatory/v2/coworlds?limit=200&mine=true", [COWORLD_RESPONSE]],
   ["/api/observatory/v2/coworlds/cow_123", COWORLD_DETAIL_RESPONSE],
 ]);
 
@@ -596,7 +560,7 @@ describe("V2Explorer", () => {
       "You",
       "Leagues",
       "XP Requests",
-      "Your uploads",
+      "Uploads",
       "Overview",
       "Relationship Map",
     ]);
@@ -646,19 +610,29 @@ describe("V2Explorer", () => {
     renderExplorer(false);
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(8));
-    fireEvent.click(screen.getByRole("button", { name: /Your uploads/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Uploads/ }));
 
     await waitFor(() =>
       expect(
         screen.getByRole("link", { name: /paintarena:0.1.0/ }),
       ).toBeTruthy(),
     );
-    expect(fetchMock).toHaveBeenCalledTimes(11);
+    expect(fetchMock).toHaveBeenCalledTimes(13);
     const uploadSectionHeadings = screen
       .getAllByRole("heading")
       .map((heading) => heading.textContent)
-      .filter((text) => ["Worlds", "Policies", "Images"].includes(text ?? ""));
-    expect(uploadSectionHeadings).toEqual(["Worlds", "Policies", "Images"]);
+      .filter((text) =>
+        ["Coworlds", "Policies", "Images"].includes(text ?? ""),
+      );
+    expect(uploadSectionHeadings).toEqual(["Coworlds", "Policies", "Images"]);
+    expect(
+      screen.getByRole("button", { name: "All" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(
+      screen
+        .getByRole("button", { name: "Yours" })
+        .getAttribute("aria-pressed"),
+    ).toBe("false");
     expect(screen.getAllByText("Paintarena Daily").length).toBeGreaterThan(0);
     expect(screen.getByText("Champion")).toBeTruthy();
     expect(screen.getByText("paintbot:v3")).toBeTruthy();
@@ -689,6 +663,15 @@ describe("V2Explorer", () => {
     expect(screen.getByText("Page 2 of 2")).toBeTruthy();
     expect(screen.getByText("extra-policy-10:v10")).toBeTruthy();
     expect(screen.queryByText("paintbot:v3")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Yours" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(18));
+    expect(
+      screen
+        .getByRole("button", { name: "Yours" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(screen.getByText("Page 1 of 2")).toBeTruthy();
   });
 
   it("renders a public Coworld detail without loading private explorer data", async () => {

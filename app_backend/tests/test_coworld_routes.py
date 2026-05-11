@@ -295,6 +295,46 @@ async def test_coworld_list_returns_owned_worlds_newest_first_with_pagination(
     assert [row["id"] for row in second_page.json()] == [old.coworld_id]
 
 
+async def test_coworld_list_returns_all_worlds_for_softmax_team_by_default(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+) -> None:
+    created_at = datetime(2026, 5, 8, tzinfo=UTC)
+    regular = await _insert_coworld(
+        user_id="regular@example.com",
+        name="regular-world",
+        created_at=created_at,
+    )
+    softmax = await _insert_coworld(
+        user_id="debug_user_id",
+        name="softmax-world",
+        created_at=created_at + timedelta(minutes=1),
+    )
+    other = await _insert_coworld(
+        user_id="other@example.com",
+        name="other-world",
+        created_at=created_at + timedelta(minutes=2),
+    )
+
+    response = test_client.get("/v2/coworlds?limit=10", headers=softmax_headers)
+
+    assert response.status_code == 200
+    assert [row["id"] for row in response.json()] == [other.coworld_id, softmax.coworld_id, regular.coworld_id]
+
+
+async def test_coworld_list_mine_filters_softmax_team_to_owned_worlds(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+) -> None:
+    await _insert_coworld(user_id="other@example.com", name="other-world")
+    softmax = await _insert_coworld(user_id="debug_user_id", name="softmax-world")
+
+    response = test_client.get("/v2/coworlds?mine=true", headers=softmax_headers)
+
+    assert response.status_code == 200
+    assert [row["id"] for row in response.json()] == [softmax.coworld_id]
+
+
 async def test_coworld_detail_returns_owned_world(
     test_client: TestClient,
     regular_headers: dict[str, str],

@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
 from sqlmodel import col
 
-from metta.app_backend.auth import AuthContext, require_auth
+from metta.app_backend.auth import AuthContext, can_access_team_routes, require_auth
 from metta.app_backend.database import db_session
 from metta.app_backend.job_runner.config import get_dispatch_config
 from metta.app_backend.models.container_images import ContainerImage, ContainerImageId, ContainerImageStatus
@@ -286,12 +286,12 @@ def create_container_image_router() -> APIRouter:
     async def list_container_images(
         limit: int = Query(default=200, ge=1, le=500),
         offset: int = Query(default=0, ge=0),
+        mine: bool = Query(default=False),
         user: AuthContext = SUBMITTER_AUTH,
     ) -> list[ContainerImageResponse]:
         async with db_session(read_only=True) as session:
-            result = await session.execute(
+            stmt = (
                 select(ContainerImage)
-                .where(col(ContainerImage.user_id) == user.id)
                 .order_by(
                     col(ContainerImage.created_at).desc(),
                     col(ContainerImage.name).asc(),
@@ -300,6 +300,9 @@ def create_container_image_router() -> APIRouter:
                 .offset(offset)
                 .limit(limit)
             )
+            if mine or not can_access_team_routes(user):
+                stmt = stmt.where(col(ContainerImage.user_id) == user.id)
+            result = await session.execute(stmt)
             rows = result.scalars().all()
         return [_container_image_response(image) for image in rows]
 

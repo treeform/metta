@@ -28,7 +28,7 @@ import { EpisodeRequestsList } from "./lists/EpisodeRequestsList";
 import { LeaguesList } from "./lists/LeaguesList";
 import { RoundsList } from "./lists/RoundsList";
 import { SubmissionsList } from "./lists/SubmissionsList";
-import { YourUploadsTab } from "./lists/YourUploadsTab";
+import { UploadsTab } from "./lists/UploadsTab";
 import { OverviewPage } from "./OverviewPage";
 import { RelationshipMap } from "./RelationshipMap";
 import type { DetailView, TabKey, V2ExplorerData } from "./types";
@@ -221,13 +221,13 @@ const TABS: TabConfig[] = [
   },
   {
     key: "uploads",
-    label: "Your uploads",
-    titleLabel: "Your uploads",
+    label: "Uploads",
+    titleLabel: "Uploads",
     icon: "worlds",
     inNav: true,
     navPosition: "top",
-    component: YourUploadsTab,
-    subtitle: () => "Images, worlds, and policies uploaded from the CLI",
+    component: UploadsTab,
+    subtitle: () => "Images, coworlds, and policies uploaded from the CLI",
   },
   {
     key: "relationship-map",

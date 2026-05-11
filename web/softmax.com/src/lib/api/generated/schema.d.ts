@@ -4676,6 +4676,7 @@ export interface operations {
       query?: {
         limit?: number;
         offset?: number;
+        mine?: boolean;
       };
       header?: never;
       path?: never;
@@ -4805,6 +4806,7 @@ export interface operations {
       query?: {
         limit?: number;
         offset?: number;
+        mine?: boolean;
       };
       header?: never;
       path?: never;

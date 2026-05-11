@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
+import clsx from "clsx";
 
 import { CopyCodeBlock } from "@observatory/components/CopyCodeBlock";
 import {
@@ -15,7 +16,9 @@ import {
 import type {
   ContainerImageResponse,
   CoworldPublic,
+  LeaguePolicyMembershipPublic,
   LeaguePublic,
+  LeagueSubmissionPublic,
   V2PolicyVersionRow,
 } from "@observatory/lib/api";
 
@@ -30,17 +33,69 @@ import { useAsync } from "../hooks/useAsync";
 import { useV2Explorer } from "../V2ExplorerContext";
 
 const POLICY_PAGE_SIZE = 10;
+const UPLOAD_SCOPES = [
+  { key: "all", label: "All" },
+  { key: "mine", label: "Yours" },
+] as const;
+
+type UploadScope = (typeof UPLOAD_SCOPES)[number]["key"];
 
 type UploadsData = {
   images: ContainerImageResponse[];
   coworlds: CoworldPublic[];
   policies: V2PolicyVersionRow[];
+  submissions: LeagueSubmissionPublic[];
+  memberships: LeaguePolicyMembershipPublic[];
 };
 
 type LeagueAssociation = {
   name: string;
   champion: boolean;
 };
+
+function uploadListQuery(scope: UploadScope): string {
+  const params = new URLSearchParams({ limit: "200" });
+  if (scope === "mine") {
+    params.set("mine", "true");
+  }
+  return params.toString();
+}
+
+function UploadScopeFilter({
+  scope,
+  onScopeChange,
+}: {
+  scope: UploadScope;
+  onScopeChange: (scope: UploadScope) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Upload owner filter"
+      className="inline-flex rounded-[3px] border border-[var(--border)] bg-[var(--surface)] p-0.5"
+    >
+      {UPLOAD_SCOPES.map((option) => {
+        const active = scope === option.key;
+        return (
+          <button
+            key={option.key}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onScopeChange(option.key)}
+            className={clsx(
+              "rounded-[2px] px-3 py-1 text-[12px] font-semibold transition-colors",
+              active
+                ? "bg-[var(--cta)] text-[var(--cta-foreground)]"
+                : "text-[var(--fg-muted)] hover:bg-[var(--surface-alt)] hover:text-[var(--ink)]",
+            )}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 function UploadSection({
   title,
@@ -105,17 +160,31 @@ function leaguesForCoworld(
   );
 }
 
-export function YourUploadsTab() {
-  const { data: explorerData, myOverview } = useV2Explorer();
+export function UploadsTab() {
+  const { data: explorerData } = useV2Explorer();
+  const [uploadScope, setUploadScope] = useState<UploadScope>("all");
   const [policyPage, setPolicyPage] = useState(0);
+  const uploadsQuery = useMemo(
+    () => uploadListQuery(uploadScope),
+    [uploadScope],
+  );
   const uploadsState = useAsync<UploadsData>(async () => {
-    const [images, coworlds, policies] = await Promise.all([
-      apiGet<ContainerImageResponse[]>("/v2/container_images?limit=200"),
-      apiGet<CoworldPublic[]>("/v2/coworlds?limit=200"),
-      apiGet<V2PolicyVersionRow[]>("/v2/policy-versions?limit=200&mine=true"),
-    ]);
-    return { images, coworlds, policies };
-  }, []);
+    const [images, coworlds, policies, submissions, memberships] =
+      await Promise.all([
+        apiGet<ContainerImageResponse[]>(
+          `/v2/container_images?${uploadsQuery}`,
+        ),
+        apiGet<CoworldPublic[]>(`/v2/coworlds?${uploadsQuery}`),
+        apiGet<V2PolicyVersionRow[]>(`/v2/policy-versions?${uploadsQuery}`),
+        apiGet<LeagueSubmissionPublic[]>(
+          `/v2/league-submissions?${uploadsQuery}`,
+        ),
+        apiGet<LeaguePolicyMembershipPublic[]>(
+          `/v2/league-policy-memberships?${uploadsQuery}`,
+        ),
+      ]);
+    return { images, coworlds, policies, submissions, memberships };
+  }, [uploadsQuery]);
 
   const leaguesByCoworldName = useMemo(() => {
     const result = new Map<string, LeaguePublic[]>();
@@ -130,7 +199,7 @@ export function YourUploadsTab() {
 
   const policyLeagueNames = useMemo(() => {
     const result = new Map<string, LeagueAssociation[]>();
-    for (const membership of myOverview.data?.memberships ?? []) {
+    for (const membership of uploadsState.data?.memberships ?? []) {
       addLeagueAssociation(
         result,
         membership.policy_version.id,
@@ -138,7 +207,7 @@ export function YourUploadsTab() {
         membership.is_active && membership.is_champion,
       );
     }
-    for (const submission of myOverview.data?.submissions ?? []) {
+    for (const submission of uploadsState.data?.submissions ?? []) {
       addLeagueAssociation(
         result,
         submission.policy_version.id,
@@ -147,7 +216,7 @@ export function YourUploadsTab() {
       );
     }
     return result;
-  }, [myOverview.data?.memberships, myOverview.data?.submissions]);
+  }, [uploadsState.data?.memberships, uploadsState.data?.submissions]);
 
   if (uploadsState.loading) {
     return (
@@ -168,6 +237,8 @@ export function YourUploadsTab() {
     images: [],
     coworlds: [],
     policies: [],
+    submissions: [],
+    memberships: [],
   };
   const policyPageCount = Math.max(
     1,
@@ -181,16 +252,26 @@ export function YourUploadsTab() {
 
   return (
     <div className="space-y-5">
-      <UploadSection title="Worlds" command={COWORLD_UPLOAD_COMMAND}>
+      <div className="flex justify-end">
+        <UploadScopeFilter
+          scope={uploadScope}
+          onScopeChange={(nextScope) => {
+            setUploadScope(nextScope);
+            setPolicyPage(0);
+          }}
+        />
+      </div>
+
+      <UploadSection title="Coworlds" command={COWORLD_UPLOAD_COMMAND}>
         <Table theme="light">
           <TableHeader>
-            <TH>World</TH>
+            <TH>Coworld</TH>
             <TH>Leagues</TH>
             <TH>Uploaded</TH>
           </TableHeader>
           <TableBody>
             {uploads.coworlds.length === 0 ? (
-              <EmptyTableRow colSpan={3} message="No worlds uploaded yet." />
+              <EmptyTableRow colSpan={3} message="No coworlds uploaded yet." />
             ) : (
               uploads.coworlds.map((coworld) => {
                 const manifest = coworldManifest(coworld);

@@ -151,7 +151,7 @@ export function CoworldDetail({
       <DetailHeader
         breadcrumbs={[
           {
-            label: "Your uploads",
+            label: "Uploads",
             onClick: onBackToUploads,
           },
           { label: `${coworld.name}:${coworld.version}` },

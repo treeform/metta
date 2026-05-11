@@ -127,6 +127,53 @@ async def test_container_image_list_returns_owned_images_newest_first(
     assert [row["id"] for row in response.json()] == [newest.container_image_id, old.container_image_id]
 
 
+async def test_container_image_list_returns_all_images_for_softmax_team_by_default(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+) -> None:
+    created_at = datetime(2026, 5, 8, tzinfo=UTC)
+    regular = await _insert_container_image(
+        user_id="regular@example.com",
+        name="regular-runtime",
+        version=1,
+        created_at=created_at,
+    )
+    softmax = await _insert_container_image(
+        user_id="debug_user_id",
+        name="softmax-runtime",
+        version=1,
+        created_at=created_at.replace(minute=1),
+    )
+    other = await _insert_container_image(
+        user_id="other@example.com",
+        name="other-runtime",
+        version=1,
+        created_at=created_at.replace(minute=2),
+    )
+
+    response = test_client.get("/v2/container_images?limit=10", headers=softmax_headers)
+
+    assert response.status_code == 200
+    assert [row["id"] for row in response.json()] == [
+        other.container_image_id,
+        softmax.container_image_id,
+        regular.container_image_id,
+    ]
+
+
+async def test_container_image_list_mine_filters_softmax_team_to_owned_images(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+) -> None:
+    await _insert_container_image(user_id="other@example.com", name="other-runtime", version=1)
+    softmax = await _insert_container_image(user_id="debug_user_id", name="softmax-runtime", version=1)
+
+    response = test_client.get("/v2/container_images?mine=true", headers=softmax_headers)
+
+    assert response.status_code == 200
+    assert [row["id"] for row in response.json()] == [softmax.container_image_id]
+
+
 async def test_container_image_detail_is_scoped_to_authenticated_user(
     test_client: TestClient,
     regular_headers: dict[str, str],
