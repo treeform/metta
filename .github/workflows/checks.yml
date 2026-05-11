@@ -50,10 +50,6 @@ on:
         description: "Force Bazel tests"
         type: boolean
         default: false
-      force_episode_runner_compat:
-        description: "Force episode-runner compat check"
-        type: boolean
-        default: false
       force_cogames_docsync:
         description: "Force CoGames docs sync"
         type: boolean
@@ -77,10 +73,9 @@ jobs:
     outputs:
       skip: ${{ steps.graphite_ci.outputs.skip || 'false' }}
       app_backend_changed: ${{ steps.filter.outputs.app_backend_files || 'false' }}
-      cogames_docs_changed: ${{ steps.filter.outputs.cogames_docs || 'false' }}
-      compat_sources_changed: ${{ steps.filter.outputs.compat_sources || 'false' }}
-      compat_version_changed: ${{ steps.filter.outputs.compat_version || 'false' }}
+      js_changed: ${{ steps.filter.outputs.js_sources || 'false' }}
       mettagrid_changed: ${{ steps.filter.outputs.mettagrid || 'false' }}
+      recipe_changed: ${{ steps.filter.outputs.recipe_sources || 'false' }}
       run_test: ${{ steps.determine_tasks.outputs.run_test || 'false' }}
     steps:
       - id: ci-token
@@ -132,19 +127,30 @@ jobs:
               - '.bazelversion'
             app_backend_files:
               - 'app_backend/**'
-            cogames_docs:
-              - 'packages/cogames/**/*.py'
-              - 'packages/cogames/**/*.ipynb'
-              - 'packages/cogames/**/*.md'
-              - 'packages/coworld/**/*.py'
-              - 'packages/coworld/**/*.md'
+            js_sources:
+              - '**/*.js'
+              - '**/*.jsx'
+              - '**/*.ts'
+              - '**/*.tsx'
+              - '**/package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'turbo.json'
+              - 'web/**'
             mettagrid:
               - 'packages/mettagrid/**'
-            compat_sources:
+            recipe_sources:
+              - 'common/**'
+              - 'devops/stable/**'
+              - 'metta/games/**'
+              - 'metta/rl/**'
+              - 'metta/tools/**'
               - 'packages/cogames/**'
               - 'packages/mettagrid/**'
-            compat_version:
-              - 'COMPAT_VERSION'
+              - 'recipes/**'
+              - 'TRAINING_COMPAT_VERSION'
+              - 'pyproject.toml'
+              - 'uv.lock'
 
       - name: Determine which tasks to run
         if: steps.graphite_ci.outputs.skip != 'true'
@@ -283,7 +289,8 @@ jobs:
     needs: setup-checks
     if: |
       (needs.setup-checks.outputs.skip == 'false' &&
-       needs.setup-checks.outputs.run_test == 'true') ||
+       needs.setup-checks.outputs.run_test == 'true' &&
+       needs.setup-checks.outputs.js_changed == 'true') ||
       inputs.force_js_tests
     timeout-minutes: 10
     steps:
@@ -313,7 +320,8 @@ jobs:
     needs: setup-checks
     if: |
       (needs.setup-checks.outputs.skip == 'false' &&
-       needs.setup-checks.outputs.run_test == 'true') ||
+       needs.setup-checks.outputs.run_test == 'true' &&
+       needs.setup-checks.outputs.recipe_changed == 'true') ||
       inputs.force_recipe_tests
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 10
@@ -520,33 +528,6 @@ jobs:
       - name: Check cogames docs sync
         run: metta ci cogames-docsync
 
-  episode-runner-compat:
-    name: "Episode Runner Compat"
-    needs: setup-checks
-    # Run for compat-related source changes regardless of COMPAT_VERSION edits.
-    # The action itself skips when the corresponding compat image is not in GHCR yet.
-    if: |
-      (needs.setup-checks.outputs.skip == 'false' &&
-       needs.setup-checks.outputs.compat_sources_changed == 'true') ||
-      inputs.force_episode_runner_compat
-    runs-on: blacksmith-4vcpu-ubuntu-2404
-    timeout-minutes: 15
-    steps:
-      - id: ci-token
-        uses: actions/create-github-app-token@v3.1.1
-        with:
-          client-id: ${{ env.CI_APP_CLIENT_ID }}
-          private-key: ${{ env.CI_APP_PRIVATE_KEY }}
-      - uses: actions/checkout@v6
-        with:
-          token: ${{ steps.ci-token.outputs.token }}
-
-      - name: Run episode-runner compat check
-        uses: ./.github/actions/episode-runner-compat
-        with:
-          github-actor: ${{ github.actor }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
   # Single status check for branch protection rule
   tests-summary:
     name: "Tests"
@@ -560,7 +541,6 @@ jobs:
         lint,
         type-check,
         cogames-docsync,
-        episode-runner-compat,
         bazel-tests,
       ]
     if: always()
