@@ -1,0 +1,23 @@
+load("@rules_python//python:defs.bzl", "py_library")
+
+# Local source for metta-cli-lint. The package contributes to the
+# `metta.setup.tools.lint` namespace; metta/setup are PEP 420 namespace
+# packages with no __init__.py, so multiple workspace members can extend
+# `metta.setup.*` without colliding.
+#
+# BUILD targets live above the python source tree to keep wheels clean —
+# see common/BUILD.bazel for the rationale.
+py_library(
+    name = "metta_cli_lint",
+    srcs = glob(["src/metta/setup/tools/lint/**/*.py"]),
+    imports = ["src"],  # so `import metta.setup.tools.lint` resolves
+    visibility = ["//visibility:public"],
+    deps = [
+        # Mirrors packages/metta-cli-lint/pyproject.toml [project.dependencies].
+        # ruff/pyright/cpplint/import-linter/mypy are invoked as subprocesses
+        # and don't need to be bazel deps for the library to load.
+        "@pyenv//:typer",
+        "@pyenv//:rich",
+        "@pyenv//:pydantic",
+    ],
+)

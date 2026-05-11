@@ -33,11 +33,16 @@ _SP = "pyenv/lib/python3.12/site-packages/"
 _MEMBERS = [
     "app_backend",
     "common",
+    "external-envs/popgym",
     "packages/cogames",
     "packages/gitta",
+    "packages/metta-cli-lint",
     "packages/mettagrid",
     "packages/pufferlib-core",
     "packages/softmax-cli",
+    "packages/softmax-common",
+    "packages/wt",
+    "replay_analysis",
 ]
 
 def _fmt(items):

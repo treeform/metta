@@ -1,0 +1,16 @@
+load("@rules_python//python:defs.bzl", "py_library")
+
+# Local source for softmax-wt. BUILD targets live above the python source
+# tree to keep wheels clean — see common/BUILD.bazel for the rationale.
+py_library(
+    name = "softmaxwt",
+    srcs = glob(["src/softmaxwt/**/*.py"]),
+    imports = ["src"],  # so `import softmaxwt` resolves
+    visibility = ["//visibility:public"],
+    deps = [
+        # Mirrors packages/wt/pyproject.toml [project.dependencies]; rich is
+        # imported directly by softmaxwt and pulled in transitively via typer.
+        "@pyenv//:typer",
+        "@pyenv//:rich",
+    ],
+)

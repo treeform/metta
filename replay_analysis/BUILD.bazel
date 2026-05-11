@@ -1,0 +1,21 @@
+load("@rules_python//python:defs.bzl", "py_library")
+
+# Local source for metta-replay-analysis. The package contributes to the
+# `metta.replay_analysis` PEP 420 namespace; multiple workspace members
+# extend `metta.*` so there is no __init__.py at the namespace level.
+#
+# BUILD targets live above the python source tree to keep wheels clean —
+# see common/BUILD.bazel for the rationale.
+py_library(
+    name = "replay_analysis",
+    srcs = glob(["src/metta/replay_analysis/**/*.py"]),
+    data = glob(["src/metta/replay_analysis/py.typed"], allow_empty = True),
+    imports = ["src"],  # so `import metta.replay_analysis` resolves
+    visibility = ["//visibility:public"],
+    deps = [
+        # Mirrors replay_analysis/pyproject.toml [project.dependencies].
+        "@pyenv//:anthropic",
+        "@pyenv//:httpx",
+        "@pyenv//:pydantic",
+    ],
+)

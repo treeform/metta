@@ -597,6 +597,18 @@
             metta-common = [ ];
             pufferlib-core = [ ];
             softmax-cli = [ ];
+            # Workspace members with bazel coverage that aren't pulled in by
+            # any of the [test] extras above. Listing them surfaces their
+            # runtime deps in @pyenv so the bazel py_library targets can
+            # resolve them. doxascope is intentionally absent: it's missing
+            # from uv.lock (uv lock currently fails because of unrelated
+            # workspace state) and pulls in pandas/sklearn/matplotlib that
+            # aren't otherwise needed — bring it in once uv.lock is fixed.
+            metta-cli-lint = [ ];
+            metta-popgym = [ ];
+            metta-replay-analysis = [ ];
+            softmax-common = [ ];
+            softmax-wt = [ ];
           };
         }
       );

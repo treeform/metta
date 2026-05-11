@@ -1,0 +1,23 @@
+load("@rules_python//python:defs.bzl", "py_library")
+
+# Local source for metta-popgym. The package contributes to the
+# `external_envs.popgym` PEP 420 namespace; other workspace members can
+# extend `external_envs.*` without a top-level __init__.py.
+#
+# BUILD targets live above the python source tree to keep wheels clean —
+# see common/BUILD.bazel for the rationale.
+py_library(
+    name = "popgym",
+    srcs = glob(["src/external_envs/popgym/**/*.py"]),
+    data = glob(["src/external_envs/popgym/py.typed"], allow_empty = True),
+    imports = ["src"],  # so `import external_envs.popgym` resolves
+    visibility = ["//visibility:public"],
+    deps = [
+        "//packages/pufferlib-core:pufferlib",
+        # Mirrors external-envs/popgym/pyproject.toml [project.dependencies].
+        "@pyenv//:numpy",
+        # popgym imports compiled extensions from pufferlib-core's wheel
+        # (e.g. pufferlib._C); only the venv copy has those.
+        "@pyenv//:pufferlib_core",
+    ],
+)

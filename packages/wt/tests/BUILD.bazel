@@ -1,0 +1,49 @@
+load("//tools:pytest.bzl", "pytest_test")
+
+# Every test file under packages/wt/tests/ exposed as its own pytest_test.
+# conftest.py + the per-subdir __init__.py travel with each target so pytest
+# fixtures resolve the same way as `metta pytest`.
+_TEST_FILES = glob(
+    ["**/test_*.py"],
+    allow_empty = False,
+)
+
+# Tests under tests/commands/ shell out to the installed `wt` console
+# script via subprocess (see softmaxwt.test_support.helpers.wt_run). The
+# bazel runfiles tree doesn't put `wt` on PATH, so they can't run
+# hermetically without first wiring a py_binary for the CLI and teaching
+# the helper to find it. Tagged `manual` so they're still buildable +
+# explicitly runnable (`bazel test //packages/wt/tests:<name>`) but
+# excluded from `//...` expansions until that lands.
+_NEEDS_INSTALLED_CLI = [
+    "commands_test_attach",
+    "commands_test_create",
+    "commands_test_destroy",
+    "commands_test_ls",
+]
+
+_SHARED_SRCS = ["conftest.py"] + glob(["**/__init__.py"], allow_empty = True)
+
+[
+    pytest_test(
+        name = test_file.removesuffix(".py").replace("/", "_"),
+        srcs = [test_file] + _SHARED_SRCS,
+        args = [
+            "--rootdir=packages/wt/tests",
+            "--confcutdir=packages/wt/tests",
+            "--import-mode=importlib",
+            "-p",
+            "no:importnb",
+            "-o",
+            "addopts=",
+            "-o",
+            "pythonpath=",
+        ],
+        tags = ["manual"] if test_file.removesuffix(".py").replace("/", "_") in _NEEDS_INSTALLED_CLI else [],
+        deps = [
+            "//packages/wt:softmaxwt",
+            "@pyenv//:pytest",
+        ],
+    )
+    for test_file in _TEST_FILES
+]

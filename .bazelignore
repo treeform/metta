@@ -1,5 +1,5 @@
-# Directories excluded from Bazel's //... expansion.
-# Only packages/, common/, and nix/ contain Bazel targets.
+# Directories excluded from Bazel's //... expansion. As workspace members
+# get bazel coverage they get removed from this list.
 .sandbox-root
 # packages/mettagrid/ is its own bzlmod module via local_path_override (see
 # root MODULE.bazel) — reach its targets through @mettagrid//... only, so
@@ -31,8 +31,11 @@ demos
 devops
 diagnose
 docs
-external-envs
 gastown
+# mcp_servers/pr_similarity imports `metta.tools.pr_similarity` from the
+# root metta tree (also bazel-ignored) and pulls in google-genai which
+# isn't yet in the pyenv composition. Bring it into bazel together with
+# the metta/ tree.
 mcp_servers
 metta
 metta.egg-info
@@ -42,7 +45,6 @@ pantheon
 profile
 proto
 recipes
-replay_analysis
 scripts
 skills
 softmax
