@@ -17,6 +17,7 @@ import type { CoworldUploadResponse } from "@observatory/lib/api";
 import { DetailHeader } from "../components/DetailHeader";
 import {
   COWORLD_ROLE_KEYS,
+  type CoworldDoc,
   coworldPlayCommand,
   coworldManifest,
   formatBytes,
@@ -91,6 +92,23 @@ function ManifestBlock({ manifest }: { manifest: Record<string, unknown> }) {
   );
 }
 
+function ProtocolDocValue({ doc }: { doc: CoworldDoc }) {
+  if (doc.type === "text") {
+    return <span className="whitespace-pre-wrap">{doc.value}</span>;
+  }
+
+  return (
+    <a
+      className="text-[var(--accent-strong)] underline underline-offset-2"
+      href={doc.value}
+      rel="noopener noreferrer"
+      target="_blank"
+    >
+      {doc.value}
+    </a>
+  );
+}
+
 export function CoworldDetail({
   coworldId,
   onBackToUploads,
@@ -160,9 +178,13 @@ export function CoworldDetail({
           <dt className="text-[var(--fg-muted)]">Size</dt>
           <dd>{formatBytes(coworld.size_bytes)}</dd>
           <dt className="text-[var(--fg-muted)]">Player protocol</dt>
-          <dd className="break-all">{manifest.game.protocols.player}</dd>
+          <dd className="break-all">
+            <ProtocolDocValue doc={manifest.game.protocols.player} />
+          </dd>
           <dt className="text-[var(--fg-muted)]">Global protocol</dt>
-          <dd className="break-all">{manifest.game.protocols.global}</dd>
+          <dd className="break-all">
+            <ProtocolDocValue doc={manifest.game.protocols.global} />
+          </dd>
         </dl>
         <CopyCodeBlock
           code={coworldPlayCommand(coworld.id)}

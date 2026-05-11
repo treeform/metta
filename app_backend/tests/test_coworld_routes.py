@@ -221,6 +221,24 @@ async def test_coworld_upload_rejects_schema_invalid_manifest(
     assert response.status_code == 422
 
 
+async def test_coworld_upload_rejects_protocol_doc_paths(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    manifest = _manifest()
+    game = manifest["game"]
+    assert isinstance(game, dict)
+    game["protocols"] = {
+        "player": {"type": "uri", "value": "game/docs/player.md"},
+        "global": {"type": "uri", "value": "https://example.com/global.md"},
+    }
+
+    response = test_client.post("/v2/coworlds/upload", json={"manifest": manifest}, headers=regular_headers)
+
+    assert response.status_code == 422
+    assert "protocols" in response.text
+
+
 async def test_coworld_upload_rejects_oversized_manifest(
     test_client: TestClient,
     regular_headers: dict[str, str],
@@ -458,7 +476,7 @@ async def test_coworld_replay_proxy_forwards_http_to_replay_service(
 
     def _proxy_target(proxied_session_id, path: str, protocol: str):
         captured["target"] = (proxied_session_id, path, protocol)
-        return "https://cluster.example.com/proxy/replay", "/tmp/ca.crt", {"Authorization": "Bearer token"}
+        return f"https://cluster.example.com/proxy/{path}", "/tmp/ca.crt", {"Authorization": "Bearer token"}
 
     class FakeAsyncClient:
         def __init__(self, *, verify):
@@ -481,15 +499,15 @@ async def test_coworld_replay_proxy_forwards_http_to_replay_service(
     )
     monkeypatch.setattr("metta.app_backend.routes.coworld_routes.httpx.AsyncClient", FakeAsyncClient)
 
-    response = test_client.get(f"/v2/coworlds/replays/sessions/{session_id}/proxy/replay?speed=2")
+    response = test_client.get(f"/v2/coworlds/replays/sessions/{session_id}/proxy/clients/replay?speed=2")
 
     assert response.status_code == 200
     assert response.text == "<html>ok</html>"
     assert response.headers["content-type"] == "text/html"
-    assert captured["target"] == (session_id, "replay", "http")
+    assert captured["target"] == (session_id, "clients/replay", "http")
     assert captured["verify"] == "/tmp/ca.crt"
     assert captured["request"] == (
-        "https://cluster.example.com/proxy/replay?speed=2",
+        "https://cluster.example.com/proxy/clients/replay?speed=2",
         {"Authorization": "Bearer token"},
     )
 
@@ -505,7 +523,7 @@ async def test_coworld_replay_proxy_wait_timeout_returns_retryable_503(
         lambda _session_id: False,
     )
 
-    response = test_client.get(f"/v2/coworlds/replays/sessions/{session_id}/proxy/replay")
+    response = test_client.get(f"/v2/coworlds/replays/sessions/{session_id}/proxy/clients/replay")
 
     assert response.status_code == 503
     assert response.text == "Replay session is still starting"
@@ -558,7 +576,10 @@ def _manifest(name: str = "paintarena", version: str = "0.1.0") -> dict[str, obj
                 "required": ["scores"],
                 "properties": {"scores": {"type": "array", "items": {"type": "number"}}},
             },
-            "protocols": {"player": "https://example.com/player.md", "global": "https://example.com/global.md"},
+            "protocols": {
+                "player": {"type": "uri", "value": "https://example.com/player.md"},
+                "global": {"type": "uri", "value": "https://example.com/global.md"},
+            },
         },
         "player": [
             {

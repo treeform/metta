@@ -24,6 +24,10 @@ export type CoworldVariantSpec = {
   description: string;
 };
 
+export type CoworldDoc =
+  | { type: "text"; value: string }
+  | { type: "uri"; value: string };
+
 export type CoworldManifestView = {
   game: {
     name: string;
@@ -31,7 +35,7 @@ export type CoworldManifestView = {
     description: string;
     owner: string;
     runnable: RunnableSpec & { type: "game" };
-    protocols: { player: string; global: string };
+    protocols: { player: CoworldDoc; global: CoworldDoc };
   };
   player: CoworldRoleSpec[];
   variants: CoworldVariantSpec[];

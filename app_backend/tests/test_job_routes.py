@@ -504,7 +504,10 @@ class TestEpisodeJobRoutes:
                             },
                             "config_schema": {"type": "object"},
                             "results_schema": {"type": "object"},
-                            "protocols": {"player": "player docs", "global": "global docs"},
+                            "protocols": {
+                                "player": {"type": "uri", "value": "https://example.com/player.md"},
+                                "global": {"type": "uri", "value": "https://example.com/global.md"},
+                            },
                         },
                         "player": [
                             {

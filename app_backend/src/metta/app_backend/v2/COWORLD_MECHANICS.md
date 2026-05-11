@@ -32,7 +32,8 @@ Coworld upload keeps image identity separate from registry location:
 `upload-coworld` only pushes to the private upload destination returned by `/v2/container_images/upload`. It rewrites the
 submitted manifest to `container_image_id` references, then posts that standalone manifest to `/v2/coworlds/upload`.
 The upload route validates that every referenced `container_image_id` belongs to the submitting user and is ready before
-storing the manifest.
+storing the manifest. Protocol documentation fields remain explicit `type: "uri"` or `type: "text"` document objects in
+the stored manifest; Observatory does not inline protocol documentation content during upload.
 
 The public mirror is backend-owned but not inline with upload completion. `/v2/container_images/upload/complete` records
 the private ECR digest and marks the image ready. A singleton `coworld-image-publisher` deployment scans ready container
@@ -145,7 +146,7 @@ The hosted replay path is:
    `coworld-init-replay` first to download and decompress the replay into `/coworld/replay.json`, then runs
    `manifest.game.runnable` with `COGAME_LOAD_REPLAY_URI=file:///coworld/replay.json`.
 5. The dispatcher creates a private Service for the game container's HTTP port and returns
-   `<STATS_SERVER_URI>/v2/coworlds/replays/sessions/<session-id>/proxy/replay`.
+   `<STATS_SERVER_URI>/v2/coworlds/replays/sessions/<session-id>/proxy/clients/replay`.
 6. The frontend embeds that returned URL in an iframe. The Observatory API server proxies both the initial HTTP page and
    the replay WebSocket to the Kubernetes Service. The proxy waits for the replay Service to have a ready endpoint
    before forwarding, so browser requests do not race the init container, image pull, or game server startup.

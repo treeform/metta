@@ -186,8 +186,8 @@ const COWORLD_RESPONSE = {
         image: "example.com/cogames/paintarena@sha256:game",
       },
       protocols: {
-        player: "https://example.com/player.md",
-        global: "https://example.com/global.md",
+        player: { type: "uri", value: "https://example.com/player.md" },
+        global: { type: "uri", value: "https://example.com/global.md" },
       },
     },
     player: [
@@ -708,6 +708,16 @@ describe("V2Explorer", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(screen.getByText("sha256:digest")).toBeTruthy();
     expect(screen.getByText("uv run coworld play cow_123")).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "https://example.com/player.md" })
+        .getAttribute("href"),
+    ).toBe("https://example.com/player.md");
+    expect(
+      screen
+        .getByRole("link", { name: "https://example.com/global.md" })
+        .getAttribute("href"),
+    ).toBe("https://example.com/global.md");
     expect(screen.queryByText("Shape")).toBeNull();
     expect(
       screen.getAllByText("example.com/cogames/paintarena@sha256:game"),

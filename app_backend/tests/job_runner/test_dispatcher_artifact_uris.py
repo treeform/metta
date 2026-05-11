@@ -63,7 +63,10 @@ def _make_replay_manifest() -> dict:
             },
             "config_schema": {"type": "object", "required": ["tokens"], "properties": {"tokens": {"type": "array"}}},
             "results_schema": {"type": "object"},
-            "protocols": {"player": "https://example.com/p.md", "global": "https://example.com/g.md"},
+            "protocols": {
+                "player": {"type": "uri", "value": "https://example.com/p.md"},
+                "global": {"type": "uri", "value": "https://example.com/g.md"},
+            },
         },
         "player": [
             {
@@ -228,7 +231,7 @@ def test_create_coworld_replay_session_builds_replay_pod_and_service(monkeypatch
     viewer_url = dispatcher.create_coworld_replay_session(manifest, replay_uri)
 
     session_name = f"coworld-replay-{fixed_id.hex}"
-    assert viewer_url == f"https://api.example.com/v2/coworlds/replays/sessions/{fixed_id.hex}/proxy/replay"
+    assert viewer_url == f"https://api.example.com/v2/coworlds/replays/sessions/{fixed_id.hex}/proxy/clients/replay"
 
     replay_job = batch_v1.create_namespaced_job.call_args.kwargs["body"]
     service = core_v1.create_namespaced_service.call_args.kwargs["body"]

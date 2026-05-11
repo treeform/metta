@@ -374,7 +374,7 @@ def _coworld_replay_viewer_url(session_id: UUID) -> str:
     cfg = get_dispatch_config()
     if not cfg.STATS_SERVER_URI:
         raise ValueError("STATS_SERVER_URI must be set to create Coworld replay sessions")
-    return f"{cfg.STATS_SERVER_URI.rstrip('/')}/v2/coworlds/replays/sessions/{session_id.hex}/proxy/replay"
+    return f"{cfg.STATS_SERVER_URI.rstrip('/')}/v2/coworlds/replays/sessions/{session_id.hex}/proxy/clients/replay"
 
 
 def coworld_replay_proxy_target(

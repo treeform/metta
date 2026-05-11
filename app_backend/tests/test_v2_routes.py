@@ -356,7 +356,10 @@ def _among_them_coworld_manifest() -> dict[str, Any]:
                 },
             },
             "results_schema": {},
-            "protocols": {"player": "player docs", "global": "global docs"},
+            "protocols": {
+                "player": {"type": "uri", "value": "https://example.com/player.md"},
+                "global": {"type": "uri", "value": "https://example.com/global.md"},
+            },
         },
         "player": [
             {
@@ -786,7 +789,10 @@ async def test_v2_seed_paintarena_uses_manifest_variants(stats_repo: str) -> Non
                 },
             },
             "results_schema": {},
-            "protocols": {"player": "player docs", "global": "global docs"},
+            "protocols": {
+                "player": {"type": "uri", "value": "https://example.com/player.md"},
+                "global": {"type": "uri", "value": "https://example.com/global.md"},
+            },
         },
         "player": [
             {
