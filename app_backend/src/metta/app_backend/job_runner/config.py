@@ -62,6 +62,7 @@ class JobDispatchConfig(BaseSettings):
     COWORLD_COORDINATOR_IMAGE: str | None = None
     COWORLD_WORKLOAD_TYPE: str = "coworld-jobs"
     COWORLD_REPLAY_SESSION_TTL_SECONDS: int = 6 * 60 * 60
+    COWORLD_REPLAY_SESSION_READY_TIMEOUT_SECONDS: float = 60.0
 
 
 @lru_cache

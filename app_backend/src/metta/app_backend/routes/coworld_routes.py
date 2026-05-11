@@ -16,7 +16,11 @@ from cogames.coworld.types import CoworldManifest
 from metta.app_backend.auth import AuthContext, no_auth, require_auth
 from metta.app_backend.coworld.manifest_images import resolve_coworld_manifest, validate_stored_coworld_manifest_images
 from metta.app_backend.database import db_session
-from metta.app_backend.job_runner.dispatcher import coworld_replay_proxy_target, create_coworld_replay_session
+from metta.app_backend.job_runner.dispatcher import (
+    coworld_replay_proxy_target,
+    coworld_replay_session_ready,
+    create_coworld_replay_session,
+)
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.routes.docs_routes import public_api
 from metta.app_backend.v2.models import Coworld, CoworldId, CoworldPublic
@@ -227,6 +231,13 @@ def create_coworld_router() -> APIRouter:
         request: Request,
         _user: AuthContext | None = PUBLIC_AUTH,
     ) -> Response:
+        if not await asyncio.to_thread(coworld_replay_session_ready, session_id):
+            return Response(
+                "Replay session is still starting",
+                status_code=503,
+                headers={"Retry-After": "2"},
+            )
+
         target_url, ca_path, headers = await asyncio.to_thread(coworld_replay_proxy_target, session_id, path, "http")
         if request.url.query:
             target_url = f"{target_url}?{request.url.query}"
@@ -242,6 +253,10 @@ def create_coworld_router() -> APIRouter:
 
     @router.websocket("/replays/sessions/{session_id}/proxy/{path:path}")
     async def proxy_replay_session_websocket(websocket: WebSocket, session_id: UUID, path: str) -> None:
+        if not await asyncio.to_thread(coworld_replay_session_ready, session_id):
+            await websocket.close(code=1013)
+            return
+
         target_url, ca_path, headers = await asyncio.to_thread(coworld_replay_proxy_target, session_id, path, "ws")
         if websocket.url.query:
             target_url = f"{target_url}?{websocket.url.query}"

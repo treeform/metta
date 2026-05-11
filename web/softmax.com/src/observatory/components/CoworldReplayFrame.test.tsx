@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CoworldReplayFrame } from "./CoworldReplayFrame";
@@ -32,9 +38,14 @@ describe("CoworldReplayFrame", () => {
         viewerUrl,
       );
     });
+    expect(screen.getByText("Loading replay...")).toBeTruthy();
     expect(screen.getByTitle("Coworld replay").getAttribute("sandbox")).toBe(
       "allow-scripts allow-same-origin",
     );
+    fireEvent.load(screen.getByTitle("Coworld replay"));
+    await waitFor(() => {
+      expect(screen.queryByText("Loading replay...")).toBeNull();
+    });
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/observatory/v2/coworlds/replays/session",
       {

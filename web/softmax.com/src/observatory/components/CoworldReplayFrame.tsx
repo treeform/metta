@@ -2,7 +2,7 @@
 
 import { FC, useEffect, useState } from "react";
 
-import { A } from "./A";
+import { Spinner } from "./Spinner";
 
 type CoworldReplayFrameProps = {
   coworldId: string;
@@ -14,11 +14,13 @@ export const CoworldReplayFrame: FC<CoworldReplayFrameProps> = ({
   replayUri,
 }) => {
   const [viewerUrl, setViewerUrl] = useState<string | null>(null);
+  const [iframeLoaded, setIframeLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setViewerUrl(null);
+    setIframeLoaded(false);
     setError(null);
     fetch("/api/observatory/v2/coworlds/replays/session", {
       method: "POST",
@@ -57,30 +59,44 @@ export const CoworldReplayFrame: FC<CoworldReplayFrameProps> = ({
 
   if (!viewerUrl) {
     return (
-      <div className="text-foreground-muted text-sm">Starting replay...</div>
+      <div
+        className="border-border bg-surface-alt flex w-full items-center justify-center gap-2 rounded border"
+        style={{ height: "min(820px, 82vh)", minHeight: "360px" }}
+        role="status"
+      >
+        <Spinner />
+        <span className="text-foreground-muted text-sm">
+          Starting replay...
+        </span>
+      </div>
     );
   }
 
   return (
-    <div className="space-y-2">
-      <div
-        className="border-border w-full overflow-hidden rounded border bg-black"
-        style={{ height: "min(820px, 82vh)", minHeight: "360px" }}
-      >
-        <iframe
-          src={viewerUrl}
-          title="Coworld replay"
-          className="h-full w-full"
-          sandbox="allow-scripts allow-same-origin"
-          allowFullScreen
-          referrerPolicy="no-referrer"
-        />
-      </div>
-      <div className="text-sm">
-        <A href={viewerUrl} target="_blank" rel="noopener noreferrer">
-          Open container viewer directly
-        </A>
-      </div>
+    <div
+      className="border-border relative w-full overflow-hidden rounded border bg-black"
+      style={{ height: "min(820px, 82vh)", minHeight: "360px" }}
+    >
+      {!iframeLoaded ? (
+        <div
+          className="bg-surface-alt absolute inset-0 z-10 flex items-center justify-center gap-2"
+          role="status"
+        >
+          <Spinner />
+          <span className="text-foreground-muted text-sm">
+            Loading replay...
+          </span>
+        </div>
+      ) : null}
+      <iframe
+        src={viewerUrl}
+        title="Coworld replay"
+        className="h-full w-full"
+        sandbox="allow-scripts allow-same-origin"
+        allowFullScreen
+        referrerPolicy="no-referrer"
+        onLoad={() => setIframeLoaded(true)}
+      />
     </div>
   );
 };

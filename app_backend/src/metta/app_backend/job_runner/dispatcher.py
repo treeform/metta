@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Literal, cast
 from urllib.parse import quote, urlparse
@@ -393,6 +394,36 @@ def coworld_replay_proxy_target(
         ca_path,
         headers,
     )
+
+
+def _coworld_replay_endpoint_available(endpoints: client.V1EndpointsList) -> bool:
+    return any(
+        bool(subset.addresses) and bool(subset.ports)
+        for endpoint in endpoints.items or []
+        for subset in endpoint.subsets or []
+    )
+
+
+def coworld_replay_session_ready(session_id: UUID, timeout_seconds: float | None = None) -> bool:
+    cfg = get_dispatch_config()
+    core_v1, _batch_v1 = get_coworld_replay_k8s_clients()
+    name = _coworld_replay_name(session_id)
+    timeout = cfg.COWORLD_REPLAY_SESSION_READY_TIMEOUT_SECONDS if timeout_seconds is None else timeout_seconds
+    deadline = time.monotonic() + timeout
+
+    while True:
+        endpoints = core_v1.list_namespaced_endpoints(
+            namespace=cfg.JOB_NAMESPACE,
+            field_selector=f"metadata.name={name}",
+        )
+        if _coworld_replay_endpoint_available(endpoints):
+            return True
+
+        remaining_seconds = deadline - time.monotonic()
+        if remaining_seconds <= 0:
+            logger.warning("Coworld replay session %s did not become ready within %.1fs", name, timeout)
+            return False
+        time.sleep(min(0.5, remaining_seconds))
 
 
 def _coworld_replay_source_uri(replay_uri: str) -> str:

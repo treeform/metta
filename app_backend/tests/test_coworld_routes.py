@@ -475,6 +475,10 @@ async def test_coworld_replay_proxy_forwards_http_to_replay_service(
             return Response(200, content=b"<html>ok</html>", headers={"Content-Type": "text/html"})
 
     monkeypatch.setattr("metta.app_backend.routes.coworld_routes.coworld_replay_proxy_target", _proxy_target)
+    monkeypatch.setattr(
+        "metta.app_backend.routes.coworld_routes.coworld_replay_session_ready",
+        lambda _session_id: True,
+    )
     monkeypatch.setattr("metta.app_backend.routes.coworld_routes.httpx.AsyncClient", FakeAsyncClient)
 
     response = test_client.get(f"/v2/coworlds/replays/sessions/{session_id}/proxy/replay?speed=2")
@@ -488,6 +492,24 @@ async def test_coworld_replay_proxy_forwards_http_to_replay_service(
         "https://cluster.example.com/proxy/replay?speed=2",
         {"Authorization": "Bearer token"},
     )
+
+
+async def test_coworld_replay_proxy_wait_timeout_returns_retryable_503(
+    monkeypatch: pytest.MonkeyPatch,
+    test_client: TestClient,
+) -> None:
+    session_id = uuid4()
+
+    monkeypatch.setattr(
+        "metta.app_backend.routes.coworld_routes.coworld_replay_session_ready",
+        lambda _session_id: False,
+    )
+
+    response = test_client.get(f"/v2/coworlds/replays/sessions/{session_id}/proxy/replay")
+
+    assert response.status_code == 503
+    assert response.text == "Replay session is still starting"
+    assert response.headers["retry-after"] == "2"
 
 
 async def _insert_coworld(

@@ -299,10 +299,6 @@ const COWORLD_EPISODE_REQUEST = {
 const COWORLD_EPISODE_RESPONSES = new Map<string, unknown>([
   ...FETCH_RESPONSES,
   ["/api/observatory/v2/episode-requests?limit=200", [COWORLD_EPISODE_REQUEST]],
-  [
-    "/api/observatory/v2/coworlds/replays/session",
-    { viewer_url: "https://viewer.example.com/replay" },
-  ],
 ]);
 
 const LEAGUES_ORDER_RESPONSES = new Map<string, unknown>([
@@ -544,7 +540,7 @@ describe("V2Explorer", () => {
     ).toHaveLength(2);
   });
 
-  it("shows the hosted Coworld replay viewer", async () => {
+  it("links Coworld episode requests to the hosted replay page", async () => {
     stubLocalStorage();
     const fetchMock = stubFetch(COWORLD_EPISODE_RESPONSES);
     const repo = {
@@ -576,10 +572,14 @@ describe("V2Explorer", () => {
         offset: 0,
       }),
     );
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(17));
-    expect(screen.getByTitle("Coworld replay").getAttribute("src")).toBe(
-      "https://viewer.example.com/replay",
+    expect(fetchMock).toHaveBeenCalledTimes(16);
+    expect(
+      screen.getByRole("link", { name: "Open Viewer" }).getAttribute("href"),
+    ).toBe(
+      `/observatory/coworld-replays/${encodeURIComponent("cow_123")}?replay_uri=${encodeURIComponent("https://replays.example.com/replay.json.z")}`,
     );
+    expect(screen.getByRole("link", { name: "Download Replay" })).toBeTruthy();
+    expect(screen.queryByTitle("Coworld replay")).toBeNull();
     expect(
       screen.queryByText(
         "uv run cogames coworld replay cow_123 https://replays.example.com/replay.json.z",

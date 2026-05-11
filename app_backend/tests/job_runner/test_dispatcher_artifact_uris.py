@@ -275,6 +275,39 @@ def test_coworld_replay_proxy_target_builds_k8s_service_proxy_url(monkeypatch):
     assert headers == {"Authorization": "Bearer token"}
 
 
+def test_coworld_replay_session_ready_waits_for_service_endpoint(monkeypatch):
+    monkeypatch.setenv("JOB_NAMESPACE", "jobs")
+    get_dispatch_config.cache_clear()
+
+    core_v1 = MagicMock()
+    batch_v1 = MagicMock()
+    core_v1.list_namespaced_endpoints.side_effect = [
+        MagicMock(items=[MagicMock(subsets=[])]),
+        MagicMock(items=[MagicMock(subsets=[MagicMock(addresses=[object()], ports=[object()])])]),
+    ]
+    monkeypatch.setattr(dispatcher, "get_coworld_replay_k8s_clients", lambda: (core_v1, batch_v1))
+    monkeypatch.setattr(dispatcher.time, "sleep", lambda _seconds: None)
+
+    session_id = uuid4()
+
+    assert dispatcher.coworld_replay_session_ready(session_id, timeout_seconds=1)
+    assert core_v1.list_namespaced_endpoints.call_args.kwargs == {
+        "namespace": "jobs",
+        "field_selector": f"metadata.name=coworld-replay-{session_id.hex}",
+    }
+
+
+def test_coworld_replay_session_ready_returns_false_after_timeout(monkeypatch):
+    get_dispatch_config.cache_clear()
+
+    core_v1 = MagicMock()
+    batch_v1 = MagicMock()
+    core_v1.list_namespaced_endpoints.return_value = dispatcher.client.V1EndpointsList(items=[])
+    monkeypatch.setattr(dispatcher, "get_coworld_replay_k8s_clients", lambda: (core_v1, batch_v1))
+
+    assert not dispatcher.coworld_replay_session_ready(uuid4(), timeout_seconds=0)
+
+
 def test_coworld_replay_source_uri_preserves_http_urls():
     replay_uri = "https://storage.example.com/replays/game1.json.gz"
 
