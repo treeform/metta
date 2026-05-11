@@ -52,4 +52,5 @@ resource "spacelift_aws_integration" "this" {
   duration_seconds   = 3600
   autoattach_enabled = true
   labels             = ["autoattach:${var.label}"]
+  space_id           = var.space_id
 }

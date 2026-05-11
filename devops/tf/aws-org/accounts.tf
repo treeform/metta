@@ -29,5 +29,6 @@ module "accounts" {
   label             = "${each.key}-aws"
   spacelift_aws_id  = local.spacelift_aws_id
   spacelift_account = local.spacelift_account
+  space_id          = local.space_by_name[each.value.space]
 }
 

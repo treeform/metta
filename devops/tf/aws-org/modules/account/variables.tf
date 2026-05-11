@@ -17,3 +17,8 @@ variable "spacelift_aws_id" {
 variable "spacelift_account" {
   type = string
 }
+
+variable "space_id" {
+  type    = string
+  default = "root"
+}

@@ -1,11 +1,33 @@
 locals {
   stacks = {
+    # Root space
+    aws-org = {
+      name         = "aws-org"
+      description  = "AWS Organization, accounts, and Spacelift IAM roles."
+      project_root = "devops/tf/aws-org"
+      labels       = ["org-aws"]
+      tf_version   = "1.11.6"
+      local_preview = true
+    }
+
+    # Dev space
+    sandbox = {
+      name         = "sandbox"
+      project_root = "devops/tf/sandbox"
+      labels       = ["sandbox-aws"]
+      tf_version   = "1.11.5"
+      space_id     = spacelift_space.dev.id
+      allow_run_promotion = false
+    }
+
+    # Prod space
     efs = {
       name         = "shared-efs"
       description  = "Tailscale configuration."
       project_root = "devops/tf/shared-efs"
       labels       = ["infrastructure-aws"]
       tf_version   = "1.9.1"
+      space_id     = spacelift_space.prod.id
       local_preview = true
       sensitive_outputs_upload = true
     }
@@ -15,6 +37,7 @@ locals {
       project_root = "devops/tf/s3-public"
       labels       = ["infrastructure-aws"]
       tf_version   = "1.9.1"
+      space_id     = spacelift_space.prod.id
       local_preview = true
       allow_run_promotion = false
     }
@@ -24,6 +47,7 @@ locals {
       project_root = "devops/tf/ecr"
       labels       = ["infrastructure-aws"]
       tf_version   = "1.9.1"
+      space_id     = spacelift_space.prod.id
       local_preview = true
     }
     eks = {
@@ -31,6 +55,7 @@ locals {
       project_root = "devops/tf/eks"
       labels       = ["infrastructure-aws"]
       tf_version   = "1.11.0"
+      space_id     = spacelift_space.prod.id
       local_preview = true
     }
     github = {
@@ -38,6 +63,7 @@ locals {
       project_root = "devops/tf/github"
       labels       = ["infrastructure-aws"]
       tf_version   = "1.9.1"
+      space_id     = spacelift_space.prod.id
       local_preview = true
     }
     observatory = {
@@ -45,20 +71,22 @@ locals {
       project_root = "devops/tf/observatory"
       labels       = ["infrastructure-aws"]
       tf_version   = "1.9.1"
+      space_id     = spacelift_space.prod.id
       local_preview = true
-      space_id     = spacelift_space.softmax_infrastructure.id
     }
     softmax-com = {
       name         = "softmax.com"
       project_root = "devops/tf/softmax.com"
       labels       = ["infrastructure-aws"]
       tf_version   = "1.10.6"
+      space_id     = spacelift_space.prod.id
     }
     monitoring = {
       name         = "monitoring"
       project_root = "devops/tf/monitoring"
       labels       = ["infrastructure-aws"]
       tf_version   = "1.10.7"
+      space_id     = spacelift_space.prod.id
       local_preview = true
     }
     skypilot = {
@@ -66,6 +94,7 @@ locals {
       project_root = "devops/tf/skypilot"
       labels       = ["infrastructure-aws"]
       tf_version   = "1.11.1"
+      space_id     = spacelift_space.prod.id
       sparse_checkout = ["devops/tf"]
     }
     tournament = {
@@ -73,20 +102,15 @@ locals {
       project_root = "devops/tf/tournament"
       labels       = ["tournament-aws"]
       tf_version   = "1.11.4"
+      space_id     = spacelift_space.prod.id
       autodeploy   = true
-    }
-    sandbox = {
-      name         = "sandbox"
-      project_root = "devops/tf/sandbox"
-      labels       = ["sandbox-aws"]
-      tf_version   = "1.11.5"
-      allow_run_promotion = false
     }
     sso = {
       name         = "sso"
       project_root = "devops/tf/sso/"
       labels       = ["infrastructure-aws"]
       tf_version   = "1.11.5"
+      space_id     = spacelift_space.prod.id
       allow_run_promotion = false
     }
     bedrock = {
@@ -94,6 +118,7 @@ locals {
       project_root = "devops/tf/bedrock"
       labels       = ["infrastructure-aws"]
       tf_version   = "1.11.5"
+      space_id     = spacelift_space.prod.id
       local_preview = true
       sparse_checkout = ["devops/tf"]
     }
@@ -102,6 +127,7 @@ locals {
       project_root = "devops/tf/datadog"
       labels       = ["infrastructure-aws"]
       tf_version   = "1.11.6"
+      space_id     = spacelift_space.prod.id
       local_preview = true
       sparse_checkout = ["devops/tf"]
     }
@@ -110,15 +136,8 @@ locals {
       project_root = "devops/tf/artifacts"
       labels       = ["artifacts-aws"]
       tf_version   = "1.11.6"
+      space_id     = spacelift_space.prod.id
       allow_run_promotion = false
-    }
-    aws-org = {
-      name         = "aws-org"
-      description  = "AWS Organization, accounts, and Spacelift IAM roles."
-      project_root = "devops/tf/aws-org"
-      labels       = ["org-aws"]
-      tf_version   = "1.11.6"
-      local_preview = true
     }
   }
 }
