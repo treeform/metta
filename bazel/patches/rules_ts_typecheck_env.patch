@@ -1,0 +1,10 @@
+--- a/ts/private/ts_project.bzl
++++ b/ts/private/ts_project.bzl
+@@ -299,6 +299,7 @@
+             resource_set = resource_set(ctx.attr),
+             progress_message = progress_message,
+             env = env,
++            use_default_shell_env = True,
+         )
+     else:
+         typecheck_outs.extend(output_types)

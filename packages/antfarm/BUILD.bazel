@@ -1,0 +1,186 @@
+load("@aspect_rules_esbuild//esbuild:defs.bzl", "esbuild")
+load("@aspect_rules_ts//ts:defs.bzl", "ts_project")
+load("@npm//:defs.bzl", "npm_link_all_packages")
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+
+npm_link_all_packages(name = "node_modules")
+
+# Node context — the alchemy deploy script.
+ts_project(
+    name = "typecheck",
+    srcs = [
+        "agent-worker.ts",
+        "alchemy.logs.ts",
+        "alchemy.run.ts",
+        "cf-containers.ts",
+        "find-bundle.ts",
+        "loaded-image.ts",
+        "package.json",
+    ] + glob(["src/*.api.ts"]),
+    no_emit = True,
+    tsconfig = "tsconfig.json",
+    validate = False,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":node_modules/@cloudflare/workers-types",
+        ":node_modules/@types/node",
+        ":node_modules/agents",
+        ":node_modules/alchemy",
+    ],
+)
+
+# Worker context — runs in the Cloudflare Workers runtime, not Node.
+ts_project(
+    name = "typecheck_worker",
+    srcs = glob(["src/**/*.ts"]) + ["src/tsconfig.json"],
+    no_emit = True,
+    tsconfig = "src/tsconfig.json",
+    validate = False,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":node_modules/@cloudflare/containers",
+        ":node_modules/@cloudflare/workers-types",
+        ":node_modules/agents",
+        ":node_modules/alchemy",
+    ],
+)
+
+WORKER_SRCS = glob(["src/**/*.ts"]) + glob(["shims/*.js"])
+
+WORKER_DEPS = [
+    ":node_modules/@cloudflare/containers",
+    ":node_modules/@cloudflare/workers-types",
+    ":node_modules/agents",
+]
+
+# Cloudflare Workers provide node:* builtins under the nodejs_compat flag —
+# esbuild must leave them as external imports rather than trying to bundle.
+# With platform = "browser" we also need to externalize bare (un-prefixed)
+# Node builtins that third-party packages may still reference.
+NODE_BUILTINS = [
+    "assert",
+    "async_hooks",
+    "buffer",
+    "child_process",
+    "cluster",
+    "crypto",
+    "dns",
+    "events",
+    "fs",
+    "fs/promises",
+    "http",
+    "http2",
+    "https",
+    "net",
+    "path",
+    "perf_hooks",
+    "process",
+    "querystring",
+    "readline",
+    "stream",
+    "stream/consumers",
+    "stream/promises",
+    "stream/web",
+    "string_decoder",
+    "timers",
+    "timers/promises",
+    "tls",
+    "tty",
+    "url",
+    "util",
+    "v8",
+    "vm",
+    "worker_threads",
+    "zlib",
+]
+
+WORKER_EXTERNAL = [
+    "node:*",
+    "cloudflare:*",
+] + NODE_BUILTINS
+
+esbuild(
+    name = "episode-bundle",
+    srcs = WORKER_SRCS,
+    bazel_sandbox_plugin = False,
+    config = "esbuild.config.mjs",
+    entry_points = ["src/episode.impl.ts"],
+    external = WORKER_EXTERNAL,
+    format = "esm",
+    platform = "neutral",
+    sourcemap = "linked",
+    target = ["es2022"],
+    tsconfig = "src/tsconfig.json",
+    visibility = ["//visibility:public"],
+    deps = WORKER_DEPS,
+)
+
+esbuild(
+    name = "game-bundle",
+    srcs = WORKER_SRCS,
+    bazel_sandbox_plugin = False,
+    config = "esbuild.config.mjs",
+    entry_points = ["src/game.impl.ts"],
+    external = WORKER_EXTERNAL,
+    format = "esm",
+    platform = "neutral",
+    sourcemap = "linked",
+    target = ["es2022"],
+    tsconfig = "src/tsconfig.json",
+    visibility = ["//visibility:public"],
+    deps = WORKER_DEPS,
+)
+
+esbuild(
+    name = "player-bundle",
+    srcs = WORKER_SRCS,
+    bazel_sandbox_plugin = False,
+    config = "esbuild.config.mjs",
+    entry_points = ["src/player.impl.ts"],
+    external = WORKER_EXTERNAL,
+    format = "esm",
+    platform = "neutral",
+    sourcemap = "linked",
+    target = ["es2022"],
+    tsconfig = "src/tsconfig.json",
+    visibility = ["//visibility:public"],
+    deps = WORKER_DEPS,
+)
+
+filegroup(
+    name = "bundles",
+    srcs = [
+        ":episode-bundle",
+        ":game-bundle",
+        ":player-bundle",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+sh_binary(
+    name = "deploy-logs",
+    srcs = ["deploy-logs.sh"],
+    data = [
+        ":typecheck_typecheck",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+sh_binary(
+    name = "deploy",
+    srcs = ["deploy.sh"],
+    # Typecheck targets are listed as data so `bazel run` refuses to
+    # deploy if either context has a TypeScript error. esbuild strips
+    # types and tsx skips checking, so without this the deploy would
+    # happily ship code that doesn't typecheck.
+    data = [
+        ":bundles",
+        # Force the actual tsc actions to run. The bare `:typecheck`
+        # target only exposes the no-emit JS output (empty), not the
+        # type-checking action itself — rules_ts puts that under the
+        # `_typecheck` sub-target.
+        ":typecheck_typecheck",
+        ":typecheck_worker_typecheck",
+    ],
+    visibility = ["//visibility:public"],
+)

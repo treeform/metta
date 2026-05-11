@@ -30,6 +30,28 @@ build:dbg --copt=-fstack-protector-strong
 test --test_output=errors
 test --test_summary=detailed
 
+# ── JS / TS toolchains (packages/antfarm) ────────────────────────────────────
+# Sandboxing is required so the Nix-provided node/swc don't see host state
+# they shouldn't. /bin and /nix/store mounts let sandboxed actions see the
+# binaries that PATH (forwarded via .bazelrc.local) points at.
+build --spawn_strategy=sandboxed
+build --strategy=TsProject=worker,sandboxed
+test --spawn_strategy=sandboxed,standalone
+build --sandbox_add_mount_pair=/bin
+build --sandbox_add_mount_pair=/nix/store
+# NixOS hosts ld-linux at /lib64/ld-linux-x86-64.so.2 (a symlink to nix-ld);
+# without mounting /lib64 into the sandbox, prebuilt binaries (coreutils, tar
+# from aspect_bazel_lib) panic on launch with Posix(2)/ENOENT.
+build:linux --sandbox_add_mount_pair=/lib64
+build --strategy=NpmLifecycleHook=sandboxed,standalone
+build --strategy=SWCCompile=sandboxed,standalone
+# Critical: rules_ts puts the tsc action in a non-default output group, so
+# without this :typecheck targets are silent no-ops.
+build --output_groups=+typecheck
+
+# Pick up flake.nix's PATH-forwarding writes (see shellHook in flake.nix).
+try-import %workspace%/.bazelrc.local
+
 # Coverage configuration
 coverage --combined_report=lcov
 

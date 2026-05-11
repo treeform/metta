@@ -1,0 +1,70 @@
+diff --git a/lib/cloudflare/container.js b/lib/cloudflare/container.js
+index c3ef1503e54a6a5cb619b2702282469193075e88..cc2f0403c71cb02c140d0d00394ac931fd2d510e 100644
+--- a/lib/cloudflare/container.js
++++ b/lib/cloudflare/container.js
+@@ -51,7 +51,11 @@ export async function Container(id, props) {
+         };
+     }
+     const api = await createCloudflareApi(props);
+-    const credentials = await getContainerCredentials(api);
++    // Defer the credential fetch into a closure passed to Image. Cloudflare
++    // mints fresh, time-bounded credentials on every call, so eagerly
++    // baking them into Image's props would change the prop-diff every run
++    // and force a redundant pull/tag/push. Functions are stripped during
++    // serialization, so the closure is invisible to the diff.
+     const image = await Image(id, {
+         name: `${api.accountId}/${name}`,
+         tag,
+@@ -68,8 +72,13 @@ export async function Container(id, props) {
+         image: props.image,
+         registry: {
+             server: "registry.cloudflare.com",
+-            username: credentials.username || credentials.user,
+-            password: secret(credentials.password),
++        },
++        getCredentials: async () => {
++            const credentials = await getContainerCredentials(api);
++            return {
++                username: credentials.username || credentials.user,
++                password: secret(credentials.password),
++            };
+         },
+     });
+     return {
+diff --git a/lib/cloudflare/worker.js b/lib/cloudflare/worker.js
+index dd5dc14ed503abab932d371514554fc74a171e20..51b9ef8e5c98fc708b95cb100795abb813b3f5a1 100644
+--- a/lib/cloudflare/worker.js
++++ b/lib/cloudflare/worker.js
+@@ -53,7 +53,7 @@ Worker.experimentalEntrypoint = (worker, entrypoint) => {
+     };
+ };
+ const _Worker = Resource("cloudflare::Worker", {
+-    alwaysUpdate: true,
++    alwaysUpdate: false,
+ }, async function (id, props) {
+     let adopt = props.adopt ?? this.scope.adopt;
+     const workerName = props.name ??
+diff --git a/lib/docker/image.js b/lib/docker/image.js
+index 02f0601332f4b9c5e1b7c0dfa8b5904af089409b..bf8ea65a78d5c6aab7c73dac61fecfa5048f6153 100644
+--- a/lib/docker/image.js
++++ b/lib/docker/image.js
+@@ -112,7 +112,18 @@ export const Image = Resource("docker::Image", async function (id, props) {
+     let repoDigest;
+     let finalImageRef = imageRef;
+     if (props.registry && !props.skipPush) {
+-        const { server, username, password } = props.registry;
++        const { server } = props.registry;
++        // Credentials may either be supplied statically in `props.registry`
++        // or lazily via `props.getCredentials`. The lazy form is preferred
++        // for ephemeral, time-bounded credentials (e.g. Cloudflare's managed
++        // container registry) because functions are stripped from props
++        // during serialization, leaving the prop-diff stable across runs.
++        const { username, password } = props.getCredentials
++            ? await props.getCredentials()
++            : {
++                username: props.registry.username,
++                password: props.registry.password,
++            };
+         // Ensure the registry server does not have trailing slash
+         const registryHost = server.replace(/\/$/, "");
+         // Determine if the built image already includes a registry host (e.g. ghcr.io/user/repo)

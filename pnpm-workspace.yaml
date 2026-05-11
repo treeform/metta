@@ -10,6 +10,7 @@ packages:
   - "notebooks/utils/scorecard_widget" # @softmax/scorecard_widget
   - "notebooks/utils/eval_finder_widget" # @softmax/eval_finder_widget
   - "notebooks/utils/policy_selector_widget" # @softmax/policy_selector_widget
+  - "packages/antfarm" # cloudflare workers for episode/game/player
 
 onlyBuiltDependencies:
   - "@prisma/client"
@@ -20,5 +21,8 @@ onlyBuiltDependencies:
   - prisma
   - sharp
   - unrs-resolver
+
+patchedDependencies:
+  alchemy@0.92.1: packages/antfarm/patches/alchemy@0.92.1.patch
 
 minimumReleaseAge: 10080 # in minutes, 1 week

@@ -1,1 +1,10 @@
 # Root BUILD.bazel for metta monorepo
+
+load("@npm//:defs.bzl", "npm_link_all_packages")
+
+# Required by aspect_rules_js: per-package //packages/.../node_modules/foo
+# targets resolve to entries in this central store. Even though metta's
+# pnpm-lock.yaml has hundreds of packages from web/*, dashboard, etc.,
+# Bazel only *extracts* the ones reachable from a built target, so unrelated
+# packages stay un-built.
+npm_link_all_packages(name = "node_modules")

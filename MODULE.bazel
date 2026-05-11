@@ -92,6 +92,59 @@ git_override(
     commit = "abb61a688167623088f8768cc9264798df6a9d10",
 )
 
+# ── JS / TS toolchain (for packages/antfarm) ─────────────────────────────────
+bazel_dep(name = "rules_nodejs", version = "6.7.4")
+bazel_dep(name = "rules_shell", version = "0.8.0")
+bazel_dep(name = "aspect_rules_js", version = "3.1.1")
+bazel_dep(name = "aspect_rules_ts", version = "3.8.9")
+bazel_dep(name = "aspect_bazel_lib", version = "2.22.5")
+bazel_dep(name = "aspect_rules_swc", version = "2.7.2")
+bazel_dep(name = "aspect_rules_esbuild", version = "0.25.1")
+
+# Patch rules_ts: TsProjectCheck action needs use_default_shell_env=True
+# so that PATH is available for the tsc wrapper's mktemp call on NixOS.
+# Re-check upstream on each aspect_rules_ts bump.
+single_version_override(
+    module_name = "aspect_rules_ts",
+    patch_strip = 1,
+    patches = ["//bazel/patches:rules_ts_typecheck_env.patch"],
+)
+
+# Use Nix-provided Node.js and SWC instead of downloading prebuilt binaries
+# (aspect_rules_js falls back to prebuilt Node which hits nix-ld on NixOS).
+nix_node = use_extension("//nix:nix_toolchains.bzl", "nix_node")
+use_repo(nix_node, "nix_node")
+
+register_toolchains("@nix_node//:nix_nodejs", "@nix_node//:nix_nodejs_runtime")
+
+nix_swc = use_extension("//nix:nix_toolchains.bzl", "nix_swc")
+use_repo(nix_swc, "nix_swc")
+
+register_toolchains("@nix_swc//:nix_swc")
+
+# esbuild for bundling. The prebuilt binary from npm is statically-linked Go,
+# so it runs on NixOS without patchelf — no Nix toolchain wrapper needed.
+esbuild = use_extension("@aspect_rules_esbuild//esbuild:extensions.bzl", "esbuild")
+esbuild.toolchain(esbuild_version = "0.25.11")
+use_repo(esbuild, "esbuild_toolchains")
+
+register_toolchains("@esbuild_toolchains//:all")
+
+pnpm = use_extension("@aspect_rules_js//npm:extensions.bzl", "pnpm")
+pnpm.pnpm(pnpm_version_from = "//:package.json")
+use_repo(pnpm, "pnpm")
+
+npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(
+    name = "npm",
+    pnpm_lock = "//:pnpm-lock.yaml",
+)
+use_repo(npm, "npm")
+
+rules_ts_ext = use_extension("@aspect_rules_ts//ts:extensions.bzl", "ext")
+rules_ts_ext.deps()
+use_repo(rules_ts_ext, "npm_typescript")
+
 # ── Mettagrid (workspace-internal, also published standalone to PyPI) ────────
 # packages/mettagrid is its own bzlmod module so the standalone
 # `pip install mettagrid` build (cibuildwheel + bazel_build.py) keeps working

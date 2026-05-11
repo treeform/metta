@@ -1,0 +1,20 @@
+{
+  "name": "antfarm",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "tsx alchemy.run.ts",
+    "destroy": "tsx alchemy.run.ts --destroy"
+  },
+  "dependencies": {
+    "@cloudflare/containers": "^0.3.3",
+    "agents": "latest",
+    "alchemy": "0.92.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250101.0",
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0"
+  }
+}

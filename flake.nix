@@ -35,11 +35,6 @@
         aarch64-darwin = { suffix = "macOS-ARM64"; hash = "sha256-JDGFj9jjksALrvvrHOwaFzR3V1lBRkFHU5gzyLm2sCw="; };
       };
 
-      bazelRelease = {
-        x86_64-linux   = { suffix = "linux-x86_64"; hash = "sha256-pmdFTz9PiHjfgZkTa4LBmfatqEd7M3+uOx74VPAeTi8="; };
-        aarch64-linux  = { suffix = "linux-arm64";  hash = "sha256-upM7/JQ+TETwdDpYI6ojEqNLOWKFMq3V3QN+CNjsJ6Q="; };
-        aarch64-darwin = { suffix = "darwin-arm64"; hash = "sha256-CEoXhPqPDcrnf7Toj6oVBI2BSaNslHzhmFCL/7Bg4bs="; };
-      };
     in
     {
       devShells = forAllSystems (system:
@@ -68,30 +63,14 @@
             dontUnpack = true;
             installPhase = "install -D $src $out/bin/nimby";
           };
-          bazelInfo = bazelRelease.${system};
-          bazelJdk = pkgs.jdk21_headless;
-          # Bazel's release binary is an ELF stub with an appended zip archive.
-          # autoPatchelfHook corrupts the zip, so we only patch the interpreter.
-          # The wrapper also sets --server_javabase so Bazel uses a nix JDK
-          # instead of its embedded one (which has a hardcoded dynamic linker).
-          bazel = pkgs.runCommand "bazel-9.1.0" {
-            src = pkgs.fetchurl {
-              url = "https://github.com/bazelbuild/bazel/releases/download/9.1.0/bazel-9.1.0-${bazelInfo.suffix}";
-              hash = bazelInfo.hash;
-            };
-            nativeBuildInputs = pkgs.lib.optionals isLinux [ pkgs.patchelf ];
-          } (''
-            mkdir -p $out/bin
-            install -m755 $src $out/bin/bazel-real
-          '' + pkgs.lib.optionalString isLinux ''
-            patchelf --set-interpreter ${nixDynamicLinker} $out/bin/bazel-real
-          '' + ''
-            cat > $out/bin/bazel <<'WRAPPER'
-            #!/usr/bin/env bash
-            exec "$0-real" --server_javabase="${bazelJdk}" "$@"
-            WRAPPER
-            chmod +x $out/bin/bazel
-          '');
+          # Bazel 9 from nixpkgs-unstable. The packaged binary has its bundled
+          # process-wrapper / linux-sandbox / etc. built against Nix-store
+          # glibc, so they don't trip nix-ld at /lib64/ld-linux-x86-64.so.2
+          # when launched inside Bazel actions on NixOS. This avoids the
+          # patchelf-the-extracted-process-wrapper dance you'd otherwise need
+          # if you stuck with the upstream prebuilt bazel binary.
+          # (See https://github.com/NixOS/nixpkgs/pull/512177.)
+          bazel = unstable.bazel_9;
           # Dynamic linker path for patchelf'ing binaries that nimby downloads.
           nixDynamicLinker = pkgs.lib.fileContents "${pkgs.stdenv.cc}/nix-support/dynamic-linker";
 
@@ -144,6 +123,11 @@
               prettier
               turbo
               typescript
+              # SWC transpiler for aspect_rules_swc; wrangler for Cloudflare deploys
+              # (both consumed by packages/antfarm). Pulled from unstable so the
+              # versions track aspect_rules_swc/wrangler upstream.
+              unstable.swc
+              unstable.wrangler
 
               argocd
               gh
@@ -232,6 +216,21 @@
               uv sync
               source .venv/bin/activate
             '' + ''
+              # Forward a stable Nix PATH into Bazel actions. The sandbox
+              # strips host env, so without this actions can't find node / swc
+              # / bash / etc. Required by packages/antfarm's JS toolchains.
+              #
+              # Strip per-worktree entries ($PWD/.venv/bin, $PWD/.direnv/bin,
+              # $HOME/.nimby/nim/bin) — they're absolute paths that vary
+              # between worktrees and would bake into the action cache key,
+              # forcing ts_project / NpmLifecycleHook / esbuild actions to
+              # re-execute in every worktree. Bazel actions don't need them.
+              stable_path=$(echo "$PATH" | tr ':' '\n' | grep '^/nix/store/' | tr '\n' ':' | sed 's/:$//')
+              {
+                echo "build --action_env=PATH=$stable_path"
+                echo "build --host_action_env=PATH=$stable_path"
+              } > .bazelrc.local
+
               echo "# Python version: $(python --version)"
               echo "# uv version: $(uv --version)"
               echo "# -------------------------------------------"
@@ -248,13 +247,15 @@
           };
 
           # Minimal devshell for running Bazel targets across the workspace.
-          # No uv sync, no nim, no node — just the pinned bazel, a matching
-          # Python, and the env forwarding Bazel needs. Used by CI and for
+          # No uv sync, no nim — just the pinned bazel, a matching Python,
+          # the JS toolchains that nix/nix_toolchains.bzl looks up on PATH
+          # (node + swc; needed by packages/antfarm's ts_project / esbuild
+          # rules), and the env forwarding Bazel needs. Used by CI and for
           # local repro:
           #   nix develop .#bazel --command bazel test //app_backend/...
           bazel = pkgs.mkShell {
             name = "metta-bazel";
-            buildInputs = [ bazel mettaPython ];
+            buildInputs = [ bazel mettaPython pkgs.nodejs_22 unstable.swc ];
             shellHook = ''
               export LD_LIBRARY_PATH="${pkgs.stdenv.cc.cc.lib}/lib:''${LD_LIBRARY_PATH:-}"
             '' + pkgs.lib.optionalString isLinux ''
