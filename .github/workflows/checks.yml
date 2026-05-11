@@ -422,6 +422,31 @@ jobs:
         with:
           token: ${{ steps.ci-token.outputs.token }}
 
+      - name: Report merge-base staleness
+        # The bazel action cache is keyed on workspace content (root pyproject /
+        # uv.lock / per-member pyproject), so a stale merge base means stale
+        # cache keys. Surface "how far behind main" as a notice so triage can
+        # tell at a glance whether a slow run is expected (stacked PR with
+        # stale base) or a regression worth investigating.
+        run: |
+          # actions/checkout did a depth=1 fetch — extend both HEAD and main
+          # so git merge-base has enough ancestry to find their common
+          # ancestor. $GITHUB_REF is refs/pull/N/merge on pull_request events
+          # and refs/heads/<branch> on push. Use an explicit destination on
+          # the main refspec so refs/remotes/origin/main is updated reliably
+          # (a bare `main` refspec writes only FETCH_HEAD).
+          git fetch --no-tags --depth=500 origin \
+            "$GITHUB_REF" "+refs/heads/main:refs/remotes/origin/main"
+          base=$(git merge-base HEAD origin/main 2>/dev/null || true)
+          if [[ -z "$base" ]]; then
+            echo "::notice title=Bazel cache forecast::No merge base with main in last 500 commits — branch is very stale or main was force-pushed."
+            exit 0
+          fi
+          short=$(git rev-parse --short "$base")
+          behind=$(git rev-list --count "$base..origin/main")
+          age=$(git log -1 --format=%cr "$base")
+          echo "::notice title=Bazel cache forecast::Merge base $short is $behind commits / $age behind main. Slow run (>1 min) with behind ≤ 5 → investigate; behind ≫ 0 → expected stale-base miss (rebase the stack with 'gt sync && gt restack')."
+
       - name: Install Nix
         # Upstream Nix with just cache.nixos.org as substituter. The
         # DeterminateSystems variant installs Nix Determinate Edition,
