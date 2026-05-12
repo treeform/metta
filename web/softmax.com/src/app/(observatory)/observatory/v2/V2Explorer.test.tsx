@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AppContext } from "@observatory-app/AppContext";
 
+import { clearInFlightGets } from "./inflightRequests";
 import { V2Explorer } from "./V2Explorer";
 
 const FETCH_RESPONSES = new Map<string, unknown>([
@@ -492,6 +493,7 @@ function renderExplorer(isSoftmaxTeamMember = true, repo = {} as never) {
 describe("V2Explorer", () => {
   afterEach(() => {
     cleanup();
+    clearInFlightGets();
     window.location.hash = "";
     window.localStorage.clear();
     vi.restoreAllMocks();

@@ -15,6 +15,7 @@ import type {
   V2PolicyVersionRow,
 } from "@observatory/lib/api";
 
+import { clearInFlightGets } from "./inflightRequests";
 import { apiGet } from "./shared";
 import type { DetailView, TabKey, V2ExplorerData } from "./types";
 
@@ -181,6 +182,7 @@ export function useV2ExplorerData({
     try {
       setRefreshing(true);
       setError(null);
+      clearInFlightGets();
       await loadGroups(groups, true);
     } catch (loadError) {
       setError(

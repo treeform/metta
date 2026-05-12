@@ -6,6 +6,8 @@ import { ReactNode, useMemo } from "react";
 import { TD, TR } from "@observatory/components/Table";
 import type { CompetitionEventPublic, GamePublic } from "@observatory/lib/api";
 
+import { clearInFlightGets, coalesceInFlightGet } from "./inflightRequests";
+
 export const TAG_COLORS: Record<string, string> = {
   pending: "bg-[var(--amber-soft)] text-[var(--warn)]",
   submitted: "chip-info",
@@ -51,35 +53,40 @@ export async function parseResponse<T>(response: Response): Promise<T> {
 }
 
 export async function apiGet<T>(path: string): Promise<T> {
-  const response = await fetch(`/api/observatory${path}`, {
-    cache: "no-store",
+  const url = `/api/observatory${path}`;
+  return coalesceInFlightGet(url, async () => {
+    const response = await fetch(url, { cache: "no-store" });
+    return parseResponse<T>(response);
   });
-  return parseResponse<T>(response);
+}
+
+async function apiMutation<T>(path: string, init: RequestInit): Promise<T> {
+  const response = await fetch(`/api/observatory${path}`, init);
+  const result = await parseResponse<T>(response);
+  clearInFlightGets();
+  return result;
 }
 
 export async function apiPost<T>(path: string, body: unknown): Promise<T> {
-  const response = await fetch(`/api/observatory${path}`, {
+  return apiMutation<T>(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  return parseResponse<T>(response);
 }
 
 export async function apiDelete<T>(path: string): Promise<T> {
-  const response = await fetch(`/api/observatory${path}`, {
+  return apiMutation<T>(path, {
     method: "DELETE",
   });
-  return parseResponse<T>(response);
 }
 
 export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
-  const response = await fetch(`/api/observatory${path}`, {
+  return apiMutation<T>(path, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  return parseResponse<T>(response);
 }
 
 export function StatusTag({ status }: { status: string }) {
