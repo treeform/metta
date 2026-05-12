@@ -13,3 +13,6 @@ def test_among_them_referee_uses_explicit_bitworld_env_config() -> None:
     assert env.seed == 123
     assert env.num_players == 8
     assert env.server_config["imposterCount"] == 2
+    assert env.server_config["tasksPerPlayer"] == 8
+    assert env.server_config["imposterCooldownTicks"] == 1200
+    assert env.server_config["voteTimerTicks"] == 6000

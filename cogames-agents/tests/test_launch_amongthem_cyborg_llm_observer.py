@@ -35,11 +35,11 @@ def test_parse_args_defaults_to_canonical_game_settings(monkeypatch) -> None:
 
     args = launcher._parse_args()
 
-    assert args.players == 8
-    assert args.imposters == 2
-    assert args.tasks_per_player == 8
-    assert args.imposter_cooldown_ticks == 1200
-    assert args.vote_timer_ticks == 600
+    assert args.players == launcher.BITWORLD_AMONG_THEM_PLAYER_COUNT
+    assert args.imposters == launcher.BITWORLD_AMONG_THEM_IMPOSTER_COUNT
+    assert args.tasks_per_player == launcher.BITWORLD_AMONG_THEM_TASKS_PER_PLAYER
+    assert args.imposter_cooldown_ticks == launcher.BITWORLD_AMONG_THEM_IMPOSTER_COOLDOWN_TICKS
+    assert args.vote_timer_ticks == launcher.BITWORLD_AMONG_THEM_VOTE_TIMER_TICKS
 
 
 def test_parse_args_allows_short_task_smoke_override(monkeypatch) -> None:

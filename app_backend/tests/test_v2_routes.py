@@ -566,11 +566,47 @@ async def _create_mettagrid_env_config(num_agents: int = 4) -> str:
 
 
 def _among_them_coworld_manifest() -> dict[str, Any]:
-    player_names = [f"Player {index}" for index in range(8)]
-    game_config = {"imposter_count": 2, "player_names": player_names}
+    game_config = {
+        "seed": 679961,
+        "minPlayers": 8,
+        "imposterCount": 2,
+        "autoImposterCount": False,
+        "tasksPerPlayer": 8,
+        "startWaitTicks": 120,
+        "roleRevealTicks": 120,
+        "gameOverTicks": 360,
+        "maxTicks": 10000,
+        "maxGames": 1,
+        "voteTimerTicks": 6000,
+        "showTaskArrows": True,
+        "showTaskBubbles": True,
+        "showPlayerLabels": True,
+    }
+    properties = {
+        "tokens": {
+            "type": "array",
+            "minItems": 8,
+            "maxItems": 8,
+            "items": {"type": "string", "minLength": 1},
+        },
+        "seed": {"type": "integer"},
+        "minPlayers": {"type": "integer"},
+        "imposterCount": {"type": "integer"},
+        "autoImposterCount": {"type": "boolean"},
+        "tasksPerPlayer": {"type": "integer"},
+        "startWaitTicks": {"type": "integer"},
+        "roleRevealTicks": {"type": "integer"},
+        "gameOverTicks": {"type": "integer"},
+        "maxTicks": {"type": "integer"},
+        "maxGames": {"type": "integer"},
+        "voteTimerTicks": {"type": "integer"},
+        "showTaskArrows": {"type": "boolean"},
+        "showTaskBubbles": {"type": "boolean"},
+        "showPlayerLabels": {"type": "boolean"},
+    }
     return {
         "game": {
-            "name": "Among Them",
+            "name": "among_them",
             "version": "0.1.0",
             "description": "Among Them Coworld social deduction tournament.",
             "owner": "cogames@softmax.com",
@@ -579,22 +615,8 @@ def _among_them_coworld_manifest() -> dict[str, Any]:
                 "$schema": "https://json-schema.org/draft/2020-12/schema",
                 "type": "object",
                 "additionalProperties": False,
-                "required": ["tokens", "imposter_count", "player_names"],
-                "properties": {
-                    "tokens": {
-                        "type": "array",
-                        "minItems": 8,
-                        "maxItems": 8,
-                        "items": {"type": "string", "minLength": 1},
-                    },
-                    "imposter_count": {"type": "integer"},
-                    "player_names": {
-                        "type": "array",
-                        "minItems": 8,
-                        "maxItems": 8,
-                        "items": {"type": "string"},
-                    },
-                },
+                "required": ["tokens"],
+                "properties": properties,
             },
             "results_schema": {},
             "protocols": {
@@ -613,10 +635,10 @@ def _among_them_coworld_manifest() -> dict[str, Any]:
         ],
         "variants": [
             {
-                "id": "certification-smoke",
-                "name": "Certification Smoke",
+                "id": "default",
+                "name": "Default",
                 "game_config": game_config,
-                "description": "Certification smoke test.",
+                "description": "Eight-player Among Them tournament episode.",
             },
         ],
         "certification": {
