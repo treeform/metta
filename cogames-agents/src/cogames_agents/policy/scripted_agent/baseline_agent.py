@@ -807,7 +807,7 @@ class BaselineAgentPolicyImpl(StatefulPolicyImpl[SimpleAgentState]):
         return utils_use_object_at(s, junction)
 
     def _do_unclip(self, s: SimpleAgentState) -> Action:
-        """Unclip extractors - this is implemented in the UnclippingAgent."""
+        """Reserved unclip phase; current baseline returns to gathering."""
         s.phase = Phase.GATHER
         return Action(name="noop")
 

@@ -1,7 +1,7 @@
 # Python Framework Quickstart
 
 The reusable implementation lives in
-[`cogames_agents.cyborg`](/Users/jamesboggs/coding/metta/cogames-agents/src/cogames_agents/cyborg).
+[`cogames_agents.cyborg`](../src/cogames_agents/cyborg).
 
 Use it when building a new game agent with the Cyborg pattern:
 
@@ -97,13 +97,13 @@ class Strategy:
 ```
 
 See
-[`examples/toy_grid_agent.py`](/Users/jamesboggs/coding/metta/cogames-agents/coborg_framework/examples/toy_grid_agent.py)
+[`examples/toy_grid_agent.py`](examples/toy_grid_agent.py)
 for a complete runnable example.
 
 For the full API-level breakdown of runtime, directives, modes, strategy
 runners, reflexes, fallbacks, and tracing, see the Framework Reference section
 in
-[`README.md`](/Users/jamesboggs/coding/metta/cogames-agents/coborg_framework/README.md).
+[`README.md`](README.md).
 
 ## Design Rules
 

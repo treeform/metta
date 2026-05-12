@@ -11,8 +11,8 @@ CogsGuard is a territory-control game where a team of **Cogs** agents compete ag
 control **junctions** on an 88x88 procedurally generated map. The primary objective is maximizing the proportion of
 junctions held over time.
 
-**Source:** `packages/cogames/src/cogsguard/` (environment),
-`packages/cogames-agents/src/cogames_agents/policy/scripted_agent/cogsguard/` (scripted agents).
+**Source:** installed `cogsguard` package modules (environment) and
+`cogames-agents/src/cogames_agents/policy/scripted_agent/cogsguard/` (scripted agents).
 
 ### Objective Stat
 
@@ -434,11 +434,12 @@ efficiency (synergy bonus with multiple miners).
 
 ### Core Game Implementation
 
-- `packages/cogames/src/cogsguard/cog.py` - Agent configuration
-- `packages/cogames/src/cogsguard/stations.py` - Stations, junctions, gear, extractors
-- `packages/cogames/src/cogsguard/sites.py` - Map/arena definitions
-- `packages/cogames/src/cogsguard/missions.py` - Mission definitions
-- `packages/cogames/src/cogsguard/cogsguard_reward_variants.py` - Reward shaping
+- `cogsguard.game.game` - Game assembly and configuration
+- `cogsguard.game.gear` and `cogsguard.game.gear_stations` - Gear and role stations
+- `cogsguard.game.extractors` - Element extractors
+- `cogsguard.game.junction` - Junction ownership and interactions
+- `cogsguard.missions.arena` and `cogsguard.missions.machina_1` - Mission layouts
+- `cogsguard.train.reward_variants` - Reward shaping
 
 ### Specifications
 
@@ -449,10 +450,10 @@ efficiency (synergy bonus with multiple miners).
 
 ### Scripted Agent Implementation
 
-- `packages/cogames-agents/src/cogames_agents/policy/scripted_agent/cogsguard/policy.py` - Main policy + coordinator
-- `packages/cogames-agents/src/cogames_agents/policy/scripted_agent/cogsguard/types.py` - State types
-- `packages/cogames-agents/src/cogames_agents/policy/scripted_agent/cogsguard/miner.py` - Miner role
-- `packages/cogames-agents/src/cogames_agents/policy/scripted_agent/cogsguard/scout.py` - Scout role
-- `packages/cogames-agents/src/cogames_agents/policy/scripted_agent/cogsguard/aligner.py` - Aligner role
-- `packages/cogames-agents/src/cogames_agents/policy/scripted_agent/cogsguard/scrambler.py` - Scrambler role
-- `packages/cogames-agents/src/cogames_agents/policy/scripted_agent/cogsguard/roles.py` - Single-role policies
+- `cogames-agents/src/cogames_agents/policy/scripted_agent/cogsguard/policy.py` - Main policy + coordinator
+- `cogames-agents/src/cogames_agents/policy/scripted_agent/cogsguard/types.py` - State types
+- `cogames-agents/src/cogames_agents/policy/scripted_agent/cogsguard/miner.py` - Miner role
+- `cogames-agents/src/cogames_agents/policy/scripted_agent/cogsguard/scout.py` - Scout role
+- `cogames-agents/src/cogames_agents/policy/scripted_agent/cogsguard/aligner.py` - Aligner role
+- `cogames-agents/src/cogames_agents/policy/scripted_agent/cogsguard/scrambler.py` - Scrambler role
+- `cogames-agents/src/cogames_agents/policy/scripted_agent/cogsguard/teacher.py` - Teacher wrapper

@@ -1,72 +1,105 @@
 # cogames-agents
 
-Optional scripted policies for CoGames. Use them for quick baselines, play/eval smoke tests, or as teacher policies.
+Optional scripted policies, Nim-backed policies, diagnostics, and reusable
+agent-building utilities for CoGames. Use this package for quick baselines,
+play/eval smoke tests, teacher policies, scripted CogsGuard agents, and the
+generic Cyborg agent runtime.
 
-## Scripted policy registry
+The package requires Python 3.12 and is part of the Metta `uv` workspace. Its
+runtime dependencies are declared in `pyproject.toml`.
 
-The registry at `cogames_agents.policy.scripted_registry` maps policy `short_names` to `metta://policy/...` URIs.
-Scripted agents and teachers share these identifiers, so the same name works for evaluation, play, and
-`TeacherConfig.policy_uri`.
+## Scripted Policy Registry
 
-To list the current names:
+The registry at `cogames_agents.policy.scripted_registry` maps policy
+`short_names` to `metta://policy/<short_name>` URIs. Scripted agents and teacher
+policies share these identifiers, so the same name works for play, evaluation,
+and teacher policy URIs.
 
+To list the current names from the checkout:
+
+```bash
+uv run python -c "from cogames_agents.policy.scripted_registry import list_scripted_agent_names; print(list_scripted_agent_names())"
 ```
-python -c "from cogames_agents.policy.scripted_registry import list_scripted_agent_names; print(list_scripted_agent_names())"
-```
 
-Common scripted policy names include:
+Current registered names:
 
-- Baselines: `baseline`, `tiny_baseline`, `ladybug_py`
-- Nim baselines: `thinky`, `race_car`, `ladybug`, `nim_random`
-- CogsGuard core: `role`, `role_nim`, `wombo`
-- CogsGuard variants: `alignall`, `cogsguard_control`, `cogsguard_targeted`, `cogsguard_v2`
-- Teacher: `teacher`
+- Python baselines and demos: `baseline`, `tiny_baseline`
+- Python goal-tree variants: `buggy`, `cranky`
+- CogsGuard Python policies: `role`, `wombo`, `cogsguard_control`,
+  `cogsguard_targeted`, `cogsguard_v2`, `teacher`
+- Nim policies: `alignall`, `nim_random`, `nlanky`, `race_car`, `role_nim`,
+  `thinky`
 
-For the full registry snapshot, see `docs/scripted-agent-registry.md`.
+For the full registry snapshot and source modules, see
+`docs/scripted-agent-registry.md`.
 
-Tutorial role specialists (`miner`, `scout`, `aligner`, `scrambler`) are canonical in `cogames`, not this package. For
-the teacher policy, you can pass `role_vibes` as a comma-separated list:
+Tutorial role specialists (`miner`, `scout`, `aligner`, `scrambler`) are
+canonical in `cogames`, not this package. For the teacher policy, pass
+`role_vibes` as a comma-separated list:
 
-```
+```text
 metta://policy/teacher?role_vibes=miner,scout
 ```
 
-Fixed-role mixes and explicit orderings are configured via `role` parameters:
+Fixed-role mixes and explicit orderings are configured through `role`
+parameters:
 
-Examples:
-
-```
+```text
 metta://policy/role?role_cycle=aligner,miner,scrambler,scout
 metta://policy/role?role_order=aligner,miner,aligner,miner,scout
 ```
 
-## Recipe usage
+## Cyborg Framework
 
-The `recipes.experiment.scripted_agents` recipe accepts the same scripted policy names:
+The reusable two-loop Cyborg framework lives in `cogames_agents.cyborg`.
+It provides a game-agnostic runtime for agents with a fast symbolic
+perception-to-action loop and a slower strategy loop that emits typed mode
+directives.
 
-```
+- Architecture and API reference: `coborg_framework/README.md`
+- Python quickstart: `coborg_framework/PYTHON_FRAMEWORK.md`
+- Runnable toy example: `coborg_framework/examples/toy_grid_agent.py`
+
+## Recipe Usage
+
+The `recipes.experiment.scripted_agents` recipe accepts scripted policy names:
+
+```bash
 ./tools/run.py recipes.experiment.scripted_agents.play agent=thinky suite=cvc_arena
 ./tools/run.py recipes.experiment.scripted_agents.play agent=role suite=cogsguard
 ```
 
-## Included policies
+The `role` policy also accepts direct CogsGuard recipe parameters:
 
-- Short names map to the fastest implementation (Nim when available, otherwise Python).
-- `_nim` aliases exist when there is a Nim implementation alongside Python.
-- See `docs/scripted-agent-registry.md` for the canonical short-name list.
-- Teacher wrapper: `teacher` (`teacher_nim`) forces an initial role/vibe, then delegates to the Nim policy.
+```bash
+./tools/run.py recipes.experiment.cogsguard.play \
+  'policy_uri=metta://policy/role?gear=8' \
+  render=log \
+  max_steps=200
+```
 
-## Supervisor action contract
+## Supervisor Action Contract
 
-When used as supervisors, `cogames-agents` policies emit split-action labels in one canonical space:
+When used as supervisors, `cogames-agents` policies emit split-action labels in
+one canonical space:
 
 - Primary actions: `[0, len(action_names))`
 - Vibe actions: `[len(action_names), len(action_names) + len(vibe_action_names))`
 
-This matches `PolicyEnvInterface` action ordering (`[*action_names, *vibe_action_names]`) and the `MettaGridPufferEnv`
+This matches `PolicyEnvInterface` action ordering
+(`[*action_names, *vibe_action_names]`) and the `MettaGridPufferEnv`
 split-action supervisor path.
 
-## Docs
+## Documentation
 
-- `docs/mettaboxes.md` (mettabox usage guide)
-- `docs/aws-sso-on-mettabox.md` (AWS SSO login from inside mettabox containers)
+Start with `docs/README.md` for the documentation map. The most commonly used
+references are:
+
+- `docs/scripted-agent-registry.md` for current policy names.
+- `docs/creating-scripted-agents.md` for adding a new Python scripted policy.
+- `src/cogames_agents/policy/scripted_agent/README.md` for implementation
+  structure.
+- `src/cogames_agents/policy/scripted_agent/cogsguard/README.md` for CogsGuard
+  role policy behavior.
+- `scripts/README.md` for benchmark and diagnostic scripts.
+- `COGAMES_SUBMISSION.md` for uploading Nim-backed scripted policies.

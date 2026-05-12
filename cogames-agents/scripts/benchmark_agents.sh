@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# benchmark_agents.sh — Run each registered scripted agent through cogames run
-# on machina1/cogsguard_arena maps and collect results.
+# benchmark_agents.sh - Run each registered scripted agent through cogames
+# scrimmage and collect results.
 #
 # Usage:
 #   ./scripts/benchmark_agents.sh [OPTIONS]
@@ -23,29 +23,10 @@ OUTDIR="./benchmark_results"
 SEED=42
 AGENTS=""
 
-# All registered scripted agents (from short_names scan)
-ALL_AGENTS=(
-  role
-  role_nim
-  nlanky
-  wombo
-  baseline
-  tiny_baseline
-  cogsguard_v2
-  cogsguard_control
-  cogsguard_targeted
-  teacher
-  ladybug_py
-  thinky
-  nim_random
-  race_car
-  ladybug
-  alignall
-)
-
 usage() {
+  local status="${1:-1}"
   sed -n '2,/^$/s/^# //p' "$0"
-  exit 1
+  exit "$status"
 }
 
 while [[ $# -gt 0 ]]; do
@@ -74,10 +55,10 @@ while [[ $# -gt 0 ]]; do
       SEED="$2"
       shift 2
       ;;
-    -h | --help) usage ;;
+    -h | --help) usage 0 ;;
     *)
       echo "Unknown option: $1"
-      usage
+      usage 1
       ;;
   esac
 done
@@ -86,7 +67,13 @@ done
 if [[ -n "$AGENTS" ]]; then
   IFS=',' read -ra AGENT_LIST <<< "$AGENTS"
 else
-  AGENT_LIST=("${ALL_AGENTS[@]}")
+  AGENT_LIST=()
+  while IFS= read -r agent; do
+    [[ -n "$agent" ]] && AGENT_LIST+=("$agent")
+  done < <(
+    uv run python -c \
+      "from cogames_agents.policy.scripted_registry import list_scripted_agent_names; print('\n'.join(list_scripted_agent_names()))"
+  )
 fi
 
 # Prepare output directory
@@ -126,7 +113,7 @@ for agent in "${AGENT_LIST[@]}"; do
     echo "PASS $agent" >> "$SUMMARY_FILE"
     PASS_COUNT=$((PASS_COUNT + 1))
   else
-    echo "  FAIL (exit $?) — see ${RUN_DIR}/${agent}.stderr"
+    echo "  FAIL (exit $?) - see ${RUN_DIR}/${agent}.stderr"
     echo "FAIL $agent" >> "$SUMMARY_FILE"
     FAIL_COUNT=$((FAIL_COUNT + 1))
   fi

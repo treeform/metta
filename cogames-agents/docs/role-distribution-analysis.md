@@ -2,6 +2,10 @@
 
 > **Issue:** cg-llxe | **Date:** 2026-01-28 | **Author:** polecat/dust (automated analysis)
 
+Historical note: this analysis predates the current scripted registry. It uses
+older names such as `planky`; for current runnable policy names, check
+`docs/scripted-agent-registry.md`.
+
 ## Executive Summary
 
 This document systematically analyzes role distributions across all existing scripted agents in the CoGames agent suite.

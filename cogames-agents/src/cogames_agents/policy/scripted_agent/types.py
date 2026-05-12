@@ -1,8 +1,8 @@
 """
 Data types and structures for scripted agents.
 
-This module contains all the dataclasses, enums, and type definitions
-used by the baseline and unclipping agents.
+This module contains the dataclasses, enums, and type definitions used by the
+Python scripted baseline agents.
 """
 
 from __future__ import annotations
@@ -91,8 +91,8 @@ class Phase(Enum):
     ASSEMBLE = "assemble"  # Make hearts at hub
     DELIVER = "deliver"  # Deposit hearts to chest
     RECHARGE = "recharge"  # Recharge energy at junction
-    CRAFT_UNCLIP = "craft_unclip"  # Craft unclip items at hub
-    UNCLIP = "unclip"  # Unclip extractors
+    CRAFT_UNCLIP = "craft_unclip"  # Reserved gear-crafting phase
+    UNCLIP = "unclip"  # Reserved extractor-restoration phase
 
 
 @dataclass

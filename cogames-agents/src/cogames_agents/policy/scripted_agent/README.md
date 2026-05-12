@@ -1,373 +1,175 @@
-# Scripted Agent Policies (cogames-agents)
+# Scripted Agent Policies
 
-Mirrors the scripted-agent reference used by the `cogames` CLI docs so the package ships full details alongside the
-implementations.
+This package contains the Python scripted-policy implementations shipped by
+`cogames-agents`. These policies are used for local play, evaluation smoke
+tests, teacher behavior, diagnostics, and CogsGuard scripted baselines.
 
-Teaching-friendly scripted agents for CoGames evaluation and ablation studies, plus a tiny demo policy and the CogsGuard
-team-play scripted policy.
+For the current short-name list, use `../../../../docs/scripted-agent-registry.md`
+or run:
 
-## Development Model
-
-This package contains **canonical, released versions** of scripted policies only. All active policy development happens
-in the separate [co_gas rig](https://github.com/Metta-AI/co_gas) (`cogas-agents` package, module `cogas_agents`).
-
-When a policy is stable and ready for broader use, it gets promoted here as a canonical release under the
-`cogames_agents` module name.
-
-**Do not** add experimental or in-development policies directly to this package. Work in the co_gas rig first, then
-promote when ready.
-
-## Overview
-
-This package provides the CogsGuard team-play policy, two progressively capable scripted agents, and one tiny demo
-policy:
-
-1. **CogsGuard** - Vibe-based multi-role policy for the CogsGuard arena
-2. **BaselineAgent** - Core functionality: exploration, resource gathering, heart assembly (single/multi-agent)
-3. **UnclippingAgent** - Extends BaselineAgent with extractor unclipping capability
-
-## Architecture
-
-### File Structure
-
+```bash
+uv run python -c "from cogames_agents.policy.scripted_registry import list_scripted_agent_names; print(list_scripted_agent_names())"
 ```
+
+## Current Layout
+
+```text
 scripted_agent/
-├── cogsguard/                   # CogsGuard scripted policy (vibe-based roles)
-├── baseline_agent.py            # Base agent + BaselinePolicy wrapper
-├── unclipping_agent.py          # Unclipping extension + UnclippingPolicy wrapper
-├── demo_policy.py               # Tiny demo policy (short name: tiny_baseline)
-├── pathfinding.py               # Pathfinding utilities (shared)
-└── README.md                    # This documentation
+|-- baseline_agent.py            # BaselinePolicy, short name: baseline
+|-- demo_policy.py                # DemoPolicy, short name: tiny_baseline
+|-- pathfinding.py                # Shared pathfinding helpers
+|-- types.py                      # Baseline state, phases, observation models
+|-- utils.py                      # Observation and action helper functions
+|-- common/                       # Shared role, geometry, entity, and trace helpers
+|-- buggy/                        # BuggyPolicy, goal-tree variant
+|-- cranky/                       # CrankyPolicy, goal-tree variant
+`-- cogsguard/                    # CogsGuard role policies and diagnostics
 ```
 
-Each agent file contains:
+Nim-backed policies live next to this package in
+`cogames_agents.policy.nim_agents`.
 
-- Agent class with core logic and state management
-- Policy wrapper classes at the bottom for CLI integration
+## Policy Families
 
-### Design Philosophy
+| Short name             | Implementation                         | Notes                                      |
+| ---------------------- | -------------------------------------- | ------------------------------------------ |
+| `baseline`             | `baseline_agent.BaselinePolicy`        | Phase-based gather, assemble, deliver loop |
+| `tiny_baseline`        | `demo_policy.DemoPolicy`               | Small readable demo policy                 |
+| `buggy`                | `buggy.policy.BuggyPolicy`             | Goal-tree variant with shared entity map   |
+| `cranky`               | `cranky.policy.CrankyPolicy`           | Goal-tree variant with tiled roles         |
+| `role`                 | `cogsguard.policy.CogsguardPolicy`     | Main Python CogsGuard multi-role policy    |
+| `wombo`                | `cogsguard.policy.CogsguardWomboPolicy` | CogsGuard generalist variant              |
+| `cogsguard_control`    | `cogsguard.control_agent.CogsguardControlAgent` | Phase-aware control variant       |
+| `cogsguard_targeted`   | `cogsguard.targeted_agent.CogsguardTargetedAgent` | Targeted role variant             |
+| `cogsguard_v2`         | `cogsguard.v2_agent.CogsguardV2Agent`  | Tuned initial role allocation              |
+| `teacher`              | `cogsguard.teacher.CogsguardTeacherPolicy` | Teacher wrapper over Nim CogsGuard     |
 
-These agents are designed for **ablation studies** and **baseline evaluation**:
+## Core Interfaces
 
-- Simple, readable implementations
-- Clear separation of capabilities
-- Minimal dependencies
+Scripted policies use the `mettagrid.policy.policy` interfaces:
 
-## Agents
+| Class                    | Purpose                                                                      |
+| ------------------------ | ---------------------------------------------------------------------------- |
+| `MultiAgentPolicy`       | Top-level policy object. It owns per-agent policies and exposes `agent_policy`. |
+| `StatefulPolicyImpl[S]`  | Per-agent implementation with `initial_agent_state` and `step_with_state`.     |
+| `StatefulAgentPolicy[S]` | Wrapper that stores state and adapts a `StatefulPolicyImpl` to `AgentPolicy`.  |
 
-### 1. CogsGuard Scripted Agent
+The standard pattern is:
 
-CogsGuard is the team-play focus for scripted policies. Agents are controlled by **vibes** that map to roles and gear
-acquisition.
+1. Define a state dataclass.
+2. Implement `StatefulPolicyImpl.initial_agent_state`.
+3. Implement `StatefulPolicyImpl.step_with_state`.
+4. Wrap the implementation in a `MultiAgentPolicy`.
+5. Put a literal `short_names = [...]` attribute on the policy class.
 
-**Vibes**:
+The registry scans `scripted_agent/` and `nim_agents/` with AST parsing. It does
+not import policy modules during discovery, so `short_names` must be a literal
+list or tuple in the class body.
 
-| Vibe        | Behavior                                 |
-| ----------- | ---------------------------------------- |
-| `default`   | Idle (noop)                              |
-| `heart`     | Idle (noop)                              |
-| `gear`      | Smart role selection                     |
-| `miner`     | Gather and deposit resources             |
-| `scout`     | Explore and discover structures          |
-| `aligner`   | Align neutral supply depots to cogs      |
-| `scrambler` | Scramble clips-aligned depots to neutral |
+## Baseline Policy Pattern
 
-**Gear costs** (paid from cogs commons):
+`BaselinePolicy` uses `SimpleAgentState` and a small phase machine:
 
-| Gear      | Cost                                       | Bonus                |
-| --------- | ------------------------------------------ | -------------------- |
-| Miner     | 3 carbon, 1 oxygen, 1 germanium, 1 silicon | +40 cargo            |
-| Scout     | 1 carbon, 1 oxygen, 1 germanium, 3 silicon | +100 energy, +400 HP |
-| Aligner   | 3 carbon, 1 oxygen, 1 germanium, 1 silicon | +20 influence        |
-| Scrambler | 1 carbon, 3 oxygen, 1 germanium, 1 silicon | +200 HP              |
+- `GATHER`: discover extractors and collect missing resources.
+- `ASSEMBLE`: use the hub when the heart recipe inputs are available.
+- `DELIVER`: deliver carried hearts to the chest.
+- `RECHARGE`: recover energy before continuing.
 
-**Supply depots** start clips-aligned. Scramblers neutralize them; aligners convert neutral depots to cogs for AOE
-energy regen.
+It also tracks discovered structures, extractor state, occupancy, movement
+history, and pathfinding cache. Use it when you want a readable baseline for
+resource-loop behavior.
 
-**Usage**:
+## CogsGuard Role Pattern
 
-```bash
-# Default role distribution (1 scrambler, 4 miners, rest smart-gear)
-./tools/run.py recipes.experiment.cogsguard.play policy_uri=metta://policy/role
+The main CogsGuard policy is `metta://policy/role`. It uses in-game vibes to
+select role behavior:
 
-# Custom role counts
-./tools/run.py recipes.experiment.cogsguard.play \
-    policy_uri="metta://policy/role?miner=3&scout=2&aligner=2&scrambler=3"
+| Vibe        | Behavior                                               |
+| ----------- | ------------------------------------------------------ |
+| `gear`      | Select a role through the coordinator, then change vibe |
+| `miner`     | Acquire miner gear and mine resources                  |
+| `scout`     | Acquire scout gear and explore                         |
+| `aligner`   | Acquire aligner gear, get hearts, align junctions      |
+| `scrambler` | Acquire scrambler gear, get hearts, scramble junctions |
+| `default`   | Idle or neutral interaction state                      |
+| `heart`     | Idle or heart interaction state                        |
+
+Useful URI forms:
+
+```text
+metta://policy/role?miner=4&scrambler=2&gear=1
+metta://policy/role?role_cycle=aligner,miner,scrambler,scout
+metta://policy/role?role_order=aligner,miner,aligner,miner,scout
+metta://policy/role?evolution=1
 ```
 
-**Full documentation**: `cogsguard/README.md`
+The detailed CogsGuard role-policy reference lives in `cogsguard/README.md`.
 
-### 2. BaselineAgent
+## Adding A New Python Policy
 
-**Purpose**: Minimal working agent for single/multi-agent missions
-
-**Capabilities**:
-
-- ✅ Visual discovery (explores to find stations and extractors)
-- ✅ Resource gathering (navigates to extractors, handles cooldowns)
-- ✅ Heart assembly (deposits resources at hub and withdraws hearts)
-- ✅ Heart delivery (brings hearts to chest)
-- ✅ Energy management (recharges when low)
-- ✅ Extractor tracking (remembers positions, cooldowns, remaining uses)
-- ✅ Agent occupancy avoidance (multi-agent collision avoidance via pathfinding)
-
-**Limitations**:
-
-- ❌ No unclipping support (can't handle clipped extractors)
-- ⚠️ Multi-agent coordination is basic (agents avoid each other but don't explicitly coordinate)
-
-**Usage**:
+Use `docs/creating-scripted-agents.md` for the full guide. The minimal shape is:
 
 ```python
-from cogames_agents.policy.scripted_agent.baseline_agent import BaselinePolicy
-from mettagrid import MettaGridEnv
+from mettagrid.policy.policy import MultiAgentPolicy, StatefulAgentPolicy, StatefulPolicyImpl
+from mettagrid.policy.policy_env_interface import PolicyEnvInterface
+from mettagrid.simulator import Action
+from mettagrid.simulator.interface import AgentObservation
 
-env = MettaGridEnv(env_config)
-policy = BaselinePolicy(env)
+from cogames_agents.policy.scripted_agent.types import SimpleAgentState
 
-obs, info = env.reset()
-policy.reset(obs, info)
 
-agent = policy.agent_policy(0)
-action = agent.step(obs[0])
-```
-
-**CLI**:
-
-```bash
-# Single-cog diagnostic
-uv run cogames play --mission evals.diagnostic_chest_navigation1 -p baseline --cogs 1
-```
-
-For the full, current mission catalog, see
-`packages/cogames/src/cogsguard/evals/README.md`.
-
-### 3. UnclippingAgent
-
-**Purpose**: Handle missions with clipped extractors
-
-**Extends BaselineAgent with**:
-
-- ✅ Clipped extractor detection
-- ✅ Unclip item crafting
-- ✅ Extractor restoration
-- ✅ Resource deficit management (ensures enough resources for both unclipping and hearts)
-
-**Unclip Item Mapping**:
-
-| Clipped Resource | Unclip Item | Crafted From | Glyph |
-| ---------------- | ----------- | ------------ | ----- |
-| Oxygen           | decoder     | carbon       | gear  |
-| Carbon           | modulator   | oxygen       | gear  |
-| Germanium        | resonator   | silicon      | gear  |
-| Silicon          | scrambler   | germanium    | gear  |
-
-**Workflow**:
-
-1. Detects clipped extractor blocking progress
-2. Gathers craft resource (e.g., carbon for decoder)
-3. Changes glyph to "gear"
-4. Crafts unclip item at hub
-5. Navigates to clipped extractor
-6. Uses item to unclip
-7. Resumes normal gathering
-
-**Usage**:
-
-```python
-from cogames_agents.policy.scripted_agent.unclipping_agent import UnclippingPolicy
-
-policy = UnclippingPolicy(env)
-# ... same as BaselinePolicy
-```
-
-### 4. TinyBaseline (demo policy)
-
-**Purpose**: Minimal, readable demo policy used for quick experiments.
-
-**Short name**: `tiny_baseline` (defined in `demo_policy.py`).
-
-## StarterAgent
-
-**Purpose**: Intro-friendly agent that mirrors the high-level flow described in docs.
-
-**Decision tree**:
-
-1. Low energy → go recharge
-2. Carrying a heart → deliver it
-3. Have all recipe inputs → assemble
-4. Otherwise → gather missing resources in a fixed order (carbon, oxygen, germanium, silicon)
-
-**Why it exists**: Shows the simplest possible if/else controller that still completes missions, ideal for external
-readers who want a tiny, readable starting point before diving into the full Baseline/Unclipping logic.
-
-**Location**: The starter policy lives in the core `cogames` package at `cogames.policy.starter_agent` so it is always
-available without installing `cogames-agents`.
-
-## Shared Components
-
-### Phase System
-
-All agents use a phase-based state machine:
-
-```python
-class Phase(Enum):
-    GATHER = "gather"          # Collecting resources
-    ASSEMBLE = "assemble"      # Crafting heart at hub
-    DELIVER = "deliver"        # Bringing heart to chest
-    RECHARGE = "recharge"      # Restoring energy
-    CRAFT_UNCLIP = "craft_unclip"  # UnclippingAgent only
-    UNCLIP = "unclip"          # UnclippingAgent only
-```
-
-### Navigation
-
-Shared `pathfinding.py` module provides:
-
-- **BFS pathfinding** with occupancy grid
-- **Greedy fallback** when path blocked
-- **Adjacent positioning** for station interactions
-- **Agent occupancy avoidance** for multi-agent scenarios
-
-### Observation Parsing
-
-Agents parse egocentric observations (11×11 grid) to detect:
-
-- Stations (hub, chest, charger, extractors)
-- Other agents
-- Walls and obstacles
-- Agent state (resources, energy, inventory)
-
-### Extractor Tracking
-
-```python
-@dataclass
-class ExtractorInfo:
-    position: tuple[int, int]
-    resource_type: str  # "carbon", "oxygen", "germanium", "silicon"
-```
-
-## Testing
-
-### Quick Tests
-
-#### BaselineAgent (Current Diagnostic Missions)
-
-These diagnostics are single-cog by design. For fixed multi-cog eval maps, use `cvc_evals.*` missions from the eval
-README.
-
-```bash
-# Chest navigation
-uv run cogames play --mission evals.diagnostic_chest_navigation1 -p baseline --cogs 1 --steps 1000
-
-# Chest search
-uv run cogames play --mission evals.diagnostic_chest_deposit_search -p baseline --cogs 1 --steps 1000
-
-# Charging
-uv run cogames play --mission evals.diagnostic_charge_up -p baseline --cogs 1 --steps 1000
-
-# Harder memory challenge
-uv run cogames play --mission evals.diagnostic_memory_hard -p baseline --cogs 1 --steps 1000
-```
-
-For the rest of the current diagnostic and CvC eval surfaces, see
-`packages/cogames/src/cogsguard/evals/README.md`.
-
-### Comprehensive Evaluation
-
-```bash
-# Run full evaluation suite
-uv run cogames diagnose ladybug -S all
-
-# Evaluate specific agent
-uv run cogames diagnose baseline
-uv run cogames diagnose ladybug
-```
-
-## Evaluation Results
-
-**Summary**:
-
-- **BaselineAgent**: Works best for non-clipped missions with straightforward resource gathering
-- **UnclippingAgent**: Best overall performance, handles clipping scenarios well
-
-## Extending
-
-### Adding New Agent Capabilities
-
-To create a new agent variant:
-
-1. **Create new file** (e.g., `my_agent.py`)
-2. **Extend base class**:
-
-```python
-from .baseline_agent import BaselineAgent, SimpleAgentState
-
-class MyAgent(BaselineAgent):
-    def _update_phase(self, s: SimpleAgentState) -> None:
-        # Add custom phase logic
-        super()._update_phase(s)
-
-    def _execute_phase(self, s: SimpleAgentState) -> int:
-        # Add custom phase execution
-        return super()._execute_phase(s)
-```
-
-3. **Add policy wrapper** at bottom of file:
-
-```python
-class MyAgentPolicy:
-    """Per-agent policy wrapper."""
-    def __init__(self, impl: MyAgent, agent_id: int):
-        self._impl = impl
+class MyAgentImpl(StatefulPolicyImpl[SimpleAgentState]):
+    def __init__(self, policy_env_info: PolicyEnvInterface, agent_id: int) -> None:
+        self._policy_env_info = policy_env_info
         self._agent_id = agent_id
 
-    def step(self, obs) -> int:
-        return self._impl.step(self._agent_id, obs)
+    def initial_agent_state(self) -> SimpleAgentState:
+        return SimpleAgentState(agent_id=self._agent_id)
 
-class MyPolicy:
-    """Policy wrapper for MyAgent."""
-    def __init__(self, simulation=None):
-        self._simulation = simulation
-        self._impl = None
-        self._agent_policies = {}
+    def step_with_state(
+        self,
+        obs: AgentObservation,
+        state: SimpleAgentState,
+    ) -> tuple[Action, SimpleAgentState]:
+        del obs
+        state.step_count += 1
+        return Action(name="noop"), state
 
-    def reset(self, obs, info):
-        # Initialize impl from simulation
-        pass
 
-    def agent_policy(self, agent_id: int):
-        # Return per-agent policy
-        pass
+class MyPolicy(MultiAgentPolicy):
+    short_names = ["my_agent"]
+
+    def __init__(self, policy_env_info: PolicyEnvInterface, device: str = "cpu") -> None:
+        super().__init__(policy_env_info, device=device)
+        self._agent_policies: dict[int, StatefulAgentPolicy[SimpleAgentState]] = {}
+
+    def agent_policy(self, agent_id: int) -> StatefulAgentPolicy[SimpleAgentState]:
+        if agent_id not in self._agent_policies:
+            self._agent_policies[agent_id] = StatefulAgentPolicy(
+                MyAgentImpl(self._policy_env_info, agent_id),
+                self._policy_env_info,
+                agent_id=agent_id,
+            )
+        return self._agent_policies[agent_id]
 ```
 
-4. **Register in `__init__.py`**:
+## Local Validation
 
-```python
-from cogames_agents.policy.scripted_agent.my_agent import MyPolicy
+Useful focused checks:
 
-__all__ = [..., "MyPolicy"]
+```bash
+uv run pytest -q cogames-agents/tests/test_scripted_registry.py
+uv run pytest -q cogames-agents/tests/test_scripted_policies.py
+uv run pytest -q cogames-agents/tests/test_cogsguard_roles.py
 ```
 
-### Resource Management
+Useful smoke runs:
 
-Agents track deficits and gather in priority order:
+```bash
+uv run cogames play -m arena -p baseline -c 1 -s 200 -r log
+uv run cogames play -m arena -p role -c 8 -s 200 -r log
+uv run cogames scrimmage -m arena -p role -e 3 -s 500 --format json
+```
 
-1. Germanium (5 needed, highest priority)
-2. Silicon (50 needed)
-3. Carbon (20 needed)
-4. Oxygen (20 needed)
-
-UnclippingAgent adds special logic:
-
-- Ensures enough craft resource for both unclipping AND hearts
-- Prevents resource deficits when crafting decoders
-
-## Future Work
-
-- [ ] Dynamic heart recipe detection
-- [ ] Charger clipping strategies
-- [ ] Clip spread handling
-- [ ] Learned extractor efficiency
-- [ ] Advanced multi-agent coordination (task assignment, resource reservation)
-- [ ] Frontier-based exploration improvements
+For CogsGuard-specific diagnostics, see `cogsguard/AGENTS.md` and
+`../../../../docs/scripted-baselines-howto.md`.

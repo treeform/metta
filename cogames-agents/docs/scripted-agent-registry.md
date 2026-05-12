@@ -6,21 +6,25 @@ This snapshot mirrors the short-name registry in `cogames_agents.policy.scripted
 Regenerate the list with:
 
 ```bash
-python -c "from cogames_agents.policy.scripted_registry import list_scripted_agent_names; print(list_scripted_agent_names())"
+uv run python -c "from cogames_agents.policy.scripted_registry import list_scripted_agent_names; print(list_scripted_agent_names())"
 ```
 
 ## Baselines and demos (Python)
 
 - `baseline` - BaselinePolicy (exploration + gathering)
 - `tiny_baseline` - DemoPolicy (minimal baseline)
-- `ladybug_py` - UnclippingPolicy (handles clipped extractors)
+
+## Goal-tree variants (Python)
+
+- `buggy` - BuggyPolicy goal-tree variant with shared entity map
+- `cranky` - CrankyPolicy goal-tree variant with tiled team role distribution
 
 ## Nim multi-agent baselines
 
 - `thinky` - Nim Thinky policy
 - `race_car` - Nim RaceCar policy
-- `ladybug` - Nim Ladybug policy
 - `nim_random` - Nim random policy
+- `nlanky` - Nim goal-tree scripted policy
 
 ## CogsGuard (Nim)
 
@@ -39,3 +43,10 @@ python -c "from cogames_agents.policy.scripted_registry import list_scripted_age
 ## Canonical Tutorial Roles (cogames)
 
 - `miner`, `scout`, `aligner`, `scrambler` are registered in `cogames.policy.role_policies`.
+
+## Out Of Scope For This Registry
+
+`cogames_agents.policy.bitworld_among_them` defines additional BitWorld
+AmongThem policy short names. Those policies are discovered through the general
+policy loader, not through `cogames_agents.policy.scripted_registry`, which only
+scans `scripted_agent/` and `nim_agents/`.

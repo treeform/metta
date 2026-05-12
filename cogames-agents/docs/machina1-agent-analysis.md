@@ -1,5 +1,9 @@
 # Machina1 Arena: Scripted Agent Strategic Analysis
 
+Historical note: this analysis captures a prior policy set and can mention
+retired names such as `ladybug_py` and `planky`. Use
+`docs/scripted-agent-registry.md` for current runnable policy names.
+
 This document analyzes the machina1 open-world arena and evaluates the expected performance of each scripted agent
 variant. It covers map layout, agent strengths/weaknesses, optimal role distributions, and strategic recommendations.
 

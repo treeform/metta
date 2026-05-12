@@ -4,11 +4,12 @@ Harness for evaluating scripted agents on CogsGuard missions via `cogames scrimm
 
 ## Scripts
 
-For an end-to-end runbook, see `cogames-agents/docs/scripted-baselines-howto.md`.
+For an end-to-end runbook, see `../docs/scripted-baselines-howto.md`.
 
 ### `benchmark_agents.sh`
 
-Runs every registered scripted agent through `cogames scrimmage` and saves per-agent JSON results.
+Loads the current scripted-agent registry, runs each registered scripted agent through `cogames scrimmage`, and saves
+per-agent JSON results. Pass `-a` to run only a comma-separated subset.
 
 ```bash
 # Run all agents (defaults: 10 episodes, 1000 steps, arena)
@@ -137,25 +138,25 @@ Tailscale URL printed by `--tailscale`.
 
 ## Available Agents
 
-Registered scripted agents (from `cogames-agents` package):
+Registered scripted agents from `cogames_agents.policy.scripted_registry`:
 
-| Agent                | Description                     |
-| -------------------- | ------------------------------- |
-| `role`               | Python multi-role CogsGuard     |
-| `role_nim`           | Multi-role Nim CogsGuard policy |
-| `nlanky`             | Nim goal-tree scripted agent    |
-| `wombo`              | Alternative multi-role          |
-| `baseline`           | Standard baseline               |
-| `tiny_baseline`      | Minimal baseline                |
-| `cogsguard_v2`       | CogsGuard v2                    |
-| `cogsguard_control`  | Control-focused variant         |
-| `cogsguard_targeted` | Targeted behavior               |
-| `teacher`            | Teacher wrapper                 |
-| `ladybug_py`         | Ladybug Python                  |
-| `thinky`             | High-cognition Nim              |
-| `nim_random`         | Nim random                      |
-| `race_car`           | Race car Nim                    |
-| `ladybug`            | Ladybug Nim                     |
-| `alignall`           | All-aligner Nim                 |
+| Agent                | Description                         |
+| -------------------- | ----------------------------------- |
+| `alignall`           | All-aligner Nim CogsGuard policy    |
+| `baseline`           | Standard Python baseline            |
+| `buggy`              | Python goal-tree variant            |
+| `cogsguard_control`  | Control-focused CogsGuard variant   |
+| `cogsguard_targeted` | Targeted CogsGuard variant          |
+| `cogsguard_v2`       | CogsGuard v2                        |
+| `cranky`             | Python goal-tree variant            |
+| `nim_random`         | Nim random policy                   |
+| `nlanky`             | Nim goal-tree scripted agent        |
+| `race_car`           | Race car Nim policy                 |
+| `role`               | Python multi-role CogsGuard policy  |
+| `role_nim`           | Multi-role Nim CogsGuard policy     |
+| `teacher`            | Teacher wrapper over Nim CogsGuard  |
+| `thinky`             | Nim Thinky policy                   |
+| `tiny_baseline`      | Minimal Python demo baseline        |
+| `wombo`              | Alternative CogsGuard multi-role    |
 
 Canonical tutorial role policies (`miner`, `scout`, `aligner`, `scrambler`) live in `cogames`.

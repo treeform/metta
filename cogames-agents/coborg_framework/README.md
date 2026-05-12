@@ -6,9 +6,9 @@ The directory name `coborg_framework` preserves the requested spelling. The
 framework described here is called the Cyborg framework.
 
 The Python implementation lives in
-[`cogames_agents.cyborg`](/Users/jamesboggs/coding/metta/cogames-agents/src/cogames_agents/cyborg).
+[`cogames_agents.cyborg`](../src/cogames_agents/cyborg).
 For a shorter usage guide, see
-[`PYTHON_FRAMEWORK.md`](/Users/jamesboggs/coding/metta/cogames-agents/coborg_framework/PYTHON_FRAMEWORK.md).
+[`PYTHON_FRAMEWORK.md`](PYTHON_FRAMEWORK.md).
 
 ## Executive Summary
 
@@ -136,7 +136,7 @@ framework.
 ### What The Package Provides
 
 The public package is
-[`cogames_agents.cyborg`](/Users/jamesboggs/coding/metta/cogames-agents/src/cogames_agents/cyborg/__init__.py).
+[`cogames_agents.cyborg`](../src/cogames_agents/cyborg/__init__.py).
 It provides:
 
 - Typed mode directives and mode parameters.
@@ -150,7 +150,7 @@ It provides:
 
 ### Core Runtime
 
-[`AgentRuntime`](/Users/jamesboggs/coding/metta/cogames-agents/src/cogames_agents/cyborg/runtime.py)
+[`AgentRuntime`](../src/cogames_agents/cyborg/runtime.py)
 is the inner-loop orchestrator. A game supplies:
 
 - `belief`: the live mutable belief object.
@@ -188,7 +188,7 @@ perception, belief update, modes, reflexes, strategy, and action resolution.
 ### Typed Directives
 
 The strategy layer talks to the runtime through models in
-[`types.py`](/Users/jamesboggs/coding/metta/cogames-agents/src/cogames_agents/cyborg/types.py):
+[`types.py`](../src/cogames_agents/cyborg/types.py):
 
 - `ModeParams`: Pydantic base class for typed, frozen, extra-forbidden mode
   parameters.
@@ -206,7 +206,7 @@ chosen mode through deterministic action code.
 
 ### Modes
 
-[`Mode`](/Users/jamesboggs/coding/metta/cogames-agents/src/cogames_agents/cyborg/modes.py)
+[`Mode`](../src/cogames_agents/cyborg/modes.py)
 is the symbolic local-policy base class. Each mode defines:
 
 - `name`: stable directive name.
@@ -228,7 +228,7 @@ calls `on_enter`.
 
 ### Strategy Runners
 
-[`strategy.py`](/Users/jamesboggs/coding/metta/cogames-agents/src/cogames_agents/cyborg/strategy.py)
+[`strategy.py`](../src/cogames_agents/cyborg/strategy.py)
 defines the runtime-facing strategy contract:
 
 ```python
@@ -248,7 +248,7 @@ The package includes three runners:
   manually.
 
 The threaded runner uses
-[`OverwriteBuffer`](/Users/jamesboggs/coding/metta/cogames-agents/src/cogames_agents/cyborg/buffers.py),
+[`OverwriteBuffer`](../src/cogames_agents/cyborg/buffers.py),
 which keeps only the newest unread value. That prevents old snapshots and stale
 directives from building up behind the live game state.
 
@@ -269,7 +269,7 @@ runtime traces fallback reasons.
 
 ### Tracing
 
-[`trace.py`](/Users/jamesboggs/coding/metta/cogames-agents/src/cogames_agents/cyborg/trace.py)
+[`trace.py`](../src/cogames_agents/cyborg/trace.py)
 defines:
 
 - `TraceEvent`: one boundary event with tick, name, and data.
@@ -302,7 +302,7 @@ A new game-specific agent should usually be assembled in this order:
 12. Enable LLM strategy only after deterministic replay and trace review.
 
 The runnable toy example is
-[`examples/toy_grid_agent.py`](/Users/jamesboggs/coding/metta/cogames-agents/coborg_framework/examples/toy_grid_agent.py).
+[`examples/toy_grid_agent.py`](examples/toy_grid_agent.py).
 
 ## Inner Loop Contract
 

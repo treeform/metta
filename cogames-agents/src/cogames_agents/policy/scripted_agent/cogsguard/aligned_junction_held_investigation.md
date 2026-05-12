@@ -1,5 +1,8 @@
 # Investigation: aligned.junction.held Scoring Gap (300 vs 30k)
 
+> Historical investigation note. The observations are preserved for context, but source locations have been updated to
+> current package/module names where practical.
+
 ## Summary
 
 The 100x scoring gap (PPO: ~300 vs expected: ~30,000) for `aligned.junction.held` is caused by a fundamental energy
@@ -145,8 +148,8 @@ sim = Simulator().new_simulation(cfg, seed=42)
 
 ## Related Files
 
-- `packages/cogames/src/cogsguard/mission.py` - CogsGuard mission config
-- `packages/cogames/src/cogsguard/stations.py` - Junction and Hub configs
-- `packages/cogames-agents/src/cogames_agents/policy/nim_agents/cogsguard_agents.nim` - Nim scripted agents
-- `packages/cogames-agents/src/cogames_agents/policy/scripted_agent/cogsguard/` - Python scripted agents
+- `cogsguard.missions.mission` - CogsGuard mission config
+- `cogsguard.game.junction`, `cogsguard.game.teams.hub`, and `cogsguard.game.gear_stations` - station mechanics
+- `cogames-agents/src/cogames_agents/policy/nim_agents/cogsguard_agents.nim` - Nim scripted agents
+- `cogames-agents/src/cogames_agents/policy/scripted_agent/cogsguard/` - Python scripted agents
 - `recipes/experiment/cogsguard.py` - Recipe for running CogsGuard

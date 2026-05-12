@@ -7,17 +7,17 @@ commands, game mechanics, training pipeline, and leaderboard submission.
 
 ```
 metta/
-├── packages/
-│   ├── cogames/           # Core game engine, CLI, missions, policies
-│   └── cogames-agents/    # Optional scripted & Nim-compiled agent policies
-├── cogweb/                # Web frontend (leaderboard UI, tournament dashboards)
-├── recipes/
-│   ├── prod/cvc/          # Production CogsGuard training recipes
-│   └── experiment/        # Experimental recipes (cogsguard, curricula, losses)
-├── tools/                 # CLI entry points (run.py for recipe execution)
-├── skills/                # CoGames-related skills for automation
-├── pyproject.toml         # Root workspace config (uv workspace)
-└── uv.lock                # Locked dependencies
+|-- packages/
+|   `-- cogames/           # Core game engine, CLI, missions, policies
+|-- cogames-agents/        # Optional scripted & Nim-compiled agent policies
+|-- cogweb/                # Web frontend (leaderboard UI, tournament dashboards)
+|-- recipes/
+|   |-- prod/cvc/          # Production CogsGuard training recipes
+|   `-- experiment/        # Experimental recipes (cogsguard, curricula, losses)
+|-- tools/                 # CLI entry points (run.py for recipe execution)
+|-- skills/                # CoGames-related skills for automation
+|-- pyproject.toml         # Root workspace config (uv workspace)
+`-- uv.lock                # Locked dependencies
 ```
 
 The monorepo uses **uv workspaces** to manage package interdependencies. `cogames` is the core package; `cogames-agents`
@@ -37,14 +37,15 @@ is an optional add-on providing scripted baselines.
 ### cogames-agents (optional)
 
 - **Location:** `cogames-agents/`
-- **Purpose:** Scripted and Nim-compiled agent policies, evolution-based agents, role-specific strategies
-- **Key dependencies:** cogames >= 0.0.1, mettagrid == 0.2.0.58, numpy >= 2.0.0
-- **Version:** 0.0.1
+- **Purpose:** Scripted and Nim-compiled agent policies, diagnostics, role-specific strategies, and the reusable Cyborg
+  framework
+- **Key dependencies:** `cogames==0.3.68`, `mettagrid==0.2.0.82`, `numpy>=2.0.0`, `pydantic>=2.12.2`
+- **Version:** Managed by `setuptools_scm` tags matching `cogames-agents-v*`
 
 ### mettagrid (environment)
 
 - **Purpose:** Game simulation engine powering all CoGames environments
-- **Version:** 0.2.0.58 (pinned)
+- **Version:** Managed by the workspace package metadata and git tags matching `mettagrid-v*`
 
 ## 3. CoGames CLI Commands
 
@@ -93,7 +94,7 @@ evaluation. Reserve `cogames pickup` for VOR comparisons against a policy pool.
 | Command                                      | Description             |
 | -------------------------------------------- | ----------------------- |
 | `cogames auth login`                         | GitHub OAuth login      |
-| `cogames upload --policy POLICY --name NAME` | Upload policy to server |
+| `cogames upload -p POLICY -n NAME`           | Upload policy to server |
 | `cogames submit POLICY:vN --season SEASON`   | Submit to tournament    |
 | `cogames submissions`                        | View submission status  |
 | `cogames leaderboard --season SEASON`        | View rankings           |
@@ -229,11 +230,12 @@ Recipe execution:
 
 **Scripted baselines** (from cogames-agents):
 
-- `baseline`, `tiny_baseline`, `ladybug_py` -- Python heuristics
-- `thinky`, `race_car`, `ladybug` -- Nim-compiled (faster)
-- `role`, `role_nim`, `wombo` -- Role-rotation strategies
-- `miner`, `scout`, `aligner`, `scrambler` -- Tutorial role specialists (canonical in `cogames`)
-- `teacher` -- Role assignment meta-policy
+- `baseline`, `tiny_baseline` -- Python baseline and demo policies
+- `buggy`, `cranky` -- Python goal-tree variants
+- `thinky`, `race_car`, `nim_random`, `nlanky`, `alignall`, `role_nim` -- Nim-backed policies
+- `role`, `wombo`, `cogsguard_control`, `cogsguard_targeted`, `cogsguard_v2` -- CogsGuard Python policies
+- `teacher` -- Teacher wrapper over the Nim CogsGuard policy
+- `miner`, `scout`, `aligner`, `scrambler` -- Tutorial role specialists canonical in `cogames`
 
 **Templates** (from cogames):
 
@@ -249,7 +251,7 @@ Recipe execution:
 cogames auth login
 
 # 2. Upload your policy (creates versioned bundle)
-cogames upload --policy class=my_policy.MyPolicy --name my.policy
+cogames upload -p class=my_policy.MyPolicy -n my.policy
 # Returns: my.policy:v1
 
 # 3. Submit to a tournament season
@@ -323,20 +325,20 @@ heart_capacity: 1
 
 ### Key Source Files
 
-| File                                                                     | Purpose                     |
-| ------------------------------------------------------------------------ | --------------------------- |
-| `packages/cogames/src/cogames/main.py`                                   | CLI entry point             |
-| `packages/cogames/src/cogames/train.py`                                  | Training pipeline           |
-| `packages/cogames/src/cogames/play.py`                                   | Single episode execution    |
-| `packages/cogames/src/cogames/evaluate.py`                               | Multi-episode evaluation    |
-| `packages/cogames/src/cogames/pickup.py`                                 | VORP calculation            |
-| `packages/cogames/src/cogsguard/mission.py`            | Mission/Site/Variant config |
-| `packages/cogames/src/cogsguard/missions.py`           | Mission definitions         |
-| `packages/cogames/src/cogsguard/variants.py`           | Variant implementations     |
-| `packages/cogames/src/cogames/cli/submit.py`                             | Submission/upload handling  |
-| `packages/cogames/src/cogames/cli/leaderboard.py`                        | Leaderboard display         |
-| `packages/cogames/src/cogames/policy/starter_agent.py`                   | Heuristic baseline          |
-| `packages/cogames/src/cogames/policy/trainable_policy_template.py`       | Training template           |
-| `cogames-agents/src/cogames_agents/policy/scripted_registry.py` | Policy registry             |
-| `packages/cogames/MISSION.md`                                            | Game mechanics briefing     |
-| `packages/cogames/TECHNICAL_MANUAL.md`                                   | Observation/action specs    |
+| File or module                                                              | Purpose                     |
+| --------------------------------------------------------------------------- | --------------------------- |
+| `packages/cogames/src/cogames/main.py`                                      | CLI entry point             |
+| `packages/cogames/src/cogames/train.py`                                     | Training pipeline           |
+| `packages/cogames/src/cogames/play.py`                                      | Single episode execution    |
+| `packages/cogames/src/cogames/evaluate.py`                                  | Multi-episode evaluation    |
+| `packages/cogames/src/cogames/pickup.py`                                    | VORP calculation            |
+| `cogsguard.missions.mission`                                                | Mission config              |
+| `cogsguard.missions.arena`, `cogsguard.missions.machina_1`                  | Mission definitions         |
+| `cogsguard.game.*`                                                          | CogsGuard game mechanics    |
+| `packages/cogames/src/cogames/cli/submit.py`                                | Submission/upload handling  |
+| `packages/cogames/src/cogames/cli/leaderboard.py`                           | Leaderboard display         |
+| `packages/cogames/src/cogames/policy/starter_agent.py`                      | Heuristic baseline          |
+| `packages/cogames/src/cogames/policy/trainable_policy_template.py`          | Training template           |
+| `cogames-agents/src/cogames_agents/policy/scripted_registry.py`             | Policy registry             |
+| `packages/cogames/MISSION.md`                                               | Game mechanics briefing     |
+| `packages/cogames/TECHNICAL_MANUAL.md`                                      | Observation/action specs    |
