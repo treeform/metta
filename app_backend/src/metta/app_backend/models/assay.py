@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel
@@ -8,10 +8,6 @@ from pydantic import Field as PydanticField
 from sqlalchemy import TIMESTAMP, Column, ForeignKey, Index, Uuid, text
 from sqlalchemy import Enum as SQLEnum
 from sqlmodel import Field, Relationship, SQLModel
-
-if TYPE_CHECKING:
-    from metta.app_backend.models.job_request import JobRequest
-    from metta.app_backend.models.policies import PolicyVersion
 
 
 class AssayStatus(str, Enum):
@@ -105,4 +101,7 @@ class AssayJob(SQLModel, table=True):
     mission_name: str
 
     assay_run: AssayRun = Relationship(back_populates="jobs")
-    job: "JobRequest" = Relationship()
+
+
+# Import after classes are defined to resolve relationship targets.
+from metta.app_backend.models.policies import PolicyVersion as PolicyVersion  # noqa: E402, F401

@@ -1,7 +1,7 @@
 import copy
 from datetime import UTC, datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Literal, Optional
+from typing import Any, Literal, Optional
 from uuid import UUID, uuid4
 
 from sqlalchemy import TIMESTAMP, Column, ForeignKey, Index, UniqueConstraint, Uuid, text
@@ -11,9 +11,6 @@ from sqlmodel import Field, Relationship, SQLModel
 
 from metta.app_backend.models.policies import PolicyVersion
 from mettagrid.config.any_env_config import resolve_env_config_type
-
-if TYPE_CHECKING:
-    from metta.app_backend.models.job_request import JobRequest
 
 
 class MatchStatus(str, Enum):
@@ -317,3 +314,7 @@ class MembershipChange(SQLModel, table=True):
     )
 
     pool_player: PoolPlayer = Relationship(back_populates="membership_changes")
+
+
+# Import after classes are defined to resolve relationship targets.
+from metta.app_backend.models.job_request import JobRequest as JobRequest  # noqa: E402, F401
