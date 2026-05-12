@@ -328,7 +328,6 @@ export function V2Explorer() {
   const { isSoftmaxTeamMember } = use(AppContext);
   const { activeTab, setActiveTab, detailView, setDetailView } =
     useV2ExplorerHashState();
-  const isPublicCoworldDetail = detailView?.type === "coworld";
   const requestedTabConfig = TABS_BY_KEY[activeTab];
   const requestedTabAllowed =
     !!requestedTabConfig &&
@@ -343,9 +342,8 @@ export function V2Explorer() {
     useV2ExplorerData({
       activeTab: effectiveTab,
       detailType: detailView?.type ?? null,
-      skip: isPublicCoworldDetail,
     });
-  const myState = useMyOverview({ skip: isPublicCoworldDetail });
+  const myState = useMyOverview();
   const {
     expandedIds: expandedRoundIds,
     setExpandedIds: setExpandedRoundIds,
@@ -410,18 +408,6 @@ export function V2Explorer() {
   }
 
   function renderMain() {
-    if (isPublicCoworldDetail) {
-      return (
-        <CoworldDetail
-          coworldId={detailView.id}
-          onBackToUploads={() => {
-            setDetailView(null);
-            setActiveTab("uploads");
-          }}
-        />
-      );
-    }
-
     if (loading) {
       return <LoadingSkeleton />;
     }
@@ -595,7 +581,7 @@ export function V2Explorer() {
         <div className="mx-auto max-w-[1280px] space-y-6 px-8 py-8">
           {renderPageHeader()}
 
-          {error && !isPublicCoworldDetail ? (
+          {error ? (
             <div className="rounded border border-[rgba(138,42,42,0.35)] bg-[rgba(138,42,42,0.08)] px-3 py-2 text-[13px] text-[var(--err)]">
               {error}
             </div>

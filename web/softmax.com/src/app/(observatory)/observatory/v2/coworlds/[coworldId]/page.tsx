@@ -1,9 +1,6 @@
-import "@/observatory/style.css";
-import "@/app/(observatory)/observatory/v2/v2.css";
-
 import type { Metadata } from "next";
 
-import { PublicCoworldShell } from "./PublicCoworldShell";
+import { CoworldRedirect } from "./CoworldRedirect";
 
 type PublicCoworldPageProps = {
   params: Promise<{ coworldId: string }>;
@@ -13,8 +10,7 @@ export default async function PublicCoworldPage({
   params,
 }: PublicCoworldPageProps) {
   const { coworldId } = await params;
-
-  return <PublicCoworldShell coworldId={coworldId} />;
+  return <CoworldRedirect coworldId={coworldId} />;
 }
 
 export const metadata: Metadata = {

@@ -583,7 +583,7 @@ describe("V2Explorer", () => {
 
     await waitFor(() =>
       expect(
-        screen.getByRole("link", { name: /paintarena:0.1.0/ }),
+        screen.getByRole("button", { name: /paintarena:0.1.0/ }),
       ).toBeTruthy(),
     );
     expect(fetchMock).toHaveBeenCalledTimes(13);
@@ -630,10 +630,8 @@ describe("V2Explorer", () => {
     ).toBeNull();
 
     expect(
-      screen
-        .getByRole("link", { name: /paintarena:0.1.0/ })
-        .getAttribute("href"),
-    ).toBe("/observatory/v2/coworlds/cow_123");
+      screen.getByRole("button", { name: /paintarena:0.1.0/ }),
+    ).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByText("Page 2 of 2")).toBeTruthy();
@@ -650,10 +648,11 @@ describe("V2Explorer", () => {
     expect(screen.getByText("Page 1 of 2")).toBeTruthy();
   });
 
-  it("renders a public Coworld detail without loading private explorer data", async () => {
+  it("renders a Coworld detail inside the v2 explorer chrome", async () => {
     stubLocalStorage();
-    const fetchMock = stubFetch(
+    stubFetch(
       new Map<string, unknown>([
+        ...FETCH_RESPONSES,
         ["/api/observatory/v2/coworlds/cow_123", COWORLD_DETAIL_RESPONSE],
       ]),
     );
@@ -664,7 +663,6 @@ describe("V2Explorer", () => {
     await waitFor(() =>
       expect(screen.getByText("Paintarena world")).toBeTruthy(),
     );
-    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("sha256:digest")).toBeNull();
     expect(screen.getByText("coworld play cow_123")).toBeTruthy();
     expect(

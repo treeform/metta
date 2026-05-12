@@ -15,7 +15,6 @@ import { CopyableUri } from "@observatory/components/CopyableUri";
 import type { CoworldUploadResponse } from "@observatory/lib/api";
 
 import { DetailHeader } from "../components/DetailHeader";
-import type { BreadcrumbItem } from "../components/Breadcrumbs";
 import {
   COWORLD_ROLE_KEYS,
   type CoworldDoc,
@@ -32,6 +31,7 @@ import {
   SectionHeader,
 } from "../shared";
 import { useAsync } from "../hooks/useAsync";
+import { useV2Explorer } from "../V2ExplorerContext";
 
 type ImageRow = {
   key: string;
@@ -141,15 +141,8 @@ function DocBody({ doc }: { doc: CoworldDoc }) {
   );
 }
 
-export function CoworldDetail({
-  coworldId,
-  breadcrumbPrefix,
-  onBackToUploads,
-}: {
-  coworldId: string;
-  breadcrumbPrefix?: BreadcrumbItem[];
-  onBackToUploads?: () => void;
-}) {
+export function CoworldDetail({ coworldId }: { coworldId: string }) {
+  const { setDetailView, setActiveTab } = useV2Explorer();
   const coworldState = useAsync<CoworldUploadResponse>(
     () =>
       apiGet<CoworldUploadResponse>(
@@ -181,18 +174,20 @@ export function CoworldDetail({
     null;
   const docs = manifest.game.docs ?? null;
   const docPages = docs?.pages ?? [];
-  const prefix: BreadcrumbItem[] = breadcrumbPrefix ?? [
-    { label: "Uploads", onClick: onBackToUploads },
-  ];
-  const resolvedBreadcrumbs: BreadcrumbItem[] = [
-    ...prefix,
-    { label: `${coworld.name}:${coworld.version}` },
-  ];
 
   return (
     <div className="space-y-6">
       <DetailHeader
-        breadcrumbs={resolvedBreadcrumbs}
+        breadcrumbs={[
+          {
+            label: "Uploads",
+            onClick: () => {
+              setDetailView(null);
+              setActiveTab("uploads");
+            },
+          },
+          { label: `${coworld.name}:${coworld.version}` },
+        ]}
         title={coworld.name}
         subtitle={
           <>

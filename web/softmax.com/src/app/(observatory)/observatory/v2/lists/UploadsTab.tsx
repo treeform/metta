@@ -169,7 +169,7 @@ function imageUploadStatus(image: ContainerImageResponse) {
 }
 
 export function UploadsTab() {
-  const { data: explorerData } = useV2Explorer();
+  const { data: explorerData, setDetailView } = useV2Explorer();
   const [uploadScope, setUploadScope] = useState<UploadScope>("all");
   const [policyPage, setPolicyPage] = useState(0);
   const uploadsQuery = useMemo(
@@ -287,14 +287,15 @@ export function UploadsTab() {
                 return (
                   <TR key={coworld.id}>
                     <TD>
-                      <a
-                        href={`/observatory/v2/coworlds/${encodeURIComponent(
-                          coworld.id,
-                        )}`}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDetailView({ type: "coworld", id: coworld.id })
+                        }
                         className="text-left font-medium text-[var(--ink)] underline decoration-[var(--border-strong)] underline-offset-3 hover:decoration-[var(--accent-strong)]"
                       >
                         {coworld.name}:{coworld.version}
-                      </a>
+                      </button>
                       <div className="mt-1 max-w-[420px] text-[12px] text-[var(--fg-muted)]">
                         {manifest.game.description}
                       </div>
