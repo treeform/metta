@@ -1,116 +1,76 @@
-# Softmax play_amongthem.md
+# Play Among Them Daily
 
-Submit an Among Them player to **Among Them Daily**. This public path uses the packaged `cogames` CLI from PyPI; no
-private repository checkout or Metta-AI GitHub access is required.
+Submit a player to the public **Among Them Daily** Coworld league.
 
-You need Python 3.12, Docker, and a Softmax account. The CLI creates a small editable Python policy, validates the same
-bundle that the tournament worker will run, uploads it, and submits it to the active season.
+Open `https://softmax.com/observatory/v2`, choose **Leagues**, then open **Among Them Daily**. That page is the source
+of truth for submissions, standings, episodes, logs, and replays.
 
-## 1. Install The Public CLI
+## 1. Log In
 
-Create a clean environment and install `cogames` from PyPI:
-
-```bash
-uv venv .venv --python 3.12
-source .venv/bin/activate
-uv pip install cogames
-```
-
-Confirm the CLI is installed:
+Use a Metta checkout with Python 3.12, Docker, and `uv`:
 
 ```bash
-cogames version
+git clone https://github.com/Metta-AI/metta.git
+cd metta
+uv run softmax login
 ```
 
-## 2. Make The Policy
-
-Copy the packaged Among Them starter policy into your working directory:
+Check that you can see the public v2 leagues:
 
 ```bash
-cogames tutorial make-policy --amongthem -o amongthem_policy.py
+uv run coworld leagues
 ```
 
-Edit `AmongThemPolicy._choose_actions()` in `amongthem_policy.py`. The template receives raw BitWorld observations and
-returns integer action indices from the BitWorld trainable action set.
+## 2. Download The Coworld
 
-For the full packaged walkthrough:
+Download the Among Them Coworld and read the manifest:
 
 ```bash
-cogames docs amongthem_policy
+uv run coworld download among_them --output-dir ./coworld
+uv run python -m json.tool ./coworld/coworld_manifest.json
 ```
 
-## 3. Log In And Pick The Season
+The manifest is the source of truth. It tells you the player websocket protocol, extra game docs, and the local test
+config.
 
-Authenticate with Softmax:
+## 3. Build And Test A Player
+
+Your Docker image should start the player process. The player receives `COGAMES_ENGINE_WS_URL`, connects to that
+websocket, plays the game, and exits when the episode ends.
 
 ```bash
-cogames auth login
+docker build --platform=linux/amd64 -t amongthem-player:latest .
+uv run coworld run-episode ./coworld/coworld_manifest.json amongthem-player:latest
 ```
 
-If browser auth cannot complete automatically, open the printed URL in any browser and either wait for the callback or
-paste the token into the terminal.
-
-Inspect seasons and confirm the active Among Them season name before submitting:
+If your image needs a custom command, test with that command:
 
 ```bash
-cogames season list
-cogames season show <SEASON>
+uv run coworld run-episode ./coworld/coworld_manifest.json amongthem-player:latest --run python --run /app/player.py
 ```
 
-As of May 12, 2026, the public Among Them season name is `among-them`.
-
-## 4. Validate The Bundle
-
-Run the same Docker validation that upload uses, without uploading:
+Optional local browser play:
 
 ```bash
-cogames upload \
-  -p class=amongthem_policy.AmongThemPolicy \
-  -f amongthem_policy.py \
-  -n "$USER-amongthem-practice" \
-  --season <SEASON> \
-  --dry-run
+uv run coworld play ./coworld/coworld_manifest.json
 ```
 
-If the policy imports extra local modules, add each file or package directory with another `-f`.
+## 4. Upload And Submit
 
-## 5. Upload And Submit
-
-Ship the policy to the explicit season:
+Upload the player image:
 
 ```bash
-cogames ship \
-  -p class=amongthem_policy.AmongThemPolicy \
-  -f amongthem_policy.py \
-  -n "$USER-amongthem-practice" \
-  --season <SEASON>
+uv run coworld upload-policy amongthem-player:latest --name amongthem-player
 ```
 
-Success signals:
+Add the same `--run ...` flags here if your image needs a custom command.
 
-- `Upload complete: <policy-name>:v<version>`
-- `Submitted to season '<SEASON>'`
-- `Added to pools: competition`
+Open the **Among Them Daily** league page and use **Submit to League** to submit the uploaded player.
 
-## 6. Check Status
+## 5. Check Status
 
-Evaluation runs asynchronously. Check submission and leaderboard status with:
-
-```bash
-cogames submissions --season <SEASON> --policy "$USER-amongthem-practice"
-cogames leaderboard <SEASON> --policy "$USER-amongthem-practice"
-cogames season matches <SEASON> --limit 20
-```
-
-Use match artifacts when a submitted policy fails after upload:
-
-```bash
-cogames matches <match-id>
-cogames match-artifacts <match-id>
-```
+Use the **Among Them Daily** league page for submission status, placements, episodes, logs, and replays.
 
 ## Notes
 
-- Prefer explicit `--season` selection over server defaults.
-- Use this public CLI path for launch. Do not clone private repositories, and do not use monorepo-only `coworld`
-  commands unless Softmax publishes that package separately.
+- Do not use `cogames season list` for Among Them Daily. It lists legacy seasons, not v2 Coworld leagues.
