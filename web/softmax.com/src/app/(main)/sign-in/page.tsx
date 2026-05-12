@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { auth } from "@/lib/auth";
+import { isLocalDashboardSessionEnabled } from "@/lib/localDashboardSession";
 
 import { resolveRedirectUrl } from "./redirectUrl";
 import { SignInButton } from "./SignInButton";
@@ -51,7 +52,20 @@ export default async function SignInPage({
             Sign in with GitHub to access the Softmax Dashboard.
           </p>
         </header>
-        <SignInButton redirectUrl={redirectUrl} />
+        <div className="space-y-3">
+          <SignInButton redirectUrl={redirectUrl} />
+          {isLocalDashboardSessionEnabled() && (
+            <form action="/api/dev/sign-in" method="post">
+              <input type="hidden" name="redirect_url" value={redirectUrl} />
+              <button
+                type="submit"
+                className="hover:bg-softblue-50 inline-flex w-full cursor-pointer items-center justify-center rounded-lg border-2 border-softblue-900 bg-white px-6 py-[0.6rem] text-sm font-semibold tracking-[0.06em] text-softblue-900 uppercase transition-all duration-150 ease-in-out hover:-translate-y-px hover:shadow-button"
+              >
+                Continue locally
+              </button>
+            </form>
+          )}
+        </div>
       </div>
     </main>
   );

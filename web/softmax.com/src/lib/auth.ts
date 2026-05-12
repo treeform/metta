@@ -159,7 +159,10 @@ function buildAuthConfig(): NextAuthConfig {
         await announceNewSoftmaxSignup({ user, account, profile });
       },
     },
-    secret: process.env.NEXTAUTH_SECRET,
+    secret: process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET,
+    trustHost:
+      process.env.AUTH_TRUST_HOST === "true" ||
+      process.env.NODE_ENV !== "production",
   };
 
   return config;

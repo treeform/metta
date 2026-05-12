@@ -444,6 +444,9 @@ def softmax_com(
     env.setdefault("SITE_URL", env["NEXTAUTH_URL"])
     env.setdefault("NEXTAUTH_SECRET", "dev-nextauth-secret")
     env["DATABASE_URL"] = get_db_uri("metta")
+    env.setdefault("SOFTMAX_LOCAL_DASHBOARD_USER_ID", LOCAL_MACHINE_TOKEN)
+    env.setdefault("SOFTMAX_LOCAL_DASHBOARD_USER_EMAIL", LOCAL_MACHINE_TOKEN)
+    env.setdefault("SOFTMAX_LOCAL_DASHBOARD_USER_NAME", "Local Developer")
 
     # Dev uses a sandbox OAuth app under nishu-builder's account.
     # Production uses a separate GitHub OAuth App for sign-in (github/softmax-com-oauth)
