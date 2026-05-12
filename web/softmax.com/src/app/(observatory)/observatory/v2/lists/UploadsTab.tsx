@@ -287,15 +287,20 @@ export function UploadsTab() {
                 return (
                   <TR key={coworld.id}>
                     <TD>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDetailView({ type: "coworld", id: coworld.id })
-                        }
-                        className="text-left font-medium text-[var(--ink)] underline decoration-[var(--border-strong)] underline-offset-3 hover:decoration-[var(--accent-strong)]"
-                      >
-                        {coworld.name}:{coworld.version}
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDetailView({ type: "coworld", id: coworld.id })
+                          }
+                          className="text-left font-medium text-[var(--ink)] underline decoration-[var(--border-strong)] underline-offset-3 hover:decoration-[var(--accent-strong)]"
+                        >
+                          {coworld.name}:{coworld.version}
+                        </button>
+                        {coworld.canonical ? (
+                          <Chip tone="ok">Canonical</Chip>
+                        ) : null}
+                      </div>
                       <div className="mt-1 max-w-[420px] text-[12px] text-[var(--fg-muted)]">
                         {manifest.game.description}
                       </div>

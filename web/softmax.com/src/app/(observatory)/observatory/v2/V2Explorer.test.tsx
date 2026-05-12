@@ -141,10 +141,45 @@ const LEAGUE_DETAIL_RESPONSES = new Map<string, unknown>([
   ],
 ]);
 
+const CANONICAL_LEAGUE_DETAIL_RESPONSES = new Map<string, unknown>([
+  ...LEAGUE_DETAIL_RESPONSES,
+  [
+    "/api/observatory/v2/leagues",
+    [
+      {
+        id: "league-1",
+        name: "Public League",
+        slug: "public-league",
+        game: {
+          id: "game-1",
+          name: "Arena Prime",
+          slug: "arena-prime",
+          coworld_name: "arena-prime",
+          coworld_id: "cow_canonical",
+          description: null,
+          owner_user_id: "user-1",
+          notes: null,
+          created_at: "2026-04-09T00:00:00Z",
+        },
+        mod: null,
+        description: null,
+        commissioner_key: "round_robin",
+        commissioner_config: null,
+        rules: null,
+        public: true,
+        hidden: false,
+        notes: null,
+        created_at: "2026-04-09T00:00:00Z",
+      },
+    ],
+  ],
+]);
+
 const COWORLD_RESPONSE = {
   id: "cow_123",
   name: "paintarena",
   version: "0.1.0",
+  canonical: true,
   manifest_hash: "sha256:digest",
   size_bytes: 2048,
   created_at: "2026-05-08T12:00:00Z",
@@ -186,6 +221,12 @@ const COWORLD_DETAIL_RESPONSE = {
   ...COWORLD_RESPONSE,
 };
 delete (COWORLD_DETAIL_RESPONSE as { created_at?: string }).created_at;
+
+const CANONICAL_COWORLD_DETAIL_RESPONSE = {
+  ...COWORLD_DETAIL_RESPONSE,
+  id: "cow_canonical",
+  version: "0.1.10",
+};
 
 const COWORLD_POLICY_UPLOADS = [
   {
@@ -1225,5 +1266,32 @@ describe("V2Explorer", () => {
     ).toEqual(["Leagues", "Arena Prime"]);
     expect(within(breadcrumbs).getByText("Public League")).toBeTruthy();
     expect(screen.queryByText("Nominate champion")).toBeNull();
+  });
+
+  it("opens the canonical Coworld from league detail", async () => {
+    stubLocalStorage();
+    const fetchMock = stubFetch(
+      new Map<string, unknown>([
+        ...CANONICAL_LEAGUE_DETAIL_RESPONSES,
+        [
+          "/api/observatory/v2/coworlds/cow_canonical",
+          CANONICAL_COWORLD_DETAIL_RESPONSE,
+        ],
+      ]),
+    );
+    window.location.hash = "#tab=leagues&detail=league:league-1";
+
+    renderExplorer(false);
+
+    const viewCoworld = await screen.findByRole("button", {
+      name: /View coworld/,
+    });
+    fireEvent.click(viewCoworld);
+
+    await screen.findByText("coworld play cow_canonical");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/observatory/v2/coworlds/cow_canonical",
+      { cache: "no-store" },
+    );
   });
 });

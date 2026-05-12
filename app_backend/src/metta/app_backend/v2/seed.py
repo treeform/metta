@@ -17,9 +17,9 @@ from sqlmodel import col, select
 from metta.app_backend.database import db_session
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.tournament.referees.envs import _GAME_SPECS as GAME_SPECS
+from metta.app_backend.v2.coworlds import canonical_coworlds_by_name
 from metta.app_backend.v2.leaderboards import DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW
 from metta.app_backend.v2.models import (
-    Coworld,
     Division,
     Game,
     League,
@@ -158,17 +158,10 @@ async def _load_seed_coworlds() -> dict[str, CoworldSeedInfo]:
         return {}
 
     async with db_session() as session:
-        result = await session.execute(
-            select(Coworld)
-            .where(col(Coworld.name).in_(SEEDED_COWORLD_NAMES))
-            .order_by(Coworld.name.asc(), Coworld.created_at.desc())
-        )
-        rows = list(result.scalars())
+        rows = await canonical_coworlds_by_name(session, SEEDED_COWORLD_NAMES)
 
-    coworlds: dict[str, CoworldSeedInfo] = {}
-    for row in rows:
-        if row.name in coworlds:
-            continue
+    coworlds = {}
+    for row in rows.values():
         manifest = CoworldManifest.model_validate(row.manifest)
         coworlds[row.name] = CoworldSeedInfo(
             name=row.name,
@@ -468,7 +461,7 @@ async def seed() -> None:
 
 
 async def reconcile_seed_coworld_leagues() -> None:
-    """Reconcile coworld-backed seed leagues against the latest uploaded coworlds."""
+    """Reconcile coworld-backed seed leagues against canonical coworlds."""
     coworlds = await _load_seed_coworlds()
     game_specs = _coworld_game_specs(coworlds)
     if not game_specs:

@@ -22,6 +22,7 @@ from metta.app_backend.v2.api_types import (
     V2UpdateLeagueVisibilityRequest,
 )
 from metta.app_backend.v2.commissioners import is_registered_commissioner
+from metta.app_backend.v2.coworlds import canonical_coworld_ids_by_name, league_public_with_canonical_coworld
 from metta.app_backend.v2.league_policy_memberships import (
     policy_version_has_active_league_policy_membership,
 )
@@ -99,6 +100,14 @@ def _assert_current_league(league: League) -> None:
         _raise_league_not_found(league.league_id)
 
 
+async def _league_publics(session, leagues: list[League]) -> list[LeaguePublic]:
+    coworld_ids = await canonical_coworld_ids_by_name(
+        session,
+        [league.game.coworld_name for league in leagues if league.game.coworld_name],
+    )
+    return [league_public_with_canonical_coworld(league, coworld_ids) for league in leagues]
+
+
 async def _submission_player_id(
     session,
     *,
@@ -135,7 +144,7 @@ async def _submission_player_id(
 
 @router.get("/leagues", response_model=list[LeaguePublic])
 @timed_http_handler
-async def list_leagues(game_id: GameId | None = None, user: AuthContext = SUBMITTER_AUTH) -> list[League]:
+async def list_leagues(game_id: GameId | None = None, user: AuthContext = SUBMITTER_AUTH) -> list[LeaguePublic]:
     async with db_session(read_only=True) as session:
         stmt = (
             select(League)
@@ -151,12 +160,12 @@ async def list_leagues(game_id: GameId | None = None, user: AuthContext = SUBMIT
         if not can_access_private_v2_leagues(user):
             stmt = stmt.where(col(League.public).is_(True))
         leagues = (await session.execute(stmt)).scalars().all()
-    return list(leagues)
+        return await _league_publics(session, list(leagues))
 
 
 @router.post("/leagues", response_model=LeaguePublic)
 @timed_http_handler
-async def create_league(request: V2CreateLeagueRequest, user: AuthContext = TEAM_AUTH) -> League:
+async def create_league(request: V2CreateLeagueRequest, user: AuthContext = TEAM_AUTH) -> LeaguePublic:
     game = await _get_game(request.game_id)
     if game.coworld_name is None:
         raise HTTPException(status_code=400, detail=f"Game {request.game_id} is not Coworld-backed")
@@ -181,17 +190,18 @@ async def create_league(request: V2CreateLeagueRequest, user: AuthContext = TEAM
         session.add(league)
         await session.commit()
         stmt = select(League).options(*_LEAGUE_EAGER).where(League.id == league.id)
-        return await load_scalar_or_404(session, stmt, "League", league.id)
+        created = await load_scalar_or_404(session, stmt, "League", league.id)
+        return (await _league_publics(session, [created]))[0]
 
 
 @router.get("/leagues/{league_id}", response_model=LeaguePublic)
 @timed_http_handler
-async def get_league(league_id: LeagueId, user: AuthContext = SUBMITTER_AUTH) -> League:
+async def get_league(league_id: LeagueId, user: AuthContext = SUBMITTER_AUTH) -> LeaguePublic:
     async with db_session(read_only=True) as session:
         stmt = select(League).options(*_LEAGUE_EAGER).where(League.league_id == league_id)
         league = await load_scalar_or_404(session, stmt, "League", league_id)
-    _assert_league_visible(league, user)
-    return league
+        _assert_league_visible(league, user)
+        return (await _league_publics(session, [league]))[0]
 
 
 @router.get("/leagues/{league_id}/visibility", response_model=V2LeagueVisibilitySettings)

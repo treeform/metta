@@ -19,6 +19,7 @@ from metta.app_backend.v2.commissioners import (
     RoundSnapshot,
     get_commissioner,
 )
+from metta.app_backend.v2.coworlds import canonical_coworld_ids_by_name, league_public_with_canonical_coworld
 from metta.app_backend.v2.models import (
     Division,
     DivisionId,
@@ -84,23 +85,24 @@ async def _division_publics(session, divisions: list[Division]) -> list[Division
     for round_row in rounds:
         rounds_by_division[round_row.division_id].append(round_row)
 
-    return [
-        DivisionPublic.model_validate(division).model_copy(
-            update={
-                "commissioner_description": get_commissioner(division.league.commissioner_key).describe_division(
-                    DivisionDescriptionContext(
-                        league=LeagueSnapshot.from_orm(division.league),
-                        division=DivisionSnapshot.from_orm(division),
-                        active_memberships=[
-                            MembershipSnapshot.from_orm(m) for m in memberships_by_division[division.id]
-                        ],
-                        recent_rounds=[RoundSnapshot.from_orm(r) for r in rounds_by_division[division.id]],
-                    )
-                )
-            }
+    coworld_ids = await canonical_coworld_ids_by_name(
+        session,
+        [division.league.game.coworld_name for division in divisions if division.league.game.coworld_name],
+    )
+    public_divisions: list[DivisionPublic] = []
+    for division in divisions:
+        public = DivisionPublic.model_validate(division)
+        public.league = league_public_with_canonical_coworld(division.league, coworld_ids)
+        public.commissioner_description = get_commissioner(division.league.commissioner_key).describe_division(
+            DivisionDescriptionContext(
+                league=LeagueSnapshot.from_orm(division.league),
+                division=DivisionSnapshot.from_orm(division),
+                active_memberships=[MembershipSnapshot.from_orm(m) for m in memberships_by_division[division.id]],
+                recent_rounds=[RoundSnapshot.from_orm(r) for r in rounds_by_division[division.id]],
+            )
         )
-        for division in divisions
-    ]
+        public_divisions.append(public)
+    return public_divisions
 
 
 @router.get("/divisions", response_model=list[DivisionPublic])

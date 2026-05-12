@@ -17,6 +17,7 @@ import type {
 } from "@observatory/lib/api";
 import { Tooltip } from "@observatory/components/Tooltip";
 
+import { canonicalCoworldIdForGame } from "../canonicalCoworld";
 import { DetailHeader } from "../components/DetailHeader";
 import { DivisionLeaderboard } from "../components/DivisionLeaderboard";
 import { EpisodeCard, episodeReplayHref } from "../components/EpisodeCard";
@@ -121,7 +122,7 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
     ? data.leagues.find((l) => l.id === division.league.id)
     : undefined;
   const coworldId = league
-    ? (data.games.find((g) => g.id === league.game.id)?.coworld_id ?? null)
+    ? canonicalCoworldIdForGame(data, league.game)
     : null;
 
   const { data: leaderboard } = useDivisionLeaderboard(division?.id ?? null, {

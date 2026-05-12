@@ -1,4 +1,5 @@
 import asyncio
+import copy
 import hashlib
 import json
 import secrets
@@ -42,6 +43,11 @@ from metta.app_backend.models.players import Player
 from metta.app_backend.queries.player_queries import get_or_create_default_player
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.routes.docs_routes import public_api
+from metta.app_backend.v2.coworlds import (
+    coworld_upload_should_be_canonical,
+    coworld_version_key,
+    normalize_coworld_version,
+)
 from metta.app_backend.v2.models import Coworld, CoworldId, CoworldPlaySession, CoworldPublic, PlaySessionId
 
 SUBMITTER_AUTH = Depends(require_auth(allow_player=True))
@@ -67,6 +73,7 @@ class CoworldUploadResponse(BaseModel):
     manifest: dict[str, Any]
     manifest_hash: str
     size_bytes: int
+    canonical: bool
 
 
 class CoworldPlaySessionCreateRequest(BaseModel):
@@ -198,7 +205,15 @@ async def _proxy_websocket_until_done(websocket: Any, upstream: Any, timeout_sec
 
 def _manifest_game_metadata(manifest: dict[str, Any]) -> tuple[str, str]:
     coworld_manifest = CoworldManifest.model_validate(manifest)
-    return coworld_manifest.game.name, coworld_manifest.game.version
+    return coworld_manifest.game.name, normalize_coworld_version(coworld_manifest.game.version)
+
+
+def _manifest_with_version(manifest: dict[str, Any], version: str) -> dict[str, Any]:
+    normalized_manifest = copy.deepcopy(manifest)
+    game = normalized_manifest["game"]
+    assert isinstance(game, dict)
+    game["version"] = version
+    return normalized_manifest
 
 
 def _resolve_game_config(
@@ -385,6 +400,7 @@ def create_coworld_router() -> APIRouter:
             manifest=await resolve_coworld_manifest_for_display(coworld),
             manifest_hash=coworld.manifest_hash,
             size_bytes=coworld.size_bytes,
+            canonical=coworld.canonical,
         )
 
     @router.post("/upload")
@@ -394,7 +410,8 @@ def create_coworld_router() -> APIRouter:
         user: AuthContext = SUBMITTER_AUTH,
     ) -> CoworldUploadResponse:
         name, version = _manifest_game_metadata(request.manifest)
-        body = _manifest_bytes(request.manifest)
+        manifest = _manifest_with_version(request.manifest, version)
+        body = _manifest_bytes(manifest)
         size_bytes = len(body)
         if size_bytes > MAX_COWORLD_MANIFEST_SIZE_BYTES:
             raise HTTPException(
@@ -402,28 +419,27 @@ def create_coworld_router() -> APIRouter:
                 f"Coworld manifest too large: {size_bytes / 1024:.0f} KB "
                 f"(max {MAX_COWORLD_MANIFEST_SIZE_BYTES // 1024} KB)",
             )
-        await validate_stored_coworld_manifest_images(request.manifest, user.id)
+        await validate_stored_coworld_manifest_images(manifest, user.id)
 
         digest = _manifest_hash(body)
+        version_key = coworld_version_key(version)
         async with db_session() as session:
             await session.execute(
                 text("SELECT pg_advisory_xact_lock(hashtext(:lock_key))"),
-                {"lock_key": f"coworld:{user.id}:{name}:{version}"},
+                {"lock_key": f"coworld:{name}"},
             )
-            existing = (
-                await session.execute(
-                    select(Coworld).where(
-                        col(Coworld.user_id) == user.id,
-                        col(Coworld.name) == name,
-                        col(Coworld.version) == version,
-                    )
-                )
-            ).scalar_one_or_none()
+            existing_versions = (
+                (await session.execute(select(Coworld).where(col(Coworld.name) == name))).scalars().all()
+            )
+            existing = next(
+                (row for row in existing_versions if coworld_version_key(row.version) == version_key),
+                None,
+            )
             if existing is not None:
-                if existing.manifest_hash != digest:
+                if existing.user_id != user.id or existing.version != version or existing.manifest_hash != digest:
                     raise HTTPException(
                         status_code=409,
-                        detail=f"Coworld {name}:{version} already exists with a different manifest",
+                        detail=f"Coworld {name}:{existing.version} already exists for equivalent version {version}",
                     )
                 return CoworldUploadResponse(
                     id=existing.coworld_id,
@@ -432,13 +448,20 @@ def create_coworld_router() -> APIRouter:
                     manifest=existing.manifest,
                     manifest_hash=existing.manifest_hash,
                     size_bytes=existing.size_bytes,
+                    canonical=existing.canonical,
                 )
+
+            canonical = coworld_upload_should_be_canonical(version, existing_versions)
+            if canonical:
+                for row in existing_versions:
+                    row.canonical = False
 
             coworld = Coworld(
                 user_id=user.id,
                 name=name,
                 version=version,
-                manifest=request.manifest,
+                canonical=canonical,
+                manifest=manifest,
                 manifest_hash=digest,
                 size_bytes=size_bytes,
             )
@@ -453,6 +476,7 @@ def create_coworld_router() -> APIRouter:
             manifest=coworld.manifest,
             manifest_hash=coworld.manifest_hash,
             size_bytes=coworld.size_bytes,
+            canonical=coworld.canonical,
         )
 
     @router.post("/play/session")

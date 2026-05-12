@@ -163,6 +163,7 @@ async def _create_test_coworld(num_agents: int = 8) -> str:
             user_id="debug_user_id",
             name=coworld_name,
             version="0.1.0",
+            canonical=True,
             manifest=_test_coworld_manifest(coworld_name, num_agents=num_agents),
             manifest_hash=f"sha256:{uuid4().hex}",
             size_bytes=1000,

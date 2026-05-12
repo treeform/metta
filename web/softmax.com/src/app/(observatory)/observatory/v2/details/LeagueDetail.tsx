@@ -27,6 +27,7 @@ import {
   SectionHeader,
   StatusTag,
 } from "../shared";
+import { canonicalCoworldIdForGame } from "../canonicalCoworld";
 import { useV2Explorer } from "../V2ExplorerContext";
 
 function useLeagueData(leagueId: string, refreshKey: number) {
@@ -81,8 +82,7 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
     void refreshData();
   };
   const leagueSourceName = league.game.coworld_name ?? "Coworld";
-  const coworldId =
-    data.games.find((g) => g.id === league.game.id)?.coworld_id ?? null;
+  const coworldId = canonicalCoworldIdForGame(data, league.game);
 
   return (
     <div className="space-y-6">

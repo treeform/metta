@@ -2738,6 +2738,8 @@ export interface components {
       name: string;
       /** Version */
       version: string;
+      /** Canonical */
+      canonical: boolean;
       /** Manifest */
       manifest: {
         [key: string]: unknown;
@@ -2780,6 +2782,8 @@ export interface components {
       manifest_hash: string;
       /** Size Bytes */
       size_bytes: number;
+      /** Canonical */
+      canonical: boolean;
     };
     /** CreateAssayRunRequest */
     CreateAssayRunRequest: {

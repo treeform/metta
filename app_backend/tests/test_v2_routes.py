@@ -29,7 +29,7 @@ from metta.app_backend.v2 import episode_requests as episode_requests_module
 from metta.app_backend.v2 import pipeline
 from metta.app_backend.v2.api_types import V2EpisodeRequestRow
 from metta.app_backend.v2.commissioners import PLACEMENT_DRY_RUN_POOL_TYPE
-from metta.app_backend.v2.coworlds import latest_coworld_runtime_config
+from metta.app_backend.v2.coworlds import canonical_coworld_runtime_config
 from metta.app_backend.v2.episode_requests import (
     build_coworld_episode_job_spec,
     dispatch_episode_requests,
@@ -210,13 +210,14 @@ async def _create_coworld_env_config_for_graph(num_agents: int = 4) -> dict[str,
             user_id="debug_user_id",
             name=coworld_name,
             version="0.1.0",
+            canonical=True,
             manifest=_test_coworld_manifest(coworld_name, num_agents=num_agents),
             manifest_hash=f"sha256:{uuid4().hex}",
             size_bytes=1000,
         )
         session.add(coworld)
         await session.flush()
-        runtime_config = await latest_coworld_runtime_config(session, coworld_name)
+        runtime_config = await canonical_coworld_runtime_config(session, coworld_name)
         await session.commit()
         return {
             "coworld_name": coworld_name,
@@ -292,6 +293,69 @@ def _login_player_headers(test_client: TestClient, softmax_headers: dict[str, st
     login_response = test_client.post(f"/players/{player_id}/login", headers=softmax_headers)
     assert login_response.status_code == 200, login_response.text
     return _player_headers(login_response.json()["token"])
+
+
+def test_v2_coworld_canonical_respects_canonical_field(
+    test_client: TestClient,
+    softmax_headers: dict[str, str],
+) -> None:
+    async def seed_versions() -> dict[str, str]:
+        coworld_name = f"canonical-coworld-{uuid4().hex[:8]}"
+        noncanonical_highest = Coworld(
+            user_id="debug_user_id",
+            name=coworld_name,
+            version="0.1.10",
+            canonical=False,
+            manifest=_test_coworld_manifest(coworld_name, num_agents=2),
+            manifest_hash=f"sha256:{uuid4().hex}",
+            size_bytes=1000,
+            created_at=datetime(2026, 5, 1, tzinfo=UTC),
+        )
+        canonical_lower = Coworld(
+            user_id="debug_user_id",
+            name=coworld_name,
+            version="0.1.6",
+            canonical=True,
+            manifest=_test_coworld_manifest(coworld_name, num_agents=2),
+            manifest_hash=f"sha256:{uuid4().hex}",
+            size_bytes=1000,
+            created_at=datetime(2026, 5, 2, tzinfo=UTC),
+        )
+        async with db_session() as session:
+            session.add(noncanonical_highest)
+            session.add(canonical_lower)
+            await session.flush()
+            canonical_id = str(canonical_lower.coworld_id)
+            runtime_config = await canonical_coworld_runtime_config(session, coworld_name)
+            assert runtime_config.coworld_id == canonical_id
+            await session.commit()
+        return {
+            "coworld_name": coworld_name,
+            "coworld_id": canonical_id,
+        }
+
+    seeded = asyncio.run(seed_versions())
+
+    game = test_client.post(
+        "/v2/games",
+        headers=softmax_headers,
+        json={"coworld_name": seeded["coworld_name"], "name": f"Canonical {uuid4().hex[:6]}"},
+    )
+    assert game.status_code == 200, game.text
+    assert game.json()["coworld_id"] == seeded["coworld_id"]
+
+    league = test_client.post(
+        "/v2/leagues",
+        headers=softmax_headers,
+        json={"game_id": game.json()["id"], "name": f"Canonical League {uuid4().hex[:6]}"},
+    )
+    assert league.status_code == 200, league.text
+    assert league.json()["game"]["coworld_id"] == seeded["coworld_id"]
+
+    leagues = test_client.get("/v2/leagues", headers=softmax_headers)
+    assert leagues.status_code == 200, leagues.text
+    listed = next(row for row in leagues.json() if row["id"] == league.json()["id"])
+    assert listed["game"]["coworld_id"] == seeded["coworld_id"]
 
 
 def test_post_comments_use_server_resolved_author_name(
@@ -654,6 +718,7 @@ async def _insert_among_them_seed_coworld() -> str:
             user_id="debug_user_id",
             name="among_them",
             version="0.1.0",
+            canonical=True,
             manifest=_among_them_coworld_manifest(),
             manifest_hash=f"sha256:{uuid4().hex}",
             size_bytes=1000,
@@ -690,6 +755,7 @@ async def _insert_cogs_vs_clips_seed_coworld() -> str:
             user_id="debug_user_id",
             name="cogs_vs_clips",
             version=manifest["game"]["version"],
+            canonical=True,
             manifest=manifest,
             manifest_hash=f"sha256:{uuid4().hex}",
             size_bytes=1000,
@@ -898,7 +964,7 @@ async def test_v2_seed_cogs_vs_clips_coworld_daily_uses_uploaded_manifest(stats_
     assert {division.name for division in divisions} == {"Daily"}
 
     async with db_session() as session:
-        runtime_config = await latest_coworld_runtime_config(session, "cogs_vs_clips")
+        runtime_config = await canonical_coworld_runtime_config(session, "cogs_vs_clips")
         env_config = await session.get(MettagridEnvConfig, runtime_config.env_config_id)
         assert env_config is not None
     assert runtime_config.coworld_id == coworld_id
@@ -931,7 +997,7 @@ def test_v2_seeded_cogs_vs_clips_coworld_daily_league_schedules_coworld_dispatch
             division = (
                 await session.execute(select(Division).where(Division.league_id == league.id, Division.name == "Daily"))
             ).scalar_one()
-            runtime_config = await latest_coworld_runtime_config(session, "cogs_vs_clips")
+            runtime_config = await canonical_coworld_runtime_config(session, "cogs_vs_clips")
             await session.commit()
             return {
                 "league_id": str(league.league_id),
@@ -1102,6 +1168,7 @@ async def test_v2_seed_paintarena_uses_manifest_variants(stats_repo: str) -> Non
                 user_id="debug_user_id",
                 name="paintarena",
                 version="0.0.1",
+                canonical=False,
                 manifest=old_manifest,
                 manifest_hash=f"sha256:{uuid4().hex}",
                 size_bytes=1000,
@@ -1112,6 +1179,7 @@ async def test_v2_seed_paintarena_uses_manifest_variants(stats_repo: str) -> Non
             user_id="debug_user_id",
             name="paintarena",
             version="0.1.0",
+            canonical=True,
             manifest=manifest,
             manifest_hash=f"sha256:{uuid4().hex}",
             size_bytes=1000,
@@ -1142,7 +1210,7 @@ async def test_v2_seed_paintarena_uses_manifest_variants(stats_repo: str) -> Non
     assert materialized_env_configs == []
     assert game.coworld_name == "paintarena"
     async with db_session() as session:
-        runtime_config = await latest_coworld_runtime_config(session, "paintarena")
+        runtime_config = await canonical_coworld_runtime_config(session, "paintarena")
         default_env_config = await session.get(MettagridEnvConfig, runtime_config.env_config_id)
         assert default_env_config is not None
         await session.commit()
@@ -1178,10 +1246,15 @@ async def test_v2_seed_paintarena_uses_manifest_variants(stats_repo: str) -> Non
     newer_manifest["game"]["version"] = "0.2.0"
     newer_manifest["variants"][0]["game_config"]["width"] = 30
     async with db_session() as session:
+        current_canonical = (
+            await session.execute(select(Coworld).where(Coworld.name == "paintarena", col(Coworld.canonical).is_(True)))
+        ).scalar_one()
+        current_canonical.canonical = False
         newer_coworld = Coworld(
             user_id="debug_user_id",
             name="paintarena",
             version="0.2.0",
+            canonical=True,
             manifest=newer_manifest,
             manifest_hash=f"sha256:{uuid4().hex}",
             size_bytes=1000,
@@ -1193,7 +1266,7 @@ async def test_v2_seed_paintarena_uses_manifest_variants(stats_repo: str) -> Non
         await session.commit()
 
     async with db_session() as session:
-        updated_runtime_config = await latest_coworld_runtime_config(session, "paintarena")
+        updated_runtime_config = await canonical_coworld_runtime_config(session, "paintarena")
         updated_default = await session.get(MettagridEnvConfig, updated_runtime_config.env_config_id)
         assert updated_default is not None
         updated_league = (await session.execute(select(League).where(League.slug == "paintarena-daily"))).scalar_one()
@@ -1333,7 +1406,7 @@ async def test_v2_seed_replaces_legacy_among_them_daily_league_with_coworld(stat
     }
     assert {division.name for division in divisions} == {"Daily"}
     async with db_session() as session:
-        runtime_config = await latest_coworld_runtime_config(session, "among_them")
+        runtime_config = await canonical_coworld_runtime_config(session, "among_them")
         coworld_env_config = await session.get(MettagridEnvConfig, runtime_config.env_config_id)
         assert coworld_env_config is not None
         await session.commit()
@@ -1368,7 +1441,7 @@ def test_v2_seeded_among_them_daily_league_schedules_coworld_dispatch_jobs(
             division = (
                 await session.execute(select(Division).where(Division.league_id == league.id, Division.name == "Daily"))
             ).scalar_one()
-            runtime_config = await latest_coworld_runtime_config(session, "among_them")
+            runtime_config = await canonical_coworld_runtime_config(session, "among_them")
             await session.commit()
             assert mod is None
             return {

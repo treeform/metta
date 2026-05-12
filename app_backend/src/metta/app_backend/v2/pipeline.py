@@ -60,7 +60,7 @@ from metta.app_backend.v2.commissioners import (
     get_commissioner,
     is_registered_commissioner,
 )
-from metta.app_backend.v2.coworlds import CoworldRuntimeConfig, latest_coworld_runtime_config
+from metta.app_backend.v2.coworlds import CoworldRuntimeConfig, canonical_coworld_runtime_config
 from metta.app_backend.v2.episode_requests import (
     compact_assigned_policy_versions,
     dispatch_episode_requests,
@@ -159,7 +159,7 @@ async def _submission_placement_runtime_config(
         submission.status = LeagueSubmissionStatus.rejected
         submission.notes = "league game is not Coworld-backed"
         return None
-    return await latest_coworld_runtime_config(session, game.coworld_name)
+    return await canonical_coworld_runtime_config(session, game.coworld_name)
 
 
 async def _load_submission_placement_pool(
@@ -841,7 +841,7 @@ async def _execute_round(round_id: UUID) -> None:
             return
         if league.disabled_at is not None or game.coworld_name is None:
             return
-        runtime_config = await latest_coworld_runtime_config(session, game.coworld_name)
+        runtime_config = await canonical_coworld_runtime_config(session, game.coworld_name)
 
         league_id = league.id
         division_id = division.id

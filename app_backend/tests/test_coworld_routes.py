@@ -33,6 +33,7 @@ async def test_coworld_upload_persists_manifest(
     assert body["id"].startswith("cow_")
     assert body["name"] == "paintarena"
     assert body["version"] == "0.1.0"
+    assert body["canonical"] is True
     assert body["manifest"] == manifest
     assert body["manifest_hash"].startswith("sha256:")
     assert body["size_bytes"] > 0
@@ -42,6 +43,7 @@ async def test_coworld_upload_persists_manifest(
     assert coworld.coworld_id == body["id"]
     assert coworld.user_id == "regular@example.com"
     assert coworld.manifest == manifest
+    assert coworld.canonical is True
 
 
 async def test_coworld_upload_is_idempotent_for_same_manifest(
@@ -54,6 +56,69 @@ async def test_coworld_upload_is_idempotent_for_same_manifest(
     assert first.status_code == 200
     assert second.status_code == 200
     assert second.json()["id"] == first.json()["id"]
+
+
+async def test_coworld_upload_rejects_equivalent_version_for_existing_name(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    first = test_client.post(
+        "/v2/coworlds/upload",
+        json={"manifest": _manifest(version="0.1.6")},
+        headers=regular_headers,
+    )
+    assert first.status_code == 200
+    other_headers = get_user_headers(
+        AuthContext(id="other@example.com", email="other@example.com", is_softmax_team_member=False)
+    )
+
+    second = test_client.post(
+        "/v2/coworlds/upload",
+        json={"manifest": _manifest(version="v0.1.6")},
+        headers=other_headers,
+    )
+
+    assert second.status_code == 409
+    assert second.json()["detail"] == "Coworld paintarena:0.1.6 already exists for equivalent version 0.1.6"
+
+
+async def test_coworld_upload_marks_greatest_version_canonical(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    name = f"canonical-upload-{uuid4().hex}"
+
+    first = test_client.post(
+        "/v2/coworlds/upload",
+        json={"manifest": _manifest(name=name, version="0.1.6")},
+        headers=regular_headers,
+    )
+    older = test_client.post(
+        "/v2/coworlds/upload",
+        json={"manifest": _manifest(name=name, version="0.1.5")},
+        headers=regular_headers,
+    )
+    newer = test_client.post(
+        "/v2/coworlds/upload",
+        json={"manifest": _manifest(name=name, version="0.1.7")},
+        headers=regular_headers,
+    )
+
+    assert first.status_code == 200
+    assert older.status_code == 200
+    assert newer.status_code == 200
+    assert first.json()["canonical"] is True
+    assert older.json()["canonical"] is False
+    assert newer.json()["canonical"] is True
+
+    async with db_session() as session:
+        rows = (await session.execute(select(Coworld).where(Coworld.name == name))).scalars().all()
+
+    assert {row.version: row.canonical for row in rows} == {
+        "0.1.5": False,
+        "0.1.6": False,
+        "0.1.7": True,
+    }
 
 
 async def test_coworld_manifest_can_be_downloaded_without_auth(
@@ -227,6 +292,18 @@ async def test_coworld_upload_rejects_schema_invalid_manifest(
     response = test_client.post("/v2/coworlds/upload", json={"manifest": manifest}, headers=regular_headers)
 
     assert response.status_code == 422
+
+
+async def test_coworld_upload_rejects_invalid_semantic_version(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    manifest = _manifest(version="not-a-version")
+
+    response = test_client.post("/v2/coworlds/upload", json={"manifest": manifest}, headers=regular_headers)
+
+    assert response.status_code == 422
+    assert "Invalid version" in response.text
 
 
 async def test_coworld_upload_rejects_protocol_doc_paths(
@@ -868,6 +945,7 @@ async def _insert_coworld(
     name: str,
     version: str = "0.1.0",
     created_at: datetime | None = None,
+    canonical: bool = False,
 ) -> Coworld:
     manifest = _manifest(name=name, version=version)
     coworld = Coworld(
@@ -878,6 +956,7 @@ async def _insert_coworld(
         manifest_hash=f"sha256:{user_id}:{name}:{version}",
         size_bytes=123,
         created_at=created_at or datetime.now(UTC),
+        canonical=canonical,
     )
     async with db_session() as session:
         session.add(coworld)

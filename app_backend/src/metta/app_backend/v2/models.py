@@ -337,6 +337,7 @@ class Coworld(SQLModel, table=True):
     user_id: str
     name: str
     version: str
+    canonical: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
     manifest: dict[str, Any] = Field(sa_column=Column(JSONB, nullable=False))
     manifest_hash: str
     size_bytes: int
@@ -352,6 +353,7 @@ class CoworldPublic(BaseModel):
     id: CoworldId = PydanticField(validation_alias="coworld_id")
     name: str
     version: str
+    canonical: bool
     manifest: dict[str, Any]
     manifest_hash: str
     size_bytes: int

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import type { DivisionPublic } from "@observatory/lib/api";
 
+import { canonicalCoworldIdForGame } from "../canonicalCoworld";
 import { DetailHeader } from "../components/DetailHeader";
 import { LeagueCard } from "../components/LeagueCard";
 import { SubmitPolicyForm } from "../components/SubmitPolicyForm";
@@ -46,6 +47,7 @@ export function GameDetail({ gameId }: { gameId: string }) {
   const selectedLeague =
     leagues.find((league) => league.id === selectedLeagueId) ?? leagues[0];
   const subtitle = `${leagues.length} league${leagues.length !== 1 ? "s" : ""}`;
+  const coworldId = canonicalCoworldIdForGame(data, game);
 
   return (
     <div className="space-y-6">
@@ -63,12 +65,10 @@ export function GameDetail({ gameId }: { gameId: string }) {
         title={game.name}
         subtitle={subtitle}
         right={
-          game.coworld_id ? (
+          coworldId ? (
             <button
               type="button"
-              onClick={() =>
-                setDetailView({ type: "coworld", id: game.coworld_id! })
-              }
+              onClick={() => setDetailView({ type: "coworld", id: coworldId })}
               className="rounded-[3px] border border-[var(--border)] px-3 py-1.5 text-[12px] font-semibold text-[var(--fg-muted)] hover:text-[var(--accent-strong)]"
             >
               View coworld →

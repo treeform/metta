@@ -4,19 +4,22 @@ import copy
 import hashlib
 import json
 import re
+from collections.abc import Iterable, Mapping
 from typing import Any
 from uuid import UUID
 
 from coworld.manifest_validation import validate_coworld_manifest_game_configs
 from coworld.types import CoworldManifest
+from packaging.utils import canonicalize_version
 
 # pyright: reportAttributeAccessIssue=false
 # SQLModel fields support SQLAlchemy ordering methods at runtime.
+from packaging.version import Version
 from pydantic import BaseModel, Field
 from sqlmodel import col, select
 
 from metta.app_backend.models.tournament import MettagridEnvConfig
-from metta.app_backend.v2.models import Coworld
+from metta.app_backend.v2.models import Coworld, CoworldId, Game, GamePublic, League, LeaguePublic
 
 _ENV_CONFIG_SLUG_RE = re.compile(r"[^a-z0-9_]+")
 
@@ -32,6 +35,78 @@ class CoworldRuntimeConfig(BaseModel):
 def _env_config_slug(value: str) -> str:
     slug = _ENV_CONFIG_SLUG_RE.sub("_", value.lower()).strip("_")
     return slug or "variant"
+
+
+def normalize_coworld_version(version: str) -> str:
+    return str(Version(version))
+
+
+def coworld_version_key(version: str) -> str:
+    return canonicalize_version(version)
+
+
+def coworld_upload_should_be_canonical(version: str, existing_coworlds: Iterable[Coworld]) -> bool:
+    return all(Version(version) > Version(row.version) for row in existing_coworlds)
+
+
+def canonical_coworld(coworlds: Iterable[Coworld]) -> Coworld:
+    rows = [row for row in coworlds if row.canonical]
+    assert len(rows) == 1, "canonical coworld selection requires exactly one canonical row"
+    return rows[0]
+
+
+async def canonical_coworlds_by_name(session: Any, coworld_names: Iterable[str]) -> dict[str, Coworld]:
+    names = sorted(set(coworld_names))
+    if not names:
+        return {}
+
+    rows = (
+        (
+            await session.execute(
+                select(Coworld).where(col(Coworld.name).in_(names)).where(col(Coworld.canonical).is_(True))
+            )
+        )
+        .scalars()
+        .all()
+    )
+    canonical_by_name: dict[str, Coworld] = {}
+    for row in rows:
+        assert row.name not in canonical_by_name, f"Multiple canonical Coworlds found for {row.name!r}"
+        canonical_by_name[row.name] = row
+    return canonical_by_name
+
+
+async def canonical_coworld_for_name(session: Any, coworld_name: str) -> Coworld:
+    coworlds = await canonical_coworlds_by_name(session, [coworld_name])
+    coworld = coworlds.get(coworld_name)
+    assert coworld is not None, f"Coworld {coworld_name!r} not found"
+    return coworld
+
+
+async def canonical_coworld_ids_by_name(session: Any, coworld_names: Iterable[str]) -> dict[str, CoworldId]:
+    coworlds = await canonical_coworlds_by_name(session, coworld_names)
+    return {name: coworld.coworld_id for name, coworld in coworlds.items()}
+
+
+def game_public_with_canonical_coworld(
+    game: Game,
+    coworld_ids_by_name: Mapping[str, CoworldId],
+) -> GamePublic:
+    public = GamePublic.model_validate(game)
+    if game.coworld_name:
+        public.coworld_id = coworld_ids_by_name.get(game.coworld_name)
+    return public
+
+
+def league_public_with_canonical_coworld(
+    league: League,
+    coworld_ids_by_name: Mapping[str, CoworldId],
+) -> LeaguePublic:
+    public = LeaguePublic.model_validate(league)
+    public.game = game_public_with_canonical_coworld(league.game, coworld_ids_by_name)
+    if league.mod is not None and public.mod is not None:
+        public.mod.game = game_public_with_canonical_coworld(league.mod.game, coworld_ids_by_name)
+    return public
 
 
 async def _ensure_coworld_env_config(
@@ -73,17 +148,8 @@ async def _ensure_coworld_env_config(
     return env_config
 
 
-async def latest_coworld_runtime_config(session: Any, coworld_name: str) -> CoworldRuntimeConfig:
-    coworld = (
-        await session.execute(
-            select(Coworld)
-            .where(Coworld.name == coworld_name)
-            .order_by(Coworld.created_at.desc(), Coworld.id.desc())
-            .limit(1)
-        )
-    ).scalar_one_or_none()
-    assert coworld is not None, f"Coworld {coworld_name!r} not found"
-
+async def canonical_coworld_runtime_config(session: Any, coworld_name: str) -> CoworldRuntimeConfig:
+    coworld = await canonical_coworld_for_name(session, coworld_name)
     manifest = CoworldManifest.model_validate(coworld.manifest)
     num_agents = validate_coworld_manifest_game_configs(manifest)
     variant = manifest.variants[0]

@@ -942,8 +942,8 @@ class RandomSchedulingMixin:
             "stages": [{"label": "Round", "num_episodes": 1}],
         }
 
-    The pipeline resolves the league's Coworld to the latest uploaded manifest
-    and default variant when it writes the round.
+    The pipeline resolves the league's Coworld to the canonical manifest and
+    default variant when it writes the round.
     """
 
     def describe_division(self, ctx: DivisionDescriptionContext) -> DivisionCommissionerDescriptionPublic:
