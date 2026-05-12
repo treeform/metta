@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 const PUBLIC_PLAY_PROMPTS = [
+  "league-participate.md",
   "play.md",
   "play_amongthem.md",
   "play_cogsvsclips.md",
