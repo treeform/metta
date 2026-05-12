@@ -1292,20 +1292,27 @@ describe("V2Explorer", () => {
       ),
     );
     expect(promptPreview.textContent).toContain(
-      "uv run coworld download cow_canonical --output-dir ./coworld",
+      "uv run coworld download arena-prime --output-dir ./coworld",
     );
     expect(promptPreview.textContent).toContain(
-      "uv run coworld play cow_canonical",
+      "uv run python -m json.tool ./coworld/coworld_manifest.json",
+    );
+    expect(promptPreview.textContent).toContain(
+      "uv run coworld play ./coworld/coworld_manifest.json",
+    );
+    expect(promptPreview.textContent).toContain(
+      "packages/coworld/src/coworld/COWORLD_README.md",
     );
 
     fireEvent.click(copyButton);
 
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith(
-        expect.stringContaining(
-          'uv run coworld submit "$USER-my-player" --league league-1',
-        ),
+        expect.stringContaining("uv run coworld submit --help"),
       ),
+    );
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringContaining("Submit to league `league-1`"),
     );
     expect(writeText).toHaveBeenCalledWith(
       expect.stringContaining("game.docs.pages"),

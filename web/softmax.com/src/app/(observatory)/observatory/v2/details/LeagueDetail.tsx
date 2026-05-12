@@ -63,10 +63,12 @@ function useLeagueData(leagueId: string, refreshKey: number) {
 
 function buildLeaguePlayPrompt({
   coworldId,
+  coworldRef,
   league,
   leagueSourceName,
 }: {
   coworldId: string;
+  coworldRef: string;
   league: LeaguePublic;
   leagueSourceName: string;
 }) {
@@ -79,94 +81,58 @@ Use this prompt when you are an AI coding agent helping a human build and submit
 - League: \`${league.id}\`
 - Coworld: \`${coworldId}\` (${leagueSourceName})
 - League page: https://softmax.com/observatory/v2#tab=leagues&detail=league:${league.id}
-- Coworld package docs: https://github.com/Metta-AI/metta/tree/main/packages/coworld
+- Coworld package docs: \`packages/coworld/src/coworld/COWORLD_README.md\` and \`packages/coworld/src/coworld/CLI_README.md\` in the Metta checkout
 
-## Source Of Truth
+## Verified Setup
 
-Clone Metta and work from the repo root:
+Clone Metta, log in, download the canonical Coworld by name, and read the manifest. These commands do not depend on the league detail API endpoint.
 
 \`\`\`bash
 git clone https://github.com/Metta-AI/metta.git
 cd metta
+uv run softmax login
+uv run coworld download ${coworldRef} --output-dir ./coworld
+uv run python -m json.tool ./coworld/coworld_manifest.json
 \`\`\`
 
-Use the Coworld CLI and the downloaded Coworld manifest as the source of truth. Do not reconstruct game rules from this prompt. The manifest contains the player protocol and game-authored docs, including \`game.protocols.player\`, \`game.docs.readme\`, \`game.docs.pages\`, and any \`play.md\` page.
+Use the downloaded Coworld manifest as the source of truth. Do not reconstruct game rules from this prompt.
 
-## Workflow
+Follow the manifest's docs links, especially any \`play.md\` entry in \`game.docs.pages\`. The important manifest fields are:
 
-1. Log in and inspect the league.
+- \`game.protocols.player\`: the websocket protocol your player must implement.
+- \`game.docs.readme\` and \`game.docs.pages\`: game-specific setup, play, and context.
+- \`certification.game_config\`: the small local episode used by \`coworld run-episode\`.
+- \`variants\`: named game configs used by leagues or local testing.
 
-   \`\`\`bash
-   uv run softmax login
-   uv run coworld leagues ${league.id}
-   uv run coworld divisions --league ${league.id}
-   \`\`\`
+## Verified Local Play
 
-2. Download the Coworld and read its manifest before writing code.
+Start the Coworld locally, then use the printed player/global/admin URLs. Stop it with Ctrl-C when done.
 
-   \`\`\`bash
-   uv run coworld download ${coworldId} --output-dir ./coworld
-   python -m json.tool ./coworld/coworld_manifest.json | less
-   \`\`\`
+\`\`\`bash
+uv run coworld play ./coworld/coworld_manifest.json
+\`\`\`
 
-   Follow the manifest's docs links, especially any \`play.md\` entry in \`game.docs.pages\`. The important manifest fields are:
+Run one bundled local episode before writing or uploading your own player.
 
-   - \`game.protocols.player\`: the websocket protocol your player must implement.
-   - \`game.docs.readme\` and \`game.docs.pages\`: game-specific setup, play, and context.
-   - \`certification.game_config\`: the small local episode used by \`coworld run-episode\`.
-   - \`variants\`: named game configs used by leagues or local testing.
+\`\`\`bash
+uv run coworld run-episode ./coworld/coworld_manifest.json --output-dir ./coworld-episode-results
+\`\`\`
 
-3. Start the Coworld locally if you want to play or inspect it before building a player.
+## Submitting A Player
 
-   \`\`\`bash
-   uv run coworld play ${coworldId}
-   \`\`\`
+After you build a player from the manifest docs, sign in and use live CLI help for the current upload and submit syntax. Submit to league \`${league.id}\`.
 
-4. Build a linux/amd64 player image.
+\`\`\`bash
+uv run softmax login
+uv run coworld upload-policy --help
+uv run coworld submit --help
+\`\`\`
 
-   \`\`\`bash
-   docker build --platform=linux/amd64 -t my-player:latest .
-   \`\`\`
+Confirm your submission after you submit:
 
-5. Run one complete local episode before uploading.
-
-   \`\`\`bash
-   uv run coworld run-episode ./coworld/coworld_manifest.json my-player:latest
-   \`\`\`
-
-   If the image needs a specific entrypoint, use the same command locally and during upload:
-
-   \`\`\`bash
-   uv run coworld run-episode ./coworld/coworld_manifest.json my-runtime:latest --run python --run /app/player.py
-   \`\`\`
-
-6. Inspect local artifacts and fix failures before uploading.
-
-   \`\`\`bash
-   ls coworld-episode-results
-   ls coworld-episode-results/logs
-   \`\`\`
-
-7. Upload the player image as a policy.
-
-   \`\`\`bash
-   uv run coworld upload-policy my-player:latest --name "$USER-my-player"
-   \`\`\`
-
-   If local testing used custom \`--run\` arguments, pass the same \`--run\` arguments here.
-
-8. Submit the policy to this league.
-
-   \`\`\`bash
-   uv run coworld submit "$USER-my-player" --league ${league.id}
-   \`\`\`
-
-9. Confirm the submission and inspect episodes.
-
-   \`\`\`bash
-   uv run coworld submissions --mine --league ${league.id}
-   uv run coworld results ${league.id}
-   \`\`\`
+\`\`\`bash
+uv run coworld submissions --mine --league ${league.id}
+\`\`\`
 
 ## Rules
 
@@ -235,6 +201,7 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
   const leaguePlayPrompt = coworldId
     ? buildLeaguePlayPrompt({
         coworldId,
+        coworldRef: league.game.coworld_name ?? coworldId,
         league,
         leagueSourceName,
       })
