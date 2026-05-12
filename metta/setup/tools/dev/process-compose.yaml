@@ -192,18 +192,6 @@ processes:
         condition: process_healthy
 
   # ===========================================================================
-  # TOURNAMENT RUNNER
-  # ===========================================================================
-  # Runs tournament commissioners (one per season) that create matches and update scores.
-  tournament:
-    command: metta dev tournament run
-    environment:
-      - ENABLE_MOCK_TOURNAMENTS=true
-    depends_on:
-      server:
-        condition: process_healthy
-
-  # ===========================================================================
   # ROUND RUNNER
   # ===========================================================================
   # Polls pending league rounds and executes them through the mock or
