@@ -196,7 +196,7 @@ export function EpisodeCard({
   );
 }
 
-function episodeReplayHref(ep: V2EpisodeRequestRow): string | null {
+export function episodeReplayHref(ep: V2EpisodeRequestRow): string | null {
   if (!ep.replay_url) return null;
   if (ep.coworld_id) return coworldReplayRoute(ep.coworld_id, ep.replay_url);
   if (

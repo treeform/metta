@@ -2,17 +2,24 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import clsx from "clsx";
+
 import type {
+  DivisionPublic,
   LeaderboardEntryPublic,
   LeaderboardRecentRoundPublic,
   LeaguePolicyMembershipPublic,
+  RoundDetailPublic,
   RoundListPublic,
   RoundPublic,
+  RoundResultPublic,
+  V2EpisodeRequestRow,
 } from "@observatory/lib/api";
 import { Tooltip } from "@observatory/components/Tooltip";
 
 import { DetailHeader } from "../components/DetailHeader";
 import { DivisionLeaderboard } from "../components/DivisionLeaderboard";
+import { EpisodeCard } from "../components/EpisodeCard";
 import {
   Chip,
   SkeletonRows,
@@ -26,6 +33,10 @@ import { apiGet, formatDate } from "../shared";
 import { useV2Explorer } from "../V2ExplorerContext";
 
 const ROUNDS_FETCH_LIMIT = 200;
+
+type CommissionerDescription = NonNullable<
+  DivisionPublic["commissioner_description"]
+>;
 
 const COMMISSIONER_ICONS: Record<string, React.ReactNode> = {
   round_schedule: (
@@ -98,9 +109,9 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
   const mineIds = useMineIds();
   const [roundsPage, setRoundsPage] = useState<RoundListPublic | null>(null);
   const [roundsLoading, setRoundsLoading] = useState(true);
-  const [roundsRefreshKey, setRoundsRefreshKey] = useState(0);
   const [hideFailed, setHideFailed] = useState(false);
   const [showOnlyMine, setShowOnlyMine] = useState(false);
+  const [selectedRoundId, setSelectedRoundId] = useState<string | null>(null);
   const [divMemberships, setDivMemberships] = useState<
     LeaguePolicyMembershipPublic[]
   >([]);
@@ -143,7 +154,7 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [division, roundsRefreshKey]);
+  }, [division]);
 
   useEffect(() => {
     if (!division) return;
@@ -181,24 +192,12 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
   );
   const allRounds = roundsPage?.entries ?? [];
 
-  const { runningRound, lastCompleted, nextRoundText } = useMemo(() => {
-    const running = allRounds.find((r) => r.status === "running") ?? null;
-    const completedAts = allRounds
-      .map((r) => r.completed_at)
-      .filter((d): d is string => d != null);
-    const mostRecent =
-      completedAts.length > 0
-        ? completedAts.sort((a, b) => b.localeCompare(a))[0]
-        : null;
+  const nextRoundText = useMemo(() => {
     const next =
       (division.commissioner_description?.next_round as string | undefined) ??
       null;
-    return {
-      runningRound: running,
-      lastCompleted: mostRecent,
-      nextRoundText: next,
-    };
-  }, [allRounds, division.commissioner_description]);
+    return next;
+  }, [division.commissioner_description]);
 
   const filteredRounds = useMemo(() => {
     let rounds = allRounds;
@@ -210,10 +209,20 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
     }
     return rounds;
   }, [allRounds, hideFailed, myRoundIds, showOnlyMine]);
-  const displayedRoundCount = filteredRounds.length;
+  useEffect(() => {
+    if (filteredRounds.length === 0) {
+      if (selectedRoundId) setSelectedRoundId(null);
+      return;
+    }
+    if (
+      !selectedRoundId ||
+      !filteredRounds.some((r) => r.id === selectedRoundId)
+    ) {
+      setSelectedRoundId(filteredRounds[0].id);
+    }
+  }, [filteredRounds, selectedRoundId]);
   const totalRounds = roundsPage?.total_count ?? 0;
   const commissionerDescription = division.commissioner_description;
-  const reloadRounds = () => setRoundsRefreshKey((key) => key + 1);
 
   const myEntry: LeaderboardEntryPublic | null = useMemo(() => {
     if (!leaderboard) return null;
@@ -265,7 +274,7 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
           },
           { label: division.name },
         ]}
-        title={division.name}
+        title={league ? `${league.name}: ${division.name}` : division.name}
         subtitle={subtitle}
         right={
           coworldId ? (
@@ -280,172 +289,395 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
         }
       />
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-[var(--fg-muted)]">
-        <span>
-          {divPlacements.length} active player
-          {divPlacements.length !== 1 ? "s" : ""}
-        </span>
-        {runningRound && (
-          <span>Round #{runningRound.round_number} running</span>
-        )}
-        {lastCompleted && <span>Last completed {timeAgo(lastCompleted)}</span>}
-        {nextRoundText && <span>Next: {nextRoundText}</span>}
-      </div>
+      {commissionerDescription || nextRoundText || league ? (
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+          {commissionerDescription || nextRoundText ? (
+            <section
+              className={clsx("card px-5 py-3", !league && "xl:col-span-2")}
+            >
+              <DivisionScheduleNotes
+                commissionerDescription={commissionerDescription}
+                nextRoundText={nextRoundText}
+              />
+            </section>
+          ) : null}
 
-      {league && (
-        <section className="card p-5">
-          <SubmitPolicyForm
-            leagueId={league.id}
-            onDone={() => void refreshData()}
-            title="Submit to League"
-            variant="inline"
-            instanceId={`division-detail-submit-${division.id}-${league.id}`}
-          />
-        </section>
-      )}
+          {league ? (
+            <section
+              className={clsx(
+                "card p-5",
+                !commissionerDescription && !nextRoundText && "xl:col-start-2",
+              )}
+            >
+              <SubmitPolicyForm
+                leagueId={league.id}
+                onDone={() => void refreshData()}
+                title="Submit to League"
+                variant="inline"
+                instanceId={`division-detail-submit-${division.id}-${league.id}`}
+              />
+            </section>
+          ) : null}
+        </div>
+      ) : null}
 
       {myEntry && (
         <DivisionMyPerformance
           entry={myEntry}
           rank={myRank}
           recentRounds={myRecentRounds}
-          commissionerDescription={commissionerDescription}
+          commissionerDescription={null}
           onRoundClick={(roundId) =>
             setDetailView({ type: "round", id: roundId })
           }
         />
       )}
 
-      {!myEntry &&
-        commissionerDescription &&
-        (() => {
-          return (
-            <div>
-              {[
-                "next_round",
-                ...Object.keys(commissionerDescription).filter(
-                  (k) => k !== "next_round",
-                ),
-              ].map((key) => {
-                const value =
-                  commissionerDescription[
-                    key as keyof typeof commissionerDescription
-                  ];
-                if (!value && key !== "next_round") return null;
-                const label = key
-                  .replace(/_/g, " ")
-                  .replace(/\b\w/g, (c) => c.toUpperCase());
-                return (
-                  <Tooltip key={key} render={() => label} placement="left">
-                    <div className="flex cursor-default items-center gap-3 py-0.5 opacity-70 transition-opacity hover:opacity-100">
-                      <span className="shrink-0 text-[var(--fg-muted)]">
-                        {COMMISSIONER_ICONS[key] ?? null}
-                      </span>
-                      <span className="text-[13px] font-[var(--font-serif)] text-[var(--fg-muted)]">
-                        {value ?? (
-                          <span className="text-[var(--fg-muted)] italic">
-                            No timer, please refer to schedule.
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                  </Tooltip>
-                );
-              })}
-            </div>
-          );
-        })()}
+      <section className="min-w-0">
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+          <h2 className="text-[18px] leading-tight font-[var(--font-serif)] text-[var(--ink)]">
+            Leaderboard
+          </h2>
+          <span className="text-[11.5px] text-[var(--fg-muted)]">
+            {divPlacements.length} active player
+            {divPlacements.length !== 1 ? "s" : ""}
+          </span>
+        </div>
+        <DivisionLeaderboard divisionId={division.id} />
+      </section>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <section>
-          <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-            <h2 className="text-[18px] leading-tight font-[var(--font-serif)] text-[var(--ink)]">
-              Leaderboard
-            </h2>
-            <span className="text-[11.5px] text-[var(--fg-muted)]">
-              {divPlacements.length} active player
-              {divPlacements.length !== 1 ? "s" : ""}
-            </span>
-          </div>
-          <DivisionLeaderboard divisionId={division.id} />
-        </section>
-
-        <section className="border-l border-[var(--border)]">
-          <div className="mb-3 flex items-center justify-between gap-3 pl-5">
-            <div className="flex items-center gap-3">
-              <h2 className="text-[18px] leading-tight font-[var(--font-serif)] text-[var(--ink)]">
-                Rounds
-              </h2>
-              <span className="text-[11.5px] text-[var(--fg-muted)]">
-                {showOnlyMine && myRoundIds.size > 0
-                  ? `${displayedRoundCount} of ${totalRounds}`
-                  : `${totalRounds} total`}
-              </span>
-            </div>
-            <div className="flex items-center gap-3">
-              {myRoundIds.size > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowOnlyMine((v) => !v)}
-                  className="text-[11px] font-[var(--font-serif)] text-[var(--fg-muted)] italic transition-colors hover:text-[var(--fg)]"
-                >
-                  {showOnlyMine ? "view all" : "only you"}
-                </button>
-              )}
+      <section className="grid grid-cols-1 gap-5 xl:grid-cols-[260px_minmax(0,1fr)]">
+        <div className="min-w-0">
+          <div className="mb-2 flex items-center justify-end gap-3">
+            {myRoundIds.size > 0 && (
               <button
                 type="button"
-                onClick={() => setHideFailed((h) => !h)}
+                onClick={() => setShowOnlyMine((v) => !v)}
                 className="text-[11px] font-[var(--font-serif)] text-[var(--fg-muted)] italic transition-colors hover:text-[var(--fg)]"
               >
-                {hideFailed ? "show failed" : "hide failed"}
+                {showOnlyMine ? "view all" : "only you"}
               </button>
-            </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setHideFailed((h) => !h)}
+              className="text-[11px] font-[var(--font-serif)] text-[var(--fg-muted)] italic transition-colors hover:text-[var(--fg)]"
+            >
+              {hideFailed ? "show failed" : "hide failed"}
+            </button>
           </div>
 
           {roundsLoading ? (
-            <SkeletonRows count={5} />
+            <div className="card px-3 py-2">
+              <SkeletonRows count={5} />
+            </div>
           ) : filteredRounds.length === 0 ? (
-            <div className="py-8 text-center text-[13px] text-[var(--text-muted)] italic">
+            <div className="card py-8 text-center text-[13px] text-[var(--text-muted)] italic">
               {myRoundIds.size > 0
                 ? "You haven't participated in any recent rounds."
                 : "No rounds yet."}
             </div>
           ) : (
-            <div className="ink-scroll-y max-h-[600px] overflow-x-hidden">
+            <nav
+              aria-label="Rounds"
+              className="card ink-scroll-y max-h-[620px] overflow-x-hidden"
+            >
               {filteredRounds.map((r: RoundPublic) => {
                 const isMine = myRoundIds.has(r.id);
+                const selected = selectedRoundId === r.id;
                 return (
                   <button
                     key={r.id}
                     type="button"
-                    onClick={() => setDetailView({ type: "round", id: r.id })}
-                    className="group flex w-full items-center justify-between gap-3 border-b border-[rgba(0,0,0,0.06)] py-2 pl-5 text-left transition-colors hover:bg-[var(--surface-alt)]"
+                    aria-current={selected ? "true" : undefined}
+                    onClick={() => setSelectedRoundId(r.id)}
+                    className={clsx(
+                      "group flex w-full flex-col gap-1 border-b border-[rgba(0,0,0,0.06)] px-3 py-2.5 text-left transition-colors last:border-0 hover:bg-[var(--surface-alt)]",
+                      selected && "bg-[var(--surface-alt)]",
+                    )}
                   >
-                    <div className="min-w-0">
+                    <div className="flex w-full items-center justify-between gap-2">
                       <span className="text-[15px] font-[var(--font-serif)] text-[var(--ink)]">
                         Round #{r.round_number}
                       </span>
-                      <div className="mt-0.5 text-[11px] text-[var(--fg-muted)]">
-                        {r.completed_at
-                          ? formatDate(r.completed_at)
-                          : r.started_at
-                            ? `Started ${formatDate(r.started_at)}`
-                            : formatDate(r.created_at)}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2 pr-3">
-                      <Chip tone={toneForStatus(r.status)}>
-                        <StatusDot status={r.status} /> {r.status}
-                      </Chip>
                       {isMine && <Chip tone="info">You</Chip>}
                     </div>
+                    <div className="text-[11px] text-[var(--fg-muted)]">
+                      {r.completed_at
+                        ? formatDate(r.completed_at)
+                        : r.started_at
+                          ? `Started ${formatDate(r.started_at)}`
+                          : formatDate(r.created_at)}
+                    </div>
+                    <Chip tone={toneForStatus(r.status)}>
+                      <StatusDot status={r.status} /> {r.status}
+                    </Chip>
                   </button>
                 );
               })}
-            </div>
+            </nav>
           )}
+        </div>
+
+        <section className="min-w-0">
+          <DivisionRoundInspector
+            roundId={selectedRoundId}
+            onOpenRound={(roundId) =>
+              setDetailView({ type: "round", id: roundId })
+            }
+          />
         </section>
+      </section>
+    </div>
+  );
+}
+
+function DivisionScheduleNotes({
+  commissionerDescription,
+  nextRoundText,
+}: {
+  commissionerDescription: CommissionerDescription | null | undefined;
+  nextRoundText: string | null;
+}) {
+  const keys: (keyof CommissionerDescription)[] = commissionerDescription
+    ? ["next_round", "round_schedule", "round_structure", "leaderboard_rules"]
+    : ["next_round"];
+
+  return (
+    <div className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2 xl:grid-cols-1">
+      {keys.map((key) => {
+        const value = commissionerDescription
+          ? commissionerDescription[key]
+          : nextRoundText;
+        if (!value && key !== "next_round") return null;
+        const label = key
+          .replace(/_/g, " ")
+          .replace(/\b\w/g, (c) => c.toUpperCase());
+        return (
+          <Tooltip key={key} render={() => label} placement="left">
+            <div className="flex cursor-default items-center gap-3 py-0.5 opacity-70 transition-opacity hover:opacity-100">
+              <span className="shrink-0 text-[var(--fg-muted)]">
+                {COMMISSIONER_ICONS[key] ?? null}
+              </span>
+              <span className="text-[13px] font-[var(--font-serif)] text-[var(--fg-muted)]">
+                {value ?? (
+                  <span className="text-[var(--fg-muted)] italic">
+                    No timer, please refer to schedule.
+                  </span>
+                )}
+              </span>
+            </div>
+          </Tooltip>
+        );
+      })}
+    </div>
+  );
+}
+
+function DivisionRoundInspector({
+  roundId,
+  onOpenRound,
+}: {
+  roundId: string | null;
+  onOpenRound: (roundId: string) => void;
+}) {
+  const { setDetailView } = useV2Explorer();
+  const [detail, setDetail] = useState<RoundDetailPublic | null>(null);
+  const [episodes, setEpisodes] = useState<V2EpisodeRequestRow[] | null>(null);
+
+  useEffect(() => {
+    setDetail(null);
+    setEpisodes(null);
+    if (!roundId) return;
+
+    let cancelled = false;
+    void apiGet<RoundDetailPublic>(`/v2/rounds/${roundId}`).then((round) => {
+      if (cancelled) return;
+      setDetail(round);
+      void Promise.all(
+        round.pools.map((pool) =>
+          apiGet<V2EpisodeRequestRow[]>(
+            `/v2/episode-requests?pool_id=${pool.id}&limit=1000`,
+          ),
+        ),
+      ).then((pages) => {
+        if (!cancelled) setEpisodes(pages.flat());
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [roundId]);
+
+  if (!roundId) {
+    return (
+      <section className="card px-4 py-6 text-center text-[13px] text-[var(--text-muted)] italic">
+        Select a round to inspect rankings and episodes.
+      </section>
+    );
+  }
+
+  if (!detail) {
+    return (
+      <section className="card px-4 py-6 text-center text-[13px] text-[var(--fg-muted)]">
+        Loading round results...
+      </section>
+    );
+  }
+
+  const ranked = [...detail.results].sort((a, b) => a.rank - b.rank);
+  const episodeCount = episodes?.length ?? 0;
+
+  return (
+    <section className="card overflow-hidden">
+      <div className="border-b border-[var(--border)] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="eyebrow text-[var(--fg-muted)]">Round</div>
+            <div className="mt-1 flex items-center gap-2">
+              <h2 className="text-[18px] leading-tight font-[var(--font-serif)] text-[var(--ink)]">
+                Round #{detail.round_number}
+              </h2>
+              <Chip tone={toneForStatus(detail.status)}>
+                <StatusDot status={detail.status} /> {detail.status}
+              </Chip>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenRound(detail.id)}
+            className="rounded-[3px] border border-[var(--border)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ink)] hover:bg-[var(--surface-alt)]"
+          >
+            Open round
+          </button>
+        </div>
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-[var(--fg-muted)]">
+          {detail.completed_at ? (
+            <span>Completed {formatDate(detail.completed_at)}</span>
+          ) : detail.started_at ? (
+            <span>Started {formatDate(detail.started_at)}</span>
+          ) : (
+            <span>Created {formatDate(detail.created_at)}</span>
+          )}
+          <span>
+            {ranked.length} result{ranked.length === 1 ? "" : "s"}
+          </span>
+          <span>
+            {episodeCount} episode{episodeCount === 1 ? "" : "s"}
+          </span>
+        </div>
       </div>
+
+      <div className="px-4 py-3">
+        <div className="mb-2 flex items-baseline justify-between gap-2">
+          <div className="eyebrow text-[var(--fg-muted)]">Rankings</div>
+          {ranked.length > 0 ? (
+            <span className="text-[11px] text-[var(--fg-muted)]">
+              {ranked.length} entrant{ranked.length === 1 ? "" : "s"}
+            </span>
+          ) : null}
+        </div>
+        {ranked.length === 0 ? (
+          <div className="py-3 text-center text-[12px] text-[var(--text-muted)] italic">
+            No scores recorded yet.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <div className="min-w-[560px] divide-y divide-[var(--border)]">
+              <div
+                className="eyebrow grid gap-3 py-1.5 text-[10px] text-[var(--fg-muted)]"
+                style={{
+                  gridTemplateColumns:
+                    "42px minmax(0,1fr) minmax(0,1.2fr) 76px",
+                }}
+              >
+                <div className="text-right">Rank</div>
+                <div>Player</div>
+                <div>Policy</div>
+                <div className="text-right">Score</div>
+              </div>
+              {ranked.map((result) => (
+                <RoundRankingRow
+                  key={result.id}
+                  result={result}
+                  setDetailView={setDetailView}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="border-t border-[var(--border)] px-4 py-3">
+        <div className="mb-1 flex items-baseline justify-between gap-2">
+          <div className="eyebrow text-[var(--fg-muted)]">Episodes</div>
+          {episodes ? (
+            <span className="text-[11px] text-[var(--fg-muted)]">
+              {episodes.length} total
+            </span>
+          ) : null}
+        </div>
+        {episodes == null ? (
+          <div className="py-3 text-center text-[12px] text-[var(--fg-muted)]">
+            Loading episodes...
+          </div>
+        ) : episodes.length === 0 ? (
+          <div className="py-3 text-center text-[12px] text-[var(--text-muted)] italic">
+            No episodes recorded yet.
+          </div>
+        ) : (
+          <div>
+            {episodes.map((episode, index) => (
+              <EpisodeCard key={episode.id} ep={episode} index={index} />
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function RoundRankingRow({
+  result,
+  setDetailView,
+}: {
+  result: RoundResultPublic;
+  setDetailView: ReturnType<typeof useV2Explorer>["setDetailView"];
+}) {
+  return (
+    <div
+      className="grid items-center gap-3 py-2 text-[12px]"
+      style={{
+        gridTemplateColumns: "42px minmax(0,1fr) minmax(0,1.2fr) 76px",
+      }}
+    >
+      <span className="text-right font-semibold text-[var(--fg-muted)] tabular-nums">
+        #{result.rank}
+      </span>
+      {result.player ? (
+        <button
+          type="button"
+          onClick={() =>
+            setDetailView({ type: "player", id: result.player!.id })
+          }
+          className="min-w-0 truncate text-left font-semibold text-[var(--ink)] hover:underline"
+        >
+          {result.player.name}
+        </button>
+      ) : (
+        <span className="min-w-0 truncate text-[var(--fg-muted)]">—</span>
+      )}
+      <a
+        href={`/observatory/policies/versions/${result.policy_version.id}`}
+        className="min-w-0 truncate text-[var(--accent-strong)] hover:underline"
+        style={{ fontFamily: "var(--font-mono)" }}
+      >
+        {result.policy_version.label}
+      </a>
+      <span className="num text-right text-[13px] text-[var(--ink)]">
+        {result.score.toFixed(4)}
+      </span>
     </div>
   );
 }
@@ -661,15 +893,4 @@ function RollingAverageSparkline({
       )}
     </div>
   );
-}
-
-function timeAgo(iso: string): string {
-  const ms = Date.now() - new Date(iso).getTime();
-  if (isNaN(ms) || ms < 0) return "just now";
-  const minutes = Math.floor(ms / 60000);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
 }

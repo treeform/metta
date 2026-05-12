@@ -1009,6 +1009,10 @@ describe("V2Explorer", () => {
     await waitFor(() =>
       expect(screen.getAllByText("Bronze").length).toBeGreaterThan(0),
     );
+    expect(
+      screen.getByRole("heading", { name: "Public League: Bronze" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Details" })).toBeNull();
     await waitFor(() =>
       expect(screen.getAllByText("Submit to League").length).toBeGreaterThan(0),
     );
@@ -1038,5 +1042,6 @@ describe("V2Explorer", () => {
         .map((button) => button.textContent),
     ).toEqual(["Leagues", "Arena Prime"]);
     expect(within(breadcrumbs).getByText("Public League")).toBeTruthy();
+    expect(screen.queryByText("Nominate champion")).toBeNull();
   });
 });

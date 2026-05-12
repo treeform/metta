@@ -29,16 +29,14 @@ import {
 } from "../shared";
 import { useV2Explorer } from "../V2ExplorerContext";
 
-function useLeagueData(leagueId: string) {
+function useLeagueData(leagueId: string, refreshKey: number) {
   const [submissions, setSubmissions] = useState<LeagueSubmissionPublic[]>([]);
   const [memberships, setMemberships] = useState<
     LeaguePolicyMembershipPublic[]
   >([]);
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
 
     Promise.all([
       apiGet<LeagueSubmissionPublic[]>(
@@ -51,24 +49,21 @@ function useLeagueData(leagueId: string) {
       if (cancelled) return;
       setSubmissions(sub);
       setMemberships(mem);
-      setLoading(false);
     });
 
     return () => {
       cancelled = true;
     };
-  }, [leagueId]);
+  }, [leagueId, refreshKey]);
 
-  return { submissions, memberships, loading };
+  return { submissions, memberships };
 }
 
 export function LeagueDetail({ leagueId }: { leagueId: string }) {
   const { data, refreshData, setActiveTab, setDetailView } = useV2Explorer();
-  const {
-    submissions: leagueSubmissions,
-    memberships: allLeagueMemberships,
-    loading,
-  } = useLeagueData(leagueId);
+  const [leagueRefreshKey, setLeagueRefreshKey] = useState(0);
+  const { submissions: leagueSubmissions, memberships: allLeagueMemberships } =
+    useLeagueData(leagueId, leagueRefreshKey);
 
   const league = data.leagues.find((l) => l.id === leagueId);
   if (!league)
@@ -81,6 +76,10 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
     () => allLeagueMemberships.filter((p) => p.is_active),
     [allLeagueMemberships],
   );
+  const refreshLeagueData = () => {
+    setLeagueRefreshKey((key) => key + 1);
+    void refreshData();
+  };
   const leagueSourceName = league.game.coworld_name ?? "Coworld";
   const coworldId =
     data.games.find((g) => g.id === league.game.id)?.coworld_id ?? null;
@@ -173,7 +172,7 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
         <section className="card p-5">
           <SubmitPolicyForm
             leagueId={league.id}
-            onDone={() => void refreshData()}
+            onDone={refreshLeagueData}
             title="Submit policy"
             variant="inline"
             instanceId={`league-detail-submit-${league.id}`}
