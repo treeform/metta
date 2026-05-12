@@ -70,6 +70,23 @@ def test_coworld_play_proxy_target_points_at_service_proxy(monkeypatch) -> None:
     assert headers == {"Authorization": "Bearer token"}
 
 
+def test_coworld_play_proxy_ws_url_converts_public_proxy_origin(monkeypatch) -> None:
+    monkeypatch.setenv("STATS_SERVER_URI", "https://stats.example.com")
+    get_dispatch_config.cache_clear()
+    play_session_id = PlaySessionId.validate("ps_00000000-0000-0000-0000-000000000001")
+
+    assert coworld_play.coworld_play_proxy_ws_url(play_session_id, "player") == (
+        "wss://stats.example.com/v2/coworlds/play/session/ps_00000000-0000-0000-0000-000000000001/proxy/player"
+    )
+
+    monkeypatch.setenv("STATS_SERVER_URI", "http://stats.example.com")
+    get_dispatch_config.cache_clear()
+
+    assert coworld_play.coworld_play_proxy_ws_url(play_session_id, "global") == (
+        "ws://stats.example.com/v2/coworlds/play/session/ps_00000000-0000-0000-0000-000000000001/proxy/global"
+    )
+
+
 def _manifest() -> dict[str, object]:
     return {
         "game": {

@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 
 import httpx
 import websockets
+from coworld.manifest_validation import game_config_with_tokens, infer_fixed_token_count
 from coworld.schema_validation import validate_json_schema
 from coworld.types import CoworldManifest
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, WebSocket
@@ -29,6 +30,7 @@ from metta.app_backend.job_runner.config import get_dispatch_config
 from metta.app_backend.job_runner.coworld_play import (
     coworld_play_proxy_target,
     coworld_play_proxy_url,
+    coworld_play_proxy_ws_url,
     coworld_play_session_ready,
     create_coworld_play_session,
     terminate_coworld_play_session,
@@ -77,36 +79,20 @@ class CoworldUploadResponse(BaseModel):
 
 
 class CoworldPlaySessionCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     coworld_id: CoworldId
     variant_id: str | None = None
     game_config: dict[str, Any] | None = None
-    player_count: int | None = None
     allow_spectators: bool = False
-
-
-class _HostedPlayTokenSchema(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    min_items: int | None = Field(default=None, alias="minItems")
-    max_items: int | None = Field(default=None, alias="maxItems")
-
-
-class _HostedPlayConfigProperties(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    tokens: _HostedPlayTokenSchema
-
-
-class _HostedPlayConfigSchema(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    properties: _HostedPlayConfigProperties
 
 
 class CoworldPlaySessionCreateResponse(BaseModel):
     session_id: PlaySessionId
     join_url: str
     lobby_url: str
+    player_count: int
+    global_url: str | None
 
 
 class CoworldReplaySessionRequest(BaseModel):
@@ -231,17 +217,6 @@ def _resolve_game_config(
     return dict(manifest.variants[0].game_config)
 
 
-def _hosted_player_count(manifest: CoworldManifest, requested_player_count: int | None) -> int:
-    token_schema = _HostedPlayConfigSchema.model_validate(manifest.game.config_schema).properties.tokens
-    min_player_count = token_schema.min_items or 1
-    player_count = requested_player_count or max(len(manifest.player), min_player_count)
-    if player_count < min_player_count:
-        raise HTTPException(status_code=400, detail=f"player_count must be at least {min_player_count}")
-    if token_schema.max_items is not None and player_count > token_schema.max_items:
-        raise HTTPException(status_code=400, detail=f"player_count must be at most {token_schema.max_items}")
-    return player_count
-
-
 def _manifest_bytes(manifest: dict[str, Any]) -> bytes:
     return json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
 
@@ -272,6 +247,26 @@ def _player_responses(player_count: int, player_claims: list[dict[str, Any]]) ->
     return players
 
 
+def _play_client_url(
+    session_id: PlaySessionId,
+    client_path: str,
+    websocket_path: str,
+    query: dict[str, str | int] | None = None,
+) -> str:
+    websocket_url = coworld_play_proxy_ws_url(session_id, websocket_path)
+    if query is not None:
+        websocket_url = f"{websocket_url}?{urlencode(query)}"
+    return f"{coworld_play_proxy_url(session_id, client_path)}?{urlencode({'address': websocket_url})}"
+
+
+def _global_client_url(session_id: PlaySessionId) -> str:
+    return _play_client_url(session_id, "clients/global", "global")
+
+
+def _player_client_url(session_id: PlaySessionId, slot: int, token: str) -> str:
+    return _play_client_url(session_id, "clients/player", "player", {"slot": slot, "token": token})
+
+
 def _hosted_session_response(
     play_session: CoworldPlaySession,
     *,
@@ -291,9 +286,7 @@ def _hosted_session_response(
         ended_at=play_session.ended_at,
         lobby_url=f"/observatory/v2/coworld-play/{play_session.play_session_id}",
         global_url=(
-            coworld_play_proxy_url(play_session.play_session_id, "clients/global")
-            if play_session.allow_spectators and is_active
-            else None
+            _global_client_url(play_session.play_session_id) if play_session.allow_spectators and is_active else None
         ),
         players=_player_responses(play_session.player_count, play_session.player_claims),
         can_terminate=is_active and play_session.user_id == viewer_user_id,
@@ -495,14 +488,16 @@ def create_coworld_router() -> APIRouter:
         manifest_body = await resolve_coworld_manifest(coworld, "runner")
         manifest = CoworldManifest.model_validate(manifest_body)
         game_config = _resolve_game_config(manifest, request.variant_id, request.game_config)
-        player_count = _hosted_player_count(manifest, request.player_count)
+        player_count = infer_fixed_token_count(manifest.game.config_schema)
         tokens = [secrets.token_urlsafe(16) for _ in range(player_count)]
-        game_config["tokens"] = tokens
-        validate_json_schema(game_config, manifest.game.config_schema)
+        playable_game_config = game_config_with_tokens(game_config, tokens)
+        validate_json_schema(playable_game_config, manifest.game.config_schema)
 
         session_uuid = uuid4()
         play_session_id = _play_session_id(session_uuid)
-        resource_name = await asyncio.to_thread(create_coworld_play_session, play_session_id, manifest, game_config)
+        resource_name = await asyncio.to_thread(
+            create_coworld_play_session, play_session_id, manifest, playable_game_config
+        )
 
         play_session = CoworldPlaySession(
             id=session_uuid,
@@ -516,7 +511,7 @@ def create_coworld_router() -> APIRouter:
             player_count=player_count,
             allow_spectators=request.allow_spectators,
             variant_id=request.variant_id,
-            game_config=game_config,
+            game_config=playable_game_config,
             status="ready",
         )
         async with db_session() as session:
@@ -528,6 +523,8 @@ def create_coworld_router() -> APIRouter:
             session_id=play_session.play_session_id,
             join_url=f"/observatory/v2/coworld-play/{play_session.play_session_id}/join",
             lobby_url=f"/observatory/v2/coworld-play/{play_session.play_session_id}",
+            player_count=play_session.player_count,
+            global_url=_global_client_url(play_session.play_session_id) if play_session.allow_spectators else None,
         )
 
     @router.get("/play/sessions")
@@ -574,7 +571,7 @@ def create_coworld_router() -> APIRouter:
 
         global_url = None
         if play_session.allow_spectators and play_session.status in {"ready", "running"}:
-            global_url = coworld_play_proxy_url(play_session.play_session_id, "clients/global")
+            global_url = _global_client_url(play_session.play_session_id)
 
         return PlaySessionStateResponse(
             game_name=play_session.game_name,
@@ -626,8 +623,7 @@ def create_coworld_router() -> APIRouter:
                     slot = int(existing_claim["slot"])
                     token = play_session.tokens[slot]
                     player = PlaySessionPlayerResponse.model_validate(existing_claim)
-                    player_query = urlencode({"slot": slot, "token": token})
-                    player_url = f"{coworld_play_proxy_url(session_id, 'clients/player')}?{player_query}"
+                    player_url = _player_client_url(session_id, slot, token)
                     return JoinResponse(player_url=player_url, slot=slot, player=player)
             if play_session.slots_claimed >= play_session.player_count:
                 raise HTTPException(status_code=409, detail="Game is full")
@@ -639,8 +635,7 @@ def create_coworld_router() -> APIRouter:
             token = play_session.tokens[slot]
             await session.commit()
 
-        player_query = urlencode({"slot": slot, "token": token})
-        player_url = f"{coworld_play_proxy_url(session_id, 'clients/player')}?{player_query}"
+        player_url = _player_client_url(session_id, slot, token)
         return JoinResponse(player_url=player_url, slot=slot, player=PlaySessionPlayerResponse.model_validate(claim))
 
     @router.post("/play/session/{session_id}/terminate")

@@ -162,10 +162,12 @@ Observatory API origin, and the API server proxies traffic to a private in-clust
 The hosted play path is:
 
 1. An authenticated user opens `/observatory/v2/coworld-play` and creates a game from any uploaded Coworld.
-2. The frontend posts `{coworld_id, variant_id, player_count, allow_spectators}` to `/v2/coworlds/play/session`.
+2. The frontend posts `{coworld_id, variant_id, allow_spectators}` to `/v2/coworlds/play/session`.
 3. `routes/coworld_routes.py` loads the Coworld row, resolves the stored manifest with `target="runner"`, chooses the
-   requested variant or first variant, generates player tokens, validates the final game config, and creates a
-   `coworld_play_sessions` row.
+   requested variant or first variant, derives the player count from the fixed length declared by
+   `game.config_schema.properties.tokens`, generates player tokens, validates the final game config, and creates a
+   `coworld_play_sessions` row. Variant `game_config` remains token-free; hosted play injects runner-managed tokens the
+   same way certification and commissioner-backed Coworld runtime configs do.
 4. `job_runner/coworld_play.py` creates a short-lived Kubernetes Job named from the generated `ps_...` play session ID.
    The Job contains only the game container from `manifest.game.runnable`. Hosted-play pods use
    `app=coworld-hosted-play` and do not carry a `job-id` label, so the episode job watcher and event processor do not
@@ -189,9 +191,14 @@ The join flow is deliberately readiness-first:
    request returns `503` and does not consume a player slot.
 4. Once ready, the backend takes a Postgres advisory lock for the play session, assigns the next open slot, records the
    player claim, and returns a proxied player URL:
-   `/v2/coworlds/play/session/<play-session-id>/proxy/clients/player?slot=<n>&token=<token>`.
+   `/v2/coworlds/play/session/<play-session-id>/proxy/clients/player?address=wss://.../proxy/player?slot=<n>&token=<token>`.
 5. If the same authenticated user joins again, the backend returns the same claimed slot instead of consuming another
    slot.
+
+Spectator URLs use the same client-address convention:
+`/v2/coworlds/play/session/<play-session-id>/proxy/clients/global?address=wss://.../proxy/global`. The `address` query
+param is consumed by the browser client and contains the full websocket URL to open through the API proxy. When
+`address` is present, the client does not merge top-level page query params into the game websocket URL.
 
 The proxy routes are:
 
@@ -279,8 +286,8 @@ The proxy keeps replay networking centralized:
 
 - Session creation still goes through the normal Observatory API route, which creates or reuses the replay pool in the
   tournament cluster.
-- The returned iframe URL stays on the Observatory API origin, so no per-session DNS record, wildcard host, or Ingress is
-  required for replay workers.
+- The returned iframe URL stays on the Observatory API origin, so no per-session DNS record, wildcard host, or Ingress
+  is required for replay workers.
 - HTTP requests are forwarded through the Kubernetes Service proxy endpoint for the replay pool.
 - WebSocket upgrade requests use the same public path and are tunneled to the same Kubernetes Service proxy endpoint.
 

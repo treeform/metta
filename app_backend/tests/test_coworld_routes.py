@@ -1,6 +1,7 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import cast
+from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 
 import pytest
@@ -18,6 +19,15 @@ from metta.app_backend.test_support.client_adapter import get_user_headers
 from metta.app_backend.v2.models import Coworld, CoworldPlaySession
 
 pytestmark = pytest.mark.asyncio
+
+
+def _url_without_query(url: str) -> str:
+    parsed = urlparse(url)
+    return f"{parsed.scheme}://{parsed.netloc}{parsed.path}"
+
+
+def _query(url: str) -> dict[str, list[str]]:
+    return parse_qs(urlparse(url).query)
 
 
 async def test_coworld_upload_persists_manifest(
@@ -627,7 +637,7 @@ async def test_coworld_play_session_create_uses_backend_proxy(
 
     response = test_client.post(
         "/v2/coworlds/play/session",
-        json={"coworld_id": coworld_id, "player_count": 2, "allow_spectators": True},
+        json={"coworld_id": coworld_id, "allow_spectators": True},
         headers=regular_headers,
     )
 
@@ -635,6 +645,13 @@ async def test_coworld_play_session_create_uses_backend_proxy(
     body = response.json()
     assert body["session_id"].startswith("ps_")
     assert body["join_url"] == f"/observatory/v2/coworld-play/{body['session_id']}/join"
+    assert body["player_count"] == 2
+    assert _url_without_query(body["global_url"]) == (
+        f"https://stats.example.com/v2/coworlds/play/session/{body['session_id']}/proxy/clients/global"
+    )
+    assert _query(body["global_url"]) == {
+        "address": [f"wss://stats.example.com/v2/coworlds/play/session/{body['session_id']}/proxy/global"]
+    }
     assert len(created) == 1
     assert created[0][0] == body["session_id"]
     assert created[0][1].game.name == "paintarena"
@@ -652,9 +669,13 @@ async def test_coworld_play_session_create_uses_backend_proxy(
 
     state = test_client.get(f"/v2/coworlds/play/session/{body['session_id']}")
     assert state.status_code == 200
-    assert state.json()["global_url"] == (
+    global_url = state.json()["global_url"]
+    assert _url_without_query(global_url) == (
         f"https://stats.example.com/v2/coworlds/play/session/{body['session_id']}/proxy/clients/global"
     )
+    assert _query(global_url) == {
+        "address": [f"wss://stats.example.com/v2/coworlds/play/session/{body['session_id']}/proxy/global"]
+    }
 
 
 async def test_coworld_play_session_create_allows_authenticated_non_owner(
@@ -675,7 +696,7 @@ async def test_coworld_play_session_create_allows_authenticated_non_owner(
 
     response = test_client.post(
         "/v2/coworlds/play/session",
-        json={"coworld_id": coworld.coworld_id, "player_count": 1},
+        json={"coworld_id": coworld.coworld_id},
         headers=headers,
     )
 
@@ -738,10 +759,15 @@ async def test_coworld_play_join_waits_for_ready_before_claiming_slot(
 
     assert joined.status_code == 200
     assert joined.json()["slot"] == 0
-    assert joined.json()["player_url"] == (
+    player_url = joined.json()["player_url"]
+    assert _url_without_query(player_url) == (
         f"https://stats.example.com/v2/coworlds/play/session/{play_session_id}/proxy/clients/player"
-        "?slot=0&token=token-0"
     )
+    assert _query(player_url) == {
+        "address": [
+            f"wss://stats.example.com/v2/coworlds/play/session/{play_session_id}/proxy/player?slot=0&token=token-0"
+        ],
+    }
 
 
 async def test_coworld_play_proxy_forwards_http_to_play_service(
@@ -980,7 +1006,7 @@ def _manifest(name: str = "paintarena", version: str = "0.1.0") -> dict[str, obj
             "config_schema": {
                 "type": "object",
                 "required": ["tokens"],
-                "properties": {"tokens": {"type": "array", "items": {"type": "string"}}},
+                "properties": {"tokens": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "string"}}},
             },
             "results_schema": {
                 "type": "object",
@@ -1002,7 +1028,10 @@ def _manifest(name: str = "paintarena", version: str = "0.1.0") -> dict[str, obj
             }
         ],
         "variants": [{"id": "default", "name": "Default", "description": "Default test variant", "game_config": {}}],
-        "certification": {"game_config": {}, "players": [{"player_id": "sweep-painter"}]},
+        "certification": {
+            "game_config": {},
+            "players": [{"player_id": "sweep-painter"}, {"player_id": "sweep-painter"}],
+        },
     }
 
 

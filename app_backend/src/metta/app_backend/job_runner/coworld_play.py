@@ -43,6 +43,15 @@ def coworld_play_proxy_url(play_session_id: PlaySessionId, path: str) -> str:
     return f"{coworld_play_proxy_base_url(play_session_id)}/{path.lstrip('/')}"
 
 
+def coworld_play_proxy_ws_url(play_session_id: PlaySessionId, path: str) -> str:
+    url = coworld_play_proxy_url(play_session_id, path)
+    if url.startswith("https://"):
+        return f"wss://{url.removeprefix('https://')}"
+    if url.startswith("http://"):
+        return f"ws://{url.removeprefix('http://')}"
+    return url
+
+
 def coworld_play_proxy_target(
     resource_name: str, path: str, protocol: Literal["http", "ws"]
 ) -> tuple[str, str | None, dict[str, str]]:

@@ -2713,8 +2713,6 @@ export interface components {
       game_config?: {
         [key: string]: unknown;
       } | null;
-      /** Player Count */
-      player_count?: number | null;
       /**
        * Allow Spectators
        * @default false
@@ -2729,6 +2727,10 @@ export interface components {
       join_url: string;
       /** Lobby Url */
       lobby_url: string;
+      /** Player Count */
+      player_count: number;
+      /** Global Url */
+      global_url: string | null;
     };
     /** CoworldPublic */
     CoworldPublic: {

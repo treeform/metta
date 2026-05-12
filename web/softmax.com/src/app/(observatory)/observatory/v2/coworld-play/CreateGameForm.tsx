@@ -21,7 +21,6 @@ export function CreateGameForm({ coworlds }: { coworlds: CoworldOption[] }) {
   const router = useRouter();
   const [coworldId, setCoworldId] = useState(coworlds[0]?.id ?? "");
   const [variantId, setVariantId] = useState("");
-  const [playerCount, setPlayerCount] = useState("2");
   const [allowSpectators, setAllowSpectators] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +42,6 @@ export function CreateGameForm({ coworlds }: { coworlds: CoworldOption[] }) {
       body: JSON.stringify({
         coworld_id: coworldId,
         variant_id: variantId || null,
-        player_count: Number(playerCount),
         allow_spectators: allowSpectators,
       }),
     });
@@ -71,7 +69,7 @@ export function CreateGameForm({ coworlds }: { coworlds: CoworldOption[] }) {
       onSubmit={submit}
       className="border-border bg-surface rounded border p-4"
     >
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_120px_auto] md:items-end">
+      <div className="grid gap-3 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto] md:items-end">
         <label className="grid gap-1 text-sm">
           <span className="text-foreground-muted">Coworld</span>
           <select
@@ -103,16 +101,6 @@ export function CreateGameForm({ coworlds }: { coworlds: CoworldOption[] }) {
               </option>
             ))}
           </select>
-        </label>
-        <label className="grid gap-1 text-sm">
-          <span className="text-foreground-muted">Players</span>
-          <input
-            value={playerCount}
-            onChange={(event) => setPlayerCount(event.target.value)}
-            min={1}
-            type="number"
-            className="border-border bg-background h-9 rounded border px-2"
-          />
         </label>
         <label className="flex h-9 items-center gap-2 text-sm">
           <input
