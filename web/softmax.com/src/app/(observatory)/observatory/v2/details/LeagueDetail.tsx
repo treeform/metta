@@ -82,6 +82,8 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
     [allLeagueMemberships],
   );
   const leagueSourceName = league.game.coworld_name ?? "Coworld";
+  const coworldId =
+    data.games.find((g) => g.id === league.game.id)?.coworld_id ?? null;
 
   return (
     <div className="space-y-6">
@@ -102,6 +104,17 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
         ]}
         title={league.name}
         subtitle={leagueSourceName}
+        right={
+          coworldId ? (
+            <button
+              type="button"
+              onClick={() => setDetailView({ type: "coworld", id: coworldId })}
+              className="rounded-[3px] border border-[var(--border)] px-3 py-1.5 text-[12px] font-semibold text-[var(--fg-muted)] hover:text-[var(--accent-strong)]"
+            >
+              View coworld →
+            </button>
+          ) : null
+        }
       />
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -132,9 +145,21 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
             </div>
             <div>
               <div className="eyebrow text-[var(--fg-muted)]">Coworld</div>
-              <div className="mt-1 text-[14px] font-semibold text-[var(--ink)]">
-                {leagueSourceName}
-              </div>
+              {coworldId ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDetailView({ type: "coworld", id: coworldId })
+                  }
+                  className="mt-1 text-left text-[14px] font-semibold text-[var(--accent-strong)] hover:underline"
+                >
+                  {leagueSourceName}
+                </button>
+              ) : (
+                <div className="mt-1 text-[14px] font-semibold text-[var(--ink)]">
+                  {leagueSourceName}
+                </div>
+              )}
             </div>
             <div>
               <div className="eyebrow text-[var(--fg-muted)]">Created</div>

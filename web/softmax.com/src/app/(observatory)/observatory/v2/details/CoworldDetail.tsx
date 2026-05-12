@@ -15,12 +15,13 @@ import { CopyableUri } from "@observatory/components/CopyableUri";
 import type { CoworldUploadResponse } from "@observatory/lib/api";
 
 import { DetailHeader } from "../components/DetailHeader";
+import type { BreadcrumbItem } from "../components/Breadcrumbs";
 import {
   COWORLD_ROLE_KEYS,
   type CoworldDoc,
+  type CoworldDocPage,
   coworldPlayCommand,
   coworldManifest,
-  formatBytes,
   roleEntries,
 } from "../coworldView";
 import {
@@ -109,11 +110,44 @@ function ProtocolDocValue({ doc }: { doc: CoworldDoc }) {
   );
 }
 
+function DocPageRow({ page }: { page: CoworldDocPage }) {
+  return (
+    <>
+      <dt className="text-[var(--fg-muted)]">{page.title}</dt>
+      <dd className="break-all">
+        <ProtocolDocValue doc={page.content} />
+      </dd>
+    </>
+  );
+}
+
+function DocBody({ doc }: { doc: CoworldDoc }) {
+  if (doc.type === "text") {
+    return (
+      <div className="text-[13px] whitespace-pre-wrap text-[var(--fg)]">
+        {doc.value}
+      </div>
+    );
+  }
+  return (
+    <a
+      className="text-[13px] break-all text-[var(--accent-strong)] underline underline-offset-2"
+      href={doc.value}
+      rel="noopener noreferrer"
+      target="_blank"
+    >
+      {doc.value}
+    </a>
+  );
+}
+
 export function CoworldDetail({
   coworldId,
+  breadcrumbPrefix,
   onBackToUploads,
 }: {
   coworldId: string;
+  breadcrumbPrefix?: BreadcrumbItem[];
   onBackToUploads?: () => void;
 }) {
   const coworldState = useAsync<CoworldUploadResponse>(
@@ -145,17 +179,20 @@ export function CoworldDetail({
   const createdAt =
     (coworld as CoworldUploadResponse & { created_at?: string }).created_at ??
     null;
+  const docs = manifest.game.docs ?? null;
+  const docPages = docs?.pages ?? [];
+  const prefix: BreadcrumbItem[] = breadcrumbPrefix ?? [
+    { label: "Uploads", onClick: onBackToUploads },
+  ];
+  const resolvedBreadcrumbs: BreadcrumbItem[] = [
+    ...prefix,
+    { label: `${coworld.name}:${coworld.version}` },
+  ];
 
   return (
     <div className="space-y-6">
       <DetailHeader
-        breadcrumbs={[
-          {
-            label: "Uploads",
-            onClick: onBackToUploads,
-          },
-          { label: `${coworld.name}:${coworld.version}` },
-        ]}
+        breadcrumbs={resolvedBreadcrumbs}
         title={coworld.name}
         subtitle={
           <>
@@ -168,15 +205,9 @@ export function CoworldDetail({
 
       <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
         <SectionHeader>World</SectionHeader>
-        <dl className="mb-4 grid grid-cols-[120px_minmax(0,1fr)] gap-x-3 gap-y-2 text-[13px]">
+        <dl className="mb-4 grid grid-cols-[140px_minmax(0,1fr)] gap-x-3 gap-y-2 text-[13px]">
           <dt className="text-[var(--fg-muted)]">Description</dt>
           <dd>{manifest.game.description}</dd>
-          <dt className="text-[var(--fg-muted)]">Manifest hash</dt>
-          <dd className="font-mono text-[12px] break-all">
-            {coworld.manifest_hash}
-          </dd>
-          <dt className="text-[var(--fg-muted)]">Size</dt>
-          <dd>{formatBytes(coworld.size_bytes)}</dd>
           <dt className="text-[var(--fg-muted)]">Player protocol</dt>
           <dd className="break-all">
             <ProtocolDocValue doc={manifest.game.protocols.player} />
@@ -185,12 +216,22 @@ export function CoworldDetail({
           <dd className="break-all">
             <ProtocolDocValue doc={manifest.game.protocols.global} />
           </dd>
+          {docPages.map((page) => (
+            <DocPageRow key={page.id} page={page} />
+          ))}
         </dl>
         <CopyCodeBlock
           code={coworldPlayCommand(coworld.id)}
           label="Play command"
         />
       </div>
+
+      {docs?.readme ? (
+        <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
+          <SectionHeader>Readme</SectionHeader>
+          <DocBody doc={docs.readme} />
+        </div>
+      ) : null}
 
       <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
         <SectionHeader>Runnable Images ({images.length})</SectionHeader>

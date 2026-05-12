@@ -62,6 +62,19 @@ export function GameDetail({ gameId }: { gameId: string }) {
         ]}
         title={game.name}
         subtitle={subtitle}
+        right={
+          game.coworld_id ? (
+            <button
+              type="button"
+              onClick={() =>
+                setDetailView({ type: "coworld", id: game.coworld_id! })
+              }
+              className="rounded-[3px] border border-[var(--border)] px-3 py-1.5 text-[12px] font-semibold text-[var(--fg-muted)] hover:text-[var(--accent-strong)]"
+            >
+              View coworld →
+            </button>
+          ) : null
+        }
       />
 
       {selectedLeague && (

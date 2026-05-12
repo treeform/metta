@@ -109,6 +109,9 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
   const league = division
     ? data.leagues.find((l) => l.id === division.league.id)
     : undefined;
+  const coworldId = league
+    ? (data.games.find((g) => g.id === league.game.id)?.coworld_id ?? null)
+    : null;
 
   const { data: leaderboard } = useDivisionLeaderboard(division?.id ?? null, {
     includeRecentRounds: 200,
@@ -264,6 +267,17 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
         ]}
         title={division.name}
         subtitle={subtitle}
+        right={
+          coworldId ? (
+            <button
+              type="button"
+              onClick={() => setDetailView({ type: "coworld", id: coworldId })}
+              className="rounded-[3px] border border-[var(--border)] px-3 py-1.5 text-[12px] font-semibold text-[var(--fg-muted)] hover:text-[var(--accent-strong)]"
+            >
+              View coworld →
+            </button>
+          ) : null
+        }
       />
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-[var(--fg-muted)]">

@@ -234,6 +234,7 @@ class Game(_GameBase, table=True):
 class GamePublic(_GameBase):
     model_config = {"from_attributes": True, "populate_by_name": True}  # type: ignore[misc]
     id: GameId = PydanticField(validation_alias="game_id")
+    coworld_id: CoworldId | None = None
     created_at: datetime
 
 

@@ -3064,6 +3064,8 @@ export interface components {
       notes?: string | null;
       /** Id */
       id: string;
+      /** Coworld Id */
+      coworld_id?: string | null;
       /**
        * Created At
        * Format: date-time

@@ -665,7 +665,7 @@ describe("V2Explorer", () => {
       expect(screen.getByText("Paintarena world")).toBeTruthy(),
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("sha256:digest")).toBeTruthy();
+    expect(screen.queryByText("sha256:digest")).toBeNull();
     expect(screen.getByText("coworld play cow_123")).toBeTruthy();
     expect(
       screen

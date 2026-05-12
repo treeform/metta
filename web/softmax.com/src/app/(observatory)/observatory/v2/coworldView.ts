@@ -28,6 +28,17 @@ export type CoworldDoc =
   | { type: "text"; value: string }
   | { type: "uri"; value: string };
 
+export type CoworldDocPage = {
+  id: string;
+  title: string;
+  content: CoworldDoc;
+};
+
+export type CoworldDocs = {
+  readme?: CoworldDoc | null;
+  pages?: CoworldDocPage[];
+};
+
 export type CoworldManifestView = {
   game: {
     name: string;
@@ -36,6 +47,7 @@ export type CoworldManifestView = {
     owner: string;
     runnable: RunnableSpec & { type: "game" };
     protocols: { player: CoworldDoc; global: CoworldDoc };
+    docs?: CoworldDocs | null;
   };
   player: CoworldRoleSpec[];
   variants: CoworldVariantSpec[];
@@ -68,11 +80,6 @@ export function totalRoles(manifest: CoworldManifestView): number {
     (total, role) => total + roleEntries(manifest, role).length,
     0,
   );
-}
-
-export function formatBytes(sizeBytes: number): string {
-  if (sizeBytes < 1024) return `${sizeBytes} B`;
-  return `${(sizeBytes / 1024).toFixed(1)} KB`;
 }
 
 export const COWORLD_UPLOAD_COMMAND =
