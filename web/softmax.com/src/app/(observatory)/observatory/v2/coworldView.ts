@@ -82,6 +82,13 @@ export function totalRoles(manifest: CoworldManifestView): number {
   );
 }
 
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kib = bytes / 1024;
+  if (kib < 1024) return `${kib.toFixed(1)} KiB`;
+  return `${(kib / 1024).toFixed(1)} MiB`;
+}
+
 export const COWORLD_UPLOAD_COMMAND =
   "coworld upload-coworld path/to/coworld_manifest.json";
 

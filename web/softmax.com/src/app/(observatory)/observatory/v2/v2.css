@@ -155,6 +155,17 @@
 .observatory-v2 .pulse-dot {
   animation: obs-v2-pulse 1.6s ease-in-out infinite;
 }
+
+.observatory-v2 .sparkline-live-point {
+  animation: obs-v2-sparkline-live 1.8s ease-in-out infinite;
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent-strong) 0%, transparent);
+}
+
+.observatory-v2 svg .sparkline-live-point {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
 @keyframes obs-v2-pulse {
   0%,
   100% {
@@ -164,6 +175,37 @@
   50% {
     opacity: 0.1;
     transform: scale(2);
+  }
+}
+
+@keyframes obs-v2-sparkline-live {
+  0%,
+  100% {
+    background-color: var(--surface);
+    fill: var(--surface);
+    filter: drop-shadow(
+      0 0 0 color-mix(in srgb, var(--accent-strong) 0%, transparent)
+    );
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent-strong) 0%, transparent);
+  }
+  50% {
+    background-color: var(--accent-strong);
+    fill: var(--accent-strong);
+    filter: drop-shadow(
+      0 0 5px color-mix(in srgb, var(--accent-strong) 68%, transparent)
+    );
+    box-shadow: 0 0 0 5px
+      color-mix(in srgb, var(--accent-strong) 18%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .observatory-v2 .sparkline-live-point {
+    animation: none;
+    background-color: var(--accent-strong);
+    fill: var(--accent-strong);
+    box-shadow: 0 0 0 3px
+      color-mix(in srgb, var(--accent-strong) 16%, transparent);
   }
 }
 

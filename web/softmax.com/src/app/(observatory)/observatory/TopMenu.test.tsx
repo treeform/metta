@@ -268,8 +268,8 @@ describe("TopMenu", () => {
     expect(screen.getByText("Get help on Discord")).toBeTruthy();
   });
 
-  it("shows the game of the week menu entry for team members and marks it active", () => {
-    renderTopMenu({ pathname: "/observatory/v2" });
+  it("shows the game of the week menu entry for team members", () => {
+    renderTopMenu();
 
     fireEvent.click(
       screen.getByRole("button", { name: "Open navigation menu" }),
@@ -282,6 +282,12 @@ describe("TopMenu", () => {
         .getAllByRole("link", { name: "Game of the week" })[0]
         .getAttribute("href"),
     ).toBe("/observatory/v2#tab=leagues&game_of_week=1");
+  });
+
+  it("lets the v2 shell own navigation on v2 routes", () => {
+    renderTopMenu({ pathname: "/observatory/v2" });
+
+    expect(screen.queryByTestId("top-menu-shell")).toBeNull();
   });
 
   it("uses an account icon trigger and shows the current email in the menu", () => {

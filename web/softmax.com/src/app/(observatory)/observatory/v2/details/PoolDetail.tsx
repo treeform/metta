@@ -49,7 +49,7 @@ export function PoolDetail({ poolId }: { poolId: string }) {
 
   const crumbs: BreadcrumbItem[] = [
     {
-      label: "Leagues",
+      label: "League Play",
       onClick: () => {
         setDetailView(null);
         setActiveTab("leagues");

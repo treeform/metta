@@ -89,7 +89,7 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
       <DetailHeader
         breadcrumbs={[
           {
-            label: "Leagues",
+            label: "League Play",
             onClick: () => {
               setDetailView(null);
               setActiveTab("leagues");

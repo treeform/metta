@@ -40,6 +40,8 @@ const TAB_GROUPS: Record<TabKey, DataGroup[]> = {
   you: ["core", "rounds"],
   leagues: ["core"],
   uploads: ["core"],
+  "my-worlds": ["core"],
+  "my-players": ["core", "episodes"],
   overview: ["core", "events"],
   "relationship-map": ["schema"],
   games: ["core"],
@@ -58,7 +60,8 @@ const DETAIL_GROUPS: Record<DetailView["type"], DataGroup[]> = {
   pool: ["core", "rounds", "episodes"],
   "episode-request": ["core", "rounds", "episodes"],
   coworld: [],
-  player: ["core", "policies"],
+  "policy-version": ["core", "policies", "rounds", "episodes"],
+  player: ["core", "policies", "episodes"],
 };
 
 export const EMPTY_EXPLORER_DATA: V2ExplorerData = {
@@ -173,6 +176,7 @@ export function useV2ExplorerData({
 }) {
   const [data, setData] = useState<V2ExplorerData | null>(null);
   const [loading, setLoading] = useState(!skip);
+  const [deferredLoading, setDeferredLoading] = useState(!skip);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMoreRounds, setLoadingMoreRounds] = useState(false);
   const [roundsHasMore, setRoundsHasMore] = useState(false);
@@ -241,6 +245,7 @@ export function useV2ExplorerData({
     const groups = requiredGroupsRef.current;
     try {
       setRefreshing(true);
+      setDeferredLoading(false);
       setError(null);
       clearInFlightGets();
       roundsOffset.current = 0;
@@ -258,6 +263,7 @@ export function useV2ExplorerData({
   useEffect(() => {
     if (skip) {
       setLoading(false);
+      setDeferredLoading(false);
       return;
     }
 
@@ -266,6 +272,7 @@ export function useV2ExplorerData({
     );
     if (missingGroups.length === 0) {
       setLoading(false);
+      setDeferredLoading(false);
       return;
     }
 
@@ -273,6 +280,7 @@ export function useV2ExplorerData({
     async function load() {
       try {
         setLoading(true);
+        setDeferredLoading(missingGroups.some((group) => group !== "core"));
         setError(null);
         const patches = await Promise.all(missingGroups.map(loadDataGroup));
         if (cancelled) return;
@@ -297,6 +305,7 @@ export function useV2ExplorerData({
       } finally {
         if (!cancelled) {
           setLoading(false);
+          setDeferredLoading(false);
         }
       }
     }
@@ -310,6 +319,7 @@ export function useV2ExplorerData({
   return {
     data,
     loading,
+    deferredLoading,
     refreshing,
     error,
     setError,

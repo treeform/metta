@@ -180,10 +180,10 @@ export function CoworldDetail({ coworldId }: { coworldId: string }) {
       <DetailHeader
         breadcrumbs={[
           {
-            label: "Uploads",
+            label: "My Worlds",
             onClick: () => {
               setDetailView(null);
-              setActiveTab("uploads");
+              setActiveTab("my-worlds");
             },
           },
           { label: `${coworld.name}:${coworld.version}` },

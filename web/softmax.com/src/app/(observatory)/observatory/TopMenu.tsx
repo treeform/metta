@@ -940,6 +940,7 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
   const pathname = usePathname();
   const { apiBaseUrl, isSoftmaxAdmin, isSoftmaxTeamMember } = use(AppContext);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const isV2Route = pathname.startsWith("/observatory/v2");
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -1085,6 +1086,8 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
   }, [isSoftmaxAdmin, isSoftmaxTeamMember, pathname]);
 
   const [primarySection, ...secondarySections] = sections;
+
+  if (isV2Route) return null;
 
   return (
     <nav className="bg-background px-4 md:px-6" data-testid="top-menu-shell">

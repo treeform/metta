@@ -16,6 +16,8 @@ export type TabKey =
   | "overview"
   | "relationship-map"
   | "uploads"
+  | "my-worlds"
+  | "my-players"
   | "games"
   | "leagues"
   | "divisions"
@@ -33,6 +35,7 @@ export type DetailView =
   | { type: "pool"; id: string }
   | { type: "episode-request"; id: string }
   | { type: "coworld"; id: string }
+  | { type: "policy-version"; id: string }
   | { type: "player"; id: string };
 
 export type V2ExplorerData = {

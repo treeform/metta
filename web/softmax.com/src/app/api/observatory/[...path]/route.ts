@@ -40,7 +40,9 @@ async function proxy(req: NextRequest, method: string, path: string) {
   });
 
   const body =
-    method === "POST" || method === "PATCH" ? await req.text() : undefined;
+    method === "POST" || method === "PATCH"
+      ? await req.arrayBuffer()
+      : undefined;
 
   let response: Response;
   try {

@@ -22,6 +22,7 @@ export type MyOverviewState = {
 
 export type V2ExplorerContextValue = {
   data: V2ExplorerData;
+  deferredLoading: boolean;
   myOverview: MyOverviewState;
   selectedPlayer: PlayerResponse | null;
   selectedPlayerId: string | null;

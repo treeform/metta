@@ -643,16 +643,41 @@ const YOU_AVAILABLE_LEAGUES_RESPONSES = new Map<string, unknown>([
     [{ id: "player-1", name: "Test Player", is_default: true }],
   ],
   ["/api/observatory/v2/policy-versions?limit=200&mine=true", []],
-  ["/api/observatory/v2/league-submissions?player_id=player-1", []],
-  ["/api/observatory/v2/league-policy-memberships?player_id=player-1", []],
+  ["/api/observatory/v2/league-submissions?player_id=player-1&limit=200", []],
+  [
+    "/api/observatory/v2/league-policy-memberships?player_id=player-1&limit=200",
+    [],
+  ],
+  ["/api/observatory/v2/episode-requests?player_id=player-1&limit=200", []],
   [
     "/api/observatory/v2/competition-events?audience=player&player_id=player-1&limit=50",
     [],
   ],
+  ["/api/observatory/v2/episode-requests?player_id=player-1&limit=200", []],
   ["/api/observatory/v2/leagues", ORDERED_LEAGUES],
   ["/api/observatory/v2/leagues/league-old/division-ladder", []],
   ["/api/observatory/v2/leagues/league-new/division-ladder", []],
   ["/api/observatory/v2/leagues/league-middle/division-ladder", []],
+]);
+
+const POLICY_DETAIL_FALLBACK_RESPONSES = new Map<string, unknown>([
+  ...FETCH_RESPONSES,
+  [
+    "/api/observatory/stats/policy-versions/11111111-1111-1111-1111-111111111111",
+    {
+      id: "11111111-1111-1111-1111-111111111111",
+      policy_id: "22222222-2222-2222-2222-222222222222",
+      name: "old-policy",
+      version: 7,
+      created_at: "2026-05-01T12:00:00Z",
+      policy_created_at: "2026-05-01T11:00:00Z",
+      tags: {},
+      attributes: {},
+      internal_id: null,
+      s3_path: null,
+      container_image_id: null,
+    },
+  ],
 ]);
 
 const GAME_DETAIL_SUBMIT_RESPONSES = new Map<string, unknown>([
@@ -776,11 +801,11 @@ describe("V2Explorer", () => {
 
   it("renders the Softmax Dashboard shell and reveals the round creation form", async () => {
     stubLocalStorage();
-    const fetchMock = stubFetch();
+    stubFetch();
 
     const { container } = renderExplorer();
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(8));
+    await screen.findAllByRole("button", { name: /Recent Events/ });
 
     const shell = container.firstElementChild;
     if (!(shell instanceof HTMLElement)) {
@@ -803,10 +828,11 @@ describe("V2Explorer", () => {
       .filter((label) => label && label !== "Refresh data");
     expect(navLabels).toEqual([
       "Game of the week",
-      "You",
-      "Leagues",
-      "XP Requests",
-      "Uploads",
+      "Recent Events",
+      "League Play",
+      "Free Play",
+      "My Players",
+      "My Worlds",
       "Overview",
       "Relationship Map",
     ]);
@@ -826,11 +852,11 @@ describe("V2Explorer", () => {
 
   it("hides the admin nav group for external users", async () => {
     stubLocalStorage();
-    const fetchMock = stubFetch();
+    stubFetch();
 
     const { container } = renderExplorer(false);
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(8));
+    await screen.findAllByRole("button", { name: /Recent Events/ });
 
     const aside = container.querySelector("aside");
     if (!(aside instanceof HTMLElement)) {
@@ -873,15 +899,16 @@ describe("V2Explorer", () => {
 
     renderExplorer(false);
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(8));
-    fireEvent.click(screen.getByRole("button", { name: /Uploads/ }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(6));
+    window.location.hash = "#tab=uploads";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
 
     await waitFor(() =>
       expect(
         screen.getByRole("button", { name: /paintarena:0.1.0/ }),
       ).toBeTruthy(),
     );
-    expect(fetchMock).toHaveBeenCalledTimes(13);
+    expect(fetchMock).toHaveBeenCalledTimes(11);
     const uploadSectionHeadings = screen
       .getAllByRole("heading")
       .map((heading) => heading.textContent)
@@ -934,7 +961,7 @@ describe("V2Explorer", () => {
     expect(screen.queryByText("paintbot:v3")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Yours" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(18));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(16));
     expect(
       screen
         .getByRole("button", { name: "Yours" })
@@ -978,7 +1005,7 @@ describe("V2Explorer", () => {
 
   it("links Coworld episode requests to the hosted replay page", async () => {
     stubLocalStorage();
-    const fetchMock = stubFetch(COWORLD_EPISODE_RESPONSES);
+    stubFetch(COWORLD_EPISODE_RESPONSES);
     const repo = {
       queryEpisodes: vi.fn().mockResolvedValue({
         episodes: [
@@ -1000,7 +1027,6 @@ describe("V2Explorer", () => {
 
     renderExplorer(false, repo as never);
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(10));
     await waitFor(() =>
       expect(repo.queryEpisodes).toHaveBeenCalledWith({
         episode_ids: ["episode-123"],
@@ -1008,7 +1034,6 @@ describe("V2Explorer", () => {
         offset: 0,
       }),
     );
-    expect(fetchMock).toHaveBeenCalledTimes(10);
     expect(
       screen.getByRole("link", { name: "Open Viewer" }).getAttribute("href"),
     ).toBe(
@@ -1055,12 +1080,11 @@ describe("V2Explorer", () => {
 
   it("orders leagues newest first on the leagues tab", async () => {
     stubLocalStorage();
-    const fetchMock = stubFetch(LEAGUES_ORDER_RESPONSES);
+    stubFetch(LEAGUES_ORDER_RESPONSES);
     window.location.hash = "#tab=leagues";
 
     const { container } = renderExplorer();
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(7));
     await screen.findByText("Zulu League");
 
     const leagueCards = Array.from(
@@ -1159,15 +1183,28 @@ describe("V2Explorer", () => {
     ]);
   });
 
+  it("loads a policy detail that is not in the v2 preload", async () => {
+    stubLocalStorage();
+    stubFetch(POLICY_DETAIL_FALLBACK_RESPONSES);
+    window.location.hash =
+      "#tab=my-players&detail=policy-version:11111111-1111-1111-1111-111111111111";
+
+    renderExplorer(false);
+
+    await screen.findByRole("heading", { name: "old-policy:v7" });
+    expect(
+      screen.getByText("11111111-1111-1111-1111-111111111111"),
+    ).toBeTruthy();
+  });
+
   it("shows a league submission prompt on game detail", async () => {
     stubLocalStorage();
-    const fetchMock = stubFetch(GAME_DETAIL_SUBMIT_RESPONSES);
+    stubFetch(GAME_DETAIL_SUBMIT_RESPONSES);
     window.location.hash = "#tab=leagues&detail=game:game-1";
 
     renderExplorer(false);
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(7));
-    expect(screen.getByRole("button", { name: "Games" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Games" })).toBeTruthy();
     expect(screen.getAllByText("Submit to League").length).toBeGreaterThan(0);
 
     const leagueSelect = screen.getByRole("combobox", { name: "League" });
@@ -1182,11 +1219,11 @@ describe("V2Explorer", () => {
 
   it("keeps external users out of admin hash tabs", async () => {
     stubLocalStorage();
-    const fetchMock = stubFetch();
+    stubFetch();
 
     renderExplorer(false);
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(8));
+    await screen.findAllByRole("button", { name: /Recent Events/ });
 
     window.location.hash = "#tab=rounds";
     window.dispatchEvent(new HashChangeEvent("hashchange"));
@@ -1203,11 +1240,9 @@ describe("V2Explorer", () => {
 
   it("shows division detail for external users", async () => {
     stubLocalStorage();
-    const fetchMock = stubFetch(DIVISION_DETAIL_RESPONSES);
+    stubFetch(DIVISION_DETAIL_RESPONSES);
 
     renderExplorer(false);
-
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(8));
 
     window.location.hash = "#tab=leagues&detail=division:division-1";
     window.dispatchEvent(new HashChangeEvent("hashchange"));
@@ -1263,7 +1298,7 @@ describe("V2Explorer", () => {
       within(breadcrumbs)
         .getAllByRole("button")
         .map((button) => button.textContent),
-    ).toEqual(["Leagues", "Arena Prime"]);
+    ).toEqual(["League Play", "Arena Prime"]);
     expect(within(breadcrumbs).getByText("Public League")).toBeTruthy();
     expect(screen.queryByText("Nominate champion")).toBeNull();
   });

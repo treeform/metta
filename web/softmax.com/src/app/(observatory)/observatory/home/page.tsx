@@ -200,6 +200,15 @@ function HumanSquiggleIcon() {
   );
 }
 
+type HeroPolicy = {
+  policy_name: string | null;
+  policy_version: number | null;
+  policy_version_id: string;
+  /** Pre-computed from best_policy — avoids leaderboard re-derivation */
+  rank?: number;
+  seasonName?: string;
+};
+
 type HeaderStatus =
   | {
       type: "ranked";
@@ -220,16 +229,6 @@ type HeaderStatus =
       prevVersion: number;
     };
 
-type HeroPolicy = {
-  policy_name: string | null;
-  policy_version: number | null;
-  policy_version_id: string;
-  /** Pre-computed from best_policy — avoids leaderboard re-derivation */
-  rank?: number;
-  seasonName?: string;
-};
-
-/** Renders inline status text for the h1 sentence (no wrapper element). */
 function HeaderStatusInline({
   status,
   heroPolicy,
@@ -359,13 +358,14 @@ async function fetchSharedData(
       : (null as VoRTimeSeriesResponse | null),
   ]);
 
-  // If the dedicated VoR endpoint failed, fetch full match history so the
-  // chart fallback (buildLineageDataFromMatches) has complete data.
+  // If the dedicated VoR endpoint failed, fetch a capped match window so the
+  // chart fallback still works without making the home page wait on huge
+  // histories.
   let vorTimeSeries = vorTimeSeriesRaw;
   let vorFallbackMatches: SeasonMatchSummary[] = [];
   if (!vorTimeSeries && displaySeasonRef) {
     vorFallbackMatches = await repo.getSeasonMatches(displaySeasonRef, {
-      limit: 50000,
+      limit: 5000,
     });
   }
   // Merge freeplay results, keeping the best score per policy version ID
@@ -404,7 +404,7 @@ async function fetchSharedData(
     [...userSeasonNames].map((seasonName) =>
       userVersionIds.length > 0
         ? repo.getSeasonMatches(seasonName, {
-            limit: 2000,
+            limit: 500,
             policy_version_ids: userVersionIds,
           })
         : ([] as SeasonMatchSummary[]),
@@ -433,7 +433,6 @@ async function fetchSharedData(
 
 type SharedData = Awaited<ReturnType<typeof fetchSharedData>>;
 
-/** Async: fetches enriched data then renders inline header status. */
 async function AsyncHeaderStatus({
   heroPolicy,
   dashboard,
@@ -446,18 +445,13 @@ async function AsyncHeaderStatus({
   sharedDataPromise: Promise<SharedData>;
 }) {
   const { leaderboard, enrichedMatches } = await sharedDataPromise;
-
-  let status = computeHeaderStatus({
+  const status = computeHeaderStatus({
     heroPolicy,
     dashboard,
     seasons,
     leaderboard,
     enrichedMatches,
-  });
-
-  if (!status) {
-    status = { type: "awaiting" };
-  }
+  }) ?? { type: "awaiting" as const };
 
   return <HeaderStatusInline status={status} heroPolicy={heroPolicy} />;
 }
@@ -513,10 +507,14 @@ function computeHeaderStatus({
     return seasonRoute(seasonName, { mode });
   };
 
-  // Short-circuit: if heroPolicy already carries rank from best_policy, use it
   if (heroPolicy.rank != null && heroPolicy.seasonName && latestPolicy) {
-    for (const s of latestPolicy.seasons) {
-      if (s.retired || !liveSeasonNames.has(s.season_name)) continue;
+    const s = latestPolicy.seasons.find(
+      (season) =>
+        season.season_name === heroPolicy.seasonName &&
+        !season.retired &&
+        liveSeasonNames.has(season.season_name),
+    );
+    if (s) {
       return {
         type: "ranked",
         rank: heroPolicy.rank,
@@ -528,7 +526,6 @@ function computeHeaderStatus({
     }
   }
 
-  // Match by policy_version_id (more reliable than name+version)
   const versionMatches = enrichedMatches.filter((m) =>
     m.players.some((p) => p.policy.id === latestVersionId),
   );
@@ -539,12 +536,10 @@ function computeHeaderStatus({
     (m) => m.status === "completed",
   ).length;
 
-  // 1. Failures first — most important signal
   if (failedCount > 0 && completedCount === 0) {
     return { type: "failing", failedCount };
   }
 
-  // 2. Check leaderboard for exact version rank (only if it has completions)
   if (completedCount > 0 && leaderboard.length > 0) {
     const entry = leaderboard.find(
       (e) => e.policy.name === policyName && e.policy.version === policyVersion,
@@ -564,7 +559,6 @@ function computeHeaderStatus({
     }
   }
 
-  // 3. Fall back to previous version's rank (new upload or not in leaderboard yet)
   if (leaderboard.length > 0 && latestPolicy) {
     const prevEntry = leaderboard
       .filter(
@@ -595,7 +589,6 @@ function computeHeaderStatus({
     }
   }
 
-  // 4. No leaderboard data — awaiting if no completions
   if (completedCount === 0) {
     return { type: "awaiting" };
   }
@@ -714,7 +707,6 @@ export default async function HomePage() {
         }
       : latestUploadedPolicy;
     const sharedDataPromise = fetchSharedData(dashboard, homeSummary, seasons);
-
     return (
       <StandardPageLayout>
         <h1 className="text-foreground max-w-4xl font-serif text-[1.65rem] leading-[1.15] font-semibold md:text-[2.1rem]">

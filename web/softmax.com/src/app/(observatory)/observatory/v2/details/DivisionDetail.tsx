@@ -181,7 +181,7 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
           onClick={() => setActiveTab("leagues")}
           className="mt-3 text-[13px] font-semibold text-[var(--accent-strong)] hover:underline"
         >
-          Back to Leagues
+          Back to League Play
         </button>
       </div>
     );
@@ -255,7 +255,7 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
       <DetailHeader
         breadcrumbs={[
           {
-            label: "Leagues",
+            label: "League Play",
             onClick: () => {
               setDetailView(null);
               setActiveTab("leagues");
