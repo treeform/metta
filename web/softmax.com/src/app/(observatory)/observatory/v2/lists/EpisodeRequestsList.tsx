@@ -103,6 +103,10 @@ export function EpisodeRequestsList() {
     return summaries.sort((a, b) => b.count - a.count);
   }, [data.episodeRequests]);
 
+  const uniqueExperiences = [...envSummaries].sort((a, b) =>
+    a.modName.localeCompare(b.modName),
+  );
+
   const filteredEpisodes = useMemo(() => {
     let eps = data.episodeRequests;
 
@@ -129,8 +133,11 @@ export function EpisodeRequestsList() {
           .map((p) => p.player_name ?? p.policy_name)
           .join(" ")
           .toLowerCase();
-        const seedStr = ep.seed != null ? String(ep.seed) : "";
-        return playerNames.includes(q) || seedStr.includes(q);
+        return (
+          playerNames.includes(q) ||
+          episodeGroupName(ep).toLowerCase().includes(q) ||
+          (ep.seed != null && String(ep.seed).includes(q))
+        );
       });
     }
 
@@ -152,7 +159,7 @@ export function EpisodeRequestsList() {
     <div className="space-y-5">
       {envSummaries.length > 1 && (
         <div className="space-y-2">
-          <SectionHeader>Games Tested</SectionHeader>
+          <SectionHeader>Experiences Tested</SectionHeader>
           <div
             className="grid gap-2"
             style={{
@@ -249,19 +256,34 @@ export function EpisodeRequestsList() {
       {/* Owner filter + Search */}
       <div className="flex items-center gap-3">
         <select
+          value={selectedEnv ?? "all"}
+          onChange={(e) =>
+            setSelectedEnv(e.target.value === "all" ? null : e.target.value)
+          }
+          className="rounded border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-[12px] focus:border-[var(--accent-strong)] focus:outline-none"
+        >
+          <option value="all">All experiences</option>
+          {uniqueExperiences.map((env) => (
+            <option key={env.key} value={env.key}>
+              {env.modName}
+            </option>
+          ))}
+        </select>
+
+        <select
           value={ownerFilter}
           onChange={(e) => setOwnerFilter(e.target.value as OwnerFilter)}
           className="rounded border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-[12px] focus:border-[var(--accent-strong)] focus:outline-none"
         >
-          <option value="all">All experiences</option>
-          <option value="mine">My experiences</option>
+          <option value="all">All players</option>
+          <option value="mine">Selected player</option>
         </select>
 
         <input
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search player, policy, or seed..."
+          placeholder="Search policy, experience, or seed..."
           className="flex-1 rounded border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-[12px] placeholder:text-[var(--fg-muted)] focus:border-[var(--accent-strong)] focus:outline-none"
         />
 
@@ -312,7 +334,7 @@ export function EpisodeRequestsList() {
         <Table theme="ink">
           <TableHeader>
             <TH>Status</TH>
-            <TH>Game</TH>
+            <TH>Experience</TH>
             <TH>Seed</TH>
             <TH>Players</TH>
             <TH>Created</TH>

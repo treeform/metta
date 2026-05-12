@@ -728,6 +728,36 @@ describe("V2Explorer", () => {
     ).toBeNull();
   });
 
+  it("renders Coworld episode requests without mod fields", async () => {
+    stubLocalStorage();
+    stubFetch(COWORLD_EPISODE_RESPONSES);
+    window.location.hash = "#tab=episode-requests";
+
+    renderExplorer();
+
+    expect(
+      await screen.findByRole("columnheader", { name: "Experience" }),
+    ).toBeTruthy();
+    expect(
+      screen.getAllByText("coworld_paintarena_default").length,
+    ).toBeGreaterThan(0);
+
+    const [experienceFilter] = screen.getAllByRole("combobox");
+    expect(
+      within(experienceFilter).getByRole("option", {
+        name: "coworld_paintarena_default",
+      }),
+    ).toBeTruthy();
+
+    fireEvent.change(
+      screen.getByPlaceholderText("Search policy, experience, or seed..."),
+      { target: { value: "paintarena" } },
+    );
+    expect(
+      screen.getAllByText("coworld_paintarena_default").length,
+    ).toBeGreaterThan(0);
+  });
+
   it("orders leagues newest first on the leagues tab", async () => {
     stubLocalStorage();
     const fetchMock = stubFetch(LEAGUES_ORDER_RESPONSES);
