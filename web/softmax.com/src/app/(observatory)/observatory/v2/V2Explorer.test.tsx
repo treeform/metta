@@ -1268,6 +1268,51 @@ describe("V2Explorer", () => {
     expect(screen.queryByText("Nominate champion")).toBeNull();
   });
 
+  it("copies a Coworld league play prompt from league detail", async () => {
+    stubLocalStorage();
+    stubFetch(CANONICAL_LEAGUE_DETAIL_RESPONSES);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    window.location.hash = "#tab=leagues&detail=league:league-1";
+
+    renderExplorer(false);
+
+    const copyButton = await screen.findByRole("button", {
+      name: "Copy play prompt",
+    });
+    const promptPreview = screen.getByText((_, element) =>
+      Boolean(
+        element?.tagName === "PRE" &&
+        element.textContent?.startsWith(
+          "# Softmax League Participation Prompt",
+        ),
+      ),
+    );
+    expect(promptPreview.textContent).toContain(
+      "uv run coworld download cow_canonical --output-dir ./coworld",
+    );
+    expect(promptPreview.textContent).toContain(
+      "uv run coworld play cow_canonical",
+    );
+
+    fireEvent.click(copyButton);
+
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'uv run coworld submit "$USER-my-player" --league league-1',
+        ),
+      ),
+    );
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringContaining("game.docs.pages"),
+    );
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("play.md"));
+  });
+
   it("opens the canonical Coworld from league detail", async () => {
     stubLocalStorage();
     const fetchMock = stubFetch(

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import type {
+  LeaguePublic,
   LeaguePolicyMembershipPublic,
   LeagueSubmissionPublic,
 } from "@observatory/lib/api";
@@ -60,6 +61,154 @@ function useLeagueData(leagueId: string, refreshKey: number) {
   return { submissions, memberships };
 }
 
+function buildLeaguePlayPrompt({
+  coworldId,
+  league,
+  leagueSourceName,
+}: {
+  coworldId: string;
+  league: LeaguePublic;
+  leagueSourceName: string;
+}) {
+  return `# Softmax League Participation Prompt
+
+Use this prompt when you are an AI coding agent helping a human build and submit a Coworld player to the Softmax league **${league.name}**.
+
+## Target
+
+- League: \`${league.id}\`
+- Coworld: \`${coworldId}\` (${leagueSourceName})
+- League page: https://softmax.com/observatory/v2#tab=leagues&detail=league:${league.id}
+- Coworld package docs: https://github.com/Metta-AI/metta/tree/main/packages/coworld
+
+## Source Of Truth
+
+Clone Metta and work from the repo root:
+
+\`\`\`bash
+git clone https://github.com/Metta-AI/metta.git
+cd metta
+\`\`\`
+
+Use the Coworld CLI and the downloaded Coworld manifest as the source of truth. Do not reconstruct game rules from this prompt. The manifest contains the player protocol and game-authored docs, including \`game.protocols.player\`, \`game.docs.readme\`, \`game.docs.pages\`, and any \`play.md\` page.
+
+## Workflow
+
+1. Log in and inspect the league.
+
+   \`\`\`bash
+   uv run softmax login
+   uv run coworld leagues ${league.id}
+   uv run coworld divisions --league ${league.id}
+   \`\`\`
+
+2. Download the Coworld and read its manifest before writing code.
+
+   \`\`\`bash
+   uv run coworld download ${coworldId} --output-dir ./coworld
+   python -m json.tool ./coworld/coworld_manifest.json | less
+   \`\`\`
+
+   Follow the manifest's docs links, especially any \`play.md\` entry in \`game.docs.pages\`. The important manifest fields are:
+
+   - \`game.protocols.player\`: the websocket protocol your player must implement.
+   - \`game.docs.readme\` and \`game.docs.pages\`: game-specific setup, play, and context.
+   - \`certification.game_config\`: the small local episode used by \`coworld run-episode\`.
+   - \`variants\`: named game configs used by leagues or local testing.
+
+3. Start the Coworld locally if you want to play or inspect it before building a player.
+
+   \`\`\`bash
+   uv run coworld play ${coworldId}
+   \`\`\`
+
+4. Build a linux/amd64 player image.
+
+   \`\`\`bash
+   docker build --platform=linux/amd64 -t my-player:latest .
+   \`\`\`
+
+5. Run one complete local episode before uploading.
+
+   \`\`\`bash
+   uv run coworld run-episode ./coworld/coworld_manifest.json my-player:latest
+   \`\`\`
+
+   If the image needs a specific entrypoint, use the same command locally and during upload:
+
+   \`\`\`bash
+   uv run coworld run-episode ./coworld/coworld_manifest.json my-runtime:latest --run python --run /app/player.py
+   \`\`\`
+
+6. Inspect local artifacts and fix failures before uploading.
+
+   \`\`\`bash
+   ls coworld-episode-results
+   ls coworld-episode-results/logs
+   \`\`\`
+
+7. Upload the player image as a policy.
+
+   \`\`\`bash
+   uv run coworld upload-policy my-player:latest --name "$USER-my-player"
+   \`\`\`
+
+   If local testing used custom \`--run\` arguments, pass the same \`--run\` arguments here.
+
+8. Submit the policy to this league.
+
+   \`\`\`bash
+   uv run coworld submit "$USER-my-player" --league ${league.id}
+   \`\`\`
+
+9. Confirm the submission and inspect episodes.
+
+   \`\`\`bash
+   uv run coworld submissions --mine --league ${league.id}
+   uv run coworld results ${league.id}
+   \`\`\`
+
+## Rules
+
+- Always read the downloaded manifest and its linked docs before implementing the player.
+- Always run a local episode before uploading.
+- Prefer live CLI help over stale examples.
+- Do not submit to a public league unless the human asked you to submit.`;
+}
+
+function LeaguePlayPrompt({ prompt }: { prompt: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    await navigator.clipboard.writeText(prompt);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <section className="card p-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <Eyebrow tone="accent">Coworld</Eyebrow>
+          <h2 className="mt-1 text-[20px] leading-tight font-[var(--font-serif)] text-[var(--ink)]">
+            Play this league
+          </h2>
+        </div>
+        <button
+          type="button"
+          onClick={handleCopy}
+          className="rounded-[3px] border border-[var(--border)] px-3 py-1.5 text-[12px] font-semibold text-[var(--fg-muted)] hover:text-[var(--ink)]"
+        >
+          {copied ? "Copied" : "Copy play prompt"}
+        </button>
+      </div>
+      <pre className="max-h-[320px] overflow-auto rounded border border-[var(--border)] bg-[var(--surface-alt)] p-3 text-[11px] leading-relaxed whitespace-pre-wrap text-[var(--fg)]">
+        {prompt}
+      </pre>
+    </section>
+  );
+}
+
 export function LeagueDetail({ leagueId }: { leagueId: string }) {
   const { data, refreshData, setActiveTab, setDetailView } = useV2Explorer();
   const [leagueRefreshKey, setLeagueRefreshKey] = useState(0);
@@ -83,6 +232,13 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
   };
   const leagueSourceName = league.game.coworld_name ?? "Coworld";
   const coworldId = canonicalCoworldIdForGame(data, league.game);
+  const leaguePlayPrompt = coworldId
+    ? buildLeaguePlayPrompt({
+        coworldId,
+        league,
+        leagueSourceName,
+      })
+    : null;
 
   return (
     <div className="space-y-6">
@@ -179,6 +335,8 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
           />
         </section>
       </div>
+
+      {leaguePlayPrompt ? <LeaguePlayPrompt prompt={leaguePlayPrompt} /> : null}
 
       <section className="card p-5">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
