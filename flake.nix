@@ -578,9 +578,44 @@
                 cogsguardBuildDepsOverride
                 cudaIgnoreOverrides
               ]);
+          # Some wheels (notably mettagrid, which uv installs via
+          # `uv pip install` rather than direct symlinking) write a
+          # `uv_cache.json` file into their `.dist-info/` containing a
+          # wall-clock timestamp from when uv installed the wheel. That
+          # timestamp varies across rebuilds and gets included in `RECORD`'s
+          # listed sha256s, making both files non-reproducible across CI
+          # runners. Bazel pulls @pyenv into every Python test action's
+          # input tree, so the drifting digests flip every Python test's
+          # action key on every CI run — even on PRs that don't touch
+          # Python source — destroying remote cache hit rate.
+          #
+          # Strip uv_cache.json and rewrite RECORD to drop its entry.
+          # `mkVirtualEnv` installs wheels as symlinks into wheel store
+          # paths; we replace each affected dist-info symlink with a real
+          # directory of cleaned files. The rest of the venv stays
+          # symlink-backed for Nix dedup.
+          stripUvCacheJson = venv: pkgs.runCommandLocal "metta-pyenv" { } ''
+            cp -aT ${venv} $out
+            chmod -R u+w $out
+            find $out -name '*.dist-info' \( -type l -o -type d \) | while read -r dist_info; do
+              if [[ -L "$dist_info" ]]; then
+                target=$(readlink -f "$dist_info") || continue
+                [[ -f "$target/uv_cache.json" ]] || continue
+                rm "$dist_info"
+                cp -aT "$target" "$dist_info"
+                chmod -R u+w "$dist_info"
+              fi
+              [[ -f "$dist_info/uv_cache.json" ]] || continue
+              rm "$dist_info/uv_cache.json"
+              if [[ -f "$dist_info/RECORD" ]]; then
+                grep -v '/uv_cache\.json,' "$dist_info/RECORD" > "$dist_info/RECORD.tmp"
+                mv "$dist_info/RECORD.tmp" "$dist_info/RECORD"
+              fi
+            done
+          '';
         in
         {
-          pyenv = pythonSet.mkVirtualEnv "metta-pyenv" {
+          pyenv = stripUvCacheJson (pythonSet.mkVirtualEnv "metta-pyenv-raw" {
             # metta-app-backend's `test` extra brings in app_backend itself
             # plus cogames, gitta, metta-common, mettagrid (workspace members
             # via [tool.uv.sources]) and the external test deps (pytest,
@@ -612,7 +647,7 @@
             metta-replay-analysis = [ ];
             softmax-common = [ ];
             softmax-wt = [ ];
-          };
+          });
         }
       );
     };
