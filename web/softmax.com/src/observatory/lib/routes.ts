@@ -92,6 +92,10 @@ export function observatoryV2Route() {
   return "/observatory/v2";
 }
 
+export function coworldPlayRoute() {
+  return "/observatory/v2/coworld-play";
+}
+
 export function tournamentRoute(params?: { mode?: SeasonTabMode }) {
   return competitionBasePath(params?.mode);
 }

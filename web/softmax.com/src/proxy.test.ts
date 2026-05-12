@@ -118,4 +118,25 @@ describe("observatory proxy auth gate", () => {
     expect(response!.headers.get("location")).toBeNull();
     expect(findUnique).not.toHaveBeenCalled();
   });
+
+  it("leaves public Coworld play join pages public", async () => {
+    auth.mockImplementation(
+      (handler: (request: NextRequest) => Promise<Response>) => {
+        return (request: NextRequest) =>
+          handler(Object.assign(request, { auth: null }));
+      },
+    );
+    const { default: proxy } = await import("./proxy");
+
+    const response = await proxy(
+      new NextRequest(
+        "https://softmax.com/observatory/v2/coworld-play/ps_123/join",
+      ),
+      {} as never,
+    );
+
+    expect(response!.status).toBe(200);
+    expect(response!.headers.get("location")).toBeNull();
+    expect(findUnique).not.toHaveBeenCalled();
+  });
 });

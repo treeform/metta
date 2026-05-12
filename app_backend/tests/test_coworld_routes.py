@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from typing import cast
 from uuid import uuid4
 
 import pytest
@@ -9,10 +10,11 @@ from sqlmodel import select
 
 from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
+from metta.app_backend.job_runner.config import get_dispatch_config
 from metta.app_backend.models.container_images import ContainerImage, ContainerImageStatus
 from metta.app_backend.routes.coworld_routes import MAX_COWORLD_MANIFEST_SIZE_BYTES
 from metta.app_backend.test_support.client_adapter import get_user_headers
-from metta.app_backend.v2.models import Coworld
+from metta.app_backend.v2.models import Coworld, CoworldPlaySession
 
 pytestmark = pytest.mark.asyncio
 
@@ -259,7 +261,7 @@ async def test_coworld_upload_rejects_oversized_manifest(
     assert "Coworld manifest too large" in response.json()["detail"]
 
 
-async def test_coworld_list_returns_owned_worlds_newest_first_with_pagination(
+async def test_coworld_list_returns_uploaded_worlds_newest_first_with_pagination(
     test_client: TestClient,
     regular_headers: dict[str, str],
 ) -> None:
@@ -276,7 +278,7 @@ async def test_coworld_list_returns_owned_worlds_newest_first_with_pagination(
         version="0.2.0",
         created_at=created_at + timedelta(minutes=2),
     )
-    await _insert_coworld(
+    other = await _insert_coworld(
         user_id="other@example.com",
         name="other-world",
         version="0.1.0",
@@ -292,12 +294,12 @@ async def test_coworld_list_returns_owned_worlds_newest_first_with_pagination(
     response = test_client.get("/v2/coworlds?limit=2&offset=0", headers=regular_headers)
 
     assert response.status_code == 200
-    assert [row["id"] for row in response.json()] == [newest.coworld_id, middle.coworld_id]
+    assert [row["id"] for row in response.json()] == [other.coworld_id, newest.coworld_id]
 
     second_page = test_client.get("/v2/coworlds?limit=2&offset=2", headers=regular_headers)
 
     assert second_page.status_code == 200
-    assert [row["id"] for row in second_page.json()] == [old.coworld_id]
+    assert [row["id"] for row in second_page.json()] == [middle.coworld_id, old.coworld_id]
 
 
 async def test_coworld_list_returns_all_worlds_for_softmax_team_by_default(
@@ -338,6 +340,19 @@ async def test_coworld_list_mine_filters_softmax_team_to_owned_worlds(
 
     assert response.status_code == 200
     assert [row["id"] for row in response.json()] == [softmax.coworld_id]
+
+
+async def test_coworld_list_mine_filters_regular_users_to_owned_worlds(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    await _insert_coworld(user_id="other@example.com", name="other-world")
+    regular = await _insert_coworld(user_id="regular@example.com", name="regular-world")
+
+    response = test_client.get("/v2/coworlds?mine=true", headers=regular_headers)
+
+    assert response.status_code == 200
+    assert [row["id"] for row in response.json()] == [regular.coworld_id]
 
 
 async def test_coworld_detail_returns_owned_world(
@@ -390,7 +405,7 @@ async def test_coworld_player_token_lists_owner_worlds(
     assert [row["name"] for row in response.json()] == ["regular-world"]
 
 
-async def test_coworld_list_is_scoped_to_authenticated_user(test_client: TestClient) -> None:
+async def test_coworld_list_returns_uploaded_worlds_to_authenticated_users(test_client: TestClient) -> None:
     await _insert_coworld(user_id="regular@example.com", name="regular-world")
     await _insert_coworld(user_id="fresh.user@example.com", name="fresh-world")
     headers = get_user_headers(
@@ -400,7 +415,7 @@ async def test_coworld_list_is_scoped_to_authenticated_user(test_client: TestCli
     response = test_client.get("/v2/coworlds", headers=headers)
 
     assert response.status_code == 200
-    assert [row["name"] for row in response.json()] == ["fresh-world"]
+    assert [row["name"] for row in response.json()] == ["fresh-world", "regular-world"]
 
 
 async def test_coworld_replay_session_dispatches_for_coworld(
@@ -510,6 +525,205 @@ async def test_coworld_replay_session_resolves_stored_image_ids_for_runner(
         "123456789012.dkr.ecr.us-east-1.amazonaws.com/cogames/user/player@sha256:player"
     ]
     assert set(ensured_repositories) == {"cogames/user/paintarena", "cogames/user/player"}
+
+
+async def test_coworld_play_session_create_uses_backend_proxy(
+    monkeypatch: pytest.MonkeyPatch,
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    monkeypatch.setenv("STATS_SERVER_URI", "https://stats.example.com")
+    get_dispatch_config.cache_clear()
+    upload_resp = test_client.post("/v2/coworlds/upload", json={"manifest": _manifest()}, headers=regular_headers)
+    assert upload_resp.status_code == 200
+    coworld_id = upload_resp.json()["id"]
+    created: list[tuple[str, CoworldManifest, dict[str, object]]] = []
+
+    def _create_session(play_session_id, manifest: CoworldManifest, game_config: dict[str, object]) -> str:
+        created.append((str(play_session_id), manifest, game_config))
+        return "coworld-play-resource"
+
+    monkeypatch.setattr("metta.app_backend.routes.coworld_routes.create_coworld_play_session", _create_session)
+
+    response = test_client.post(
+        "/v2/coworlds/play/session",
+        json={"coworld_id": coworld_id, "player_count": 2, "allow_spectators": True},
+        headers=regular_headers,
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["session_id"].startswith("ps_")
+    assert body["join_url"] == f"/observatory/v2/coworld-play/{body['session_id']}/join"
+    assert len(created) == 1
+    assert created[0][0] == body["session_id"]
+    assert created[0][1].game.name == "paintarena"
+    assert len(cast(list[str], created[0][2]["tokens"])) == 2
+
+    async with db_session() as session:
+        play_session = (
+            await session.execute(
+                select(CoworldPlaySession).where(CoworldPlaySession.play_session_id == body["session_id"])
+            )
+        ).scalar_one()
+    assert play_session.resource_name == "coworld-play-resource"
+    assert play_session.player_count == 2
+    assert play_session.slots_claimed == 0
+
+    state = test_client.get(f"/v2/coworlds/play/session/{body['session_id']}")
+    assert state.status_code == 200
+    assert state.json()["global_url"] == (
+        f"https://stats.example.com/v2/coworlds/play/session/{body['session_id']}/proxy/clients/global"
+    )
+
+
+async def test_coworld_play_session_create_allows_authenticated_non_owner(
+    monkeypatch: pytest.MonkeyPatch,
+    test_client: TestClient,
+) -> None:
+    monkeypatch.setenv("STATS_SERVER_URI", "https://stats.example.com")
+    get_dispatch_config.cache_clear()
+    coworld = await _insert_coworld(user_id="other@example.com", name="shared-world")
+    headers = get_user_headers(
+        AuthContext(id="fresh.user@example.com", email="fresh.user@example.com", is_softmax_team_member=False)
+    )
+
+    monkeypatch.setattr(
+        "metta.app_backend.routes.coworld_routes.create_coworld_play_session",
+        lambda _play_session_id, _manifest, _game_config: "coworld-play-resource",
+    )
+
+    response = test_client.post(
+        "/v2/coworlds/play/session",
+        json={"coworld_id": coworld.coworld_id, "player_count": 1},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    async with db_session() as session:
+        play_session = (
+            await session.execute(
+                select(CoworldPlaySession).where(CoworldPlaySession.play_session_id == response.json()["session_id"])
+            )
+        ).scalar_one()
+    assert play_session.coworld_id == coworld.coworld_id
+    assert play_session.user_id == "fresh.user@example.com"
+
+
+async def test_coworld_play_join_waits_for_ready_before_claiming_slot(
+    monkeypatch: pytest.MonkeyPatch,
+    test_client: TestClient,
+) -> None:
+    monkeypatch.setenv("STATS_SERVER_URI", "https://stats.example.com")
+    get_dispatch_config.cache_clear()
+    coworld = await _insert_coworld(user_id="regular@example.com", name="play-world")
+    session_id = uuid4()
+    play_session_id = f"ps_{session_id}"
+    async with db_session() as session:
+        session.add(
+            CoworldPlaySession(
+                id=session_id,
+                coworld_id=coworld.coworld_id,
+                user_id="regular@example.com",
+                game_name="play-world",
+                resource_name="coworld-play-resource",
+                tokens=["token-0"],
+                player_claims=[],
+                slots_claimed=0,
+                player_count=1,
+                allow_spectators=False,
+                game_config={"tokens": ["token-0"]},
+                status="ready",
+            )
+        )
+        await session.commit()
+
+    monkeypatch.setattr("metta.app_backend.routes.coworld_routes.coworld_play_session_ready", lambda _name: False)
+
+    response = test_client.post(f"/v2/coworlds/play/session/{play_session_id}/join")
+
+    assert response.status_code == 503
+    async with db_session() as session:
+        play_session = (
+            await session.execute(
+                select(CoworldPlaySession).where(CoworldPlaySession.play_session_id == play_session_id)
+            )
+        ).scalar_one()
+    assert play_session.slots_claimed == 0
+    assert play_session.player_claims == []
+
+    monkeypatch.setattr("metta.app_backend.routes.coworld_routes.coworld_play_session_ready", lambda _name: True)
+
+    joined = test_client.post(f"/v2/coworlds/play/session/{play_session_id}/join")
+
+    assert joined.status_code == 200
+    assert joined.json()["slot"] == 0
+    assert joined.json()["player_url"] == (
+        f"https://stats.example.com/v2/coworlds/play/session/{play_session_id}/proxy/clients/player"
+        "?slot=0&token=token-0"
+    )
+
+
+async def test_coworld_play_proxy_forwards_http_to_play_service(
+    monkeypatch: pytest.MonkeyPatch,
+    test_client: TestClient,
+) -> None:
+    coworld = await _insert_coworld(user_id="regular@example.com", name="proxy-world")
+    session_id = uuid4()
+    play_session_id = f"ps_{session_id}"
+    async with db_session() as session:
+        session.add(
+            CoworldPlaySession(
+                id=session_id,
+                coworld_id=coworld.coworld_id,
+                user_id="regular@example.com",
+                game_name="proxy-world",
+                resource_name="coworld-play-resource",
+                tokens=["token-0"],
+                player_claims=[],
+                slots_claimed=0,
+                player_count=1,
+                allow_spectators=False,
+                game_config={"tokens": ["token-0"]},
+                status="ready",
+            )
+        )
+        await session.commit()
+    captured: dict[str, object] = {}
+
+    def _proxy_target(resource_name: str, path: str, protocol: str):
+        captured["target"] = (resource_name, path, protocol)
+        return f"https://cluster.example.com/proxy/{path}", "/tmp/ca.crt", {"Authorization": "Bearer token"}
+
+    class FakeAsyncClient:
+        def __init__(self, *, verify):
+            captured["verify"] = verify
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def get(self, url: str, *, headers: dict[str, str]):
+            captured["request"] = (url, headers)
+            return Response(200, content=b"<html>ok</html>", headers={"Content-Type": "text/html"})
+
+    monkeypatch.setattr("metta.app_backend.routes.coworld_routes.coworld_play_proxy_target", _proxy_target)
+    monkeypatch.setattr("metta.app_backend.routes.coworld_routes.coworld_play_session_ready", lambda _name: True)
+    monkeypatch.setattr("metta.app_backend.routes.coworld_routes.httpx.AsyncClient", FakeAsyncClient)
+
+    response = test_client.get(f"/v2/coworlds/play/session/{play_session_id}/proxy/clients/player?slot=0&token=token-0")
+
+    assert response.status_code == 200
+    assert response.text == "<html>ok</html>"
+    assert response.headers["content-type"] == "text/html"
+    assert captured["target"] == ("coworld-play-resource", "clients/player", "http")
+    assert captured["verify"] == "/tmp/ca.crt"
+    assert captured["request"] == (
+        "https://cluster.example.com/proxy/clients/player?slot=0&token=token-0",
+        {"Authorization": "Bearer token"},
+    )
 
 
 async def test_coworld_replay_proxy_forwards_http_to_replay_service(

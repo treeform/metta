@@ -12,14 +12,16 @@ Users see the `coworld` package:
 - Coworld authors build a package with `coworld_manifest.json`, local docs, variants, and runnable Docker images.
 - Authors run `uv run coworld certify ...` to smoke test the package locally.
 - Authors run `uv run coworld upload-coworld ...` to publish the manifest and runnable images to Observatory.
-- Policy developers can run `uv run coworld play <local-manifest-or-public-uri-or-coworld-id>` to play a
-  Coworld locally, and `uv run coworld download <coworld-id>` to materialize the public manifest and image
-  references for local development.
+- Policy developers can run `uv run coworld play <local-manifest-or-public-uri-or-coworld-id>` to play a Coworld
+  locally, and `uv run coworld download <coworld-id>` to materialize the public manifest and image references for local
+  development.
 - Operators and authors can inspect uploaded Coworlds and images with `uv run coworld list`,
   `uv run coworld show <coworld-id>`, and `uv run coworld images [image-id]`.
 - Policy developers can inspect v2 tournament results and fetch their episode artifacts with commands such as
   `uv run coworld results div_...`, `uv run coworld episode-stats ereq_...`, and
   `uv run coworld replays --division div_... --mine --download-dir replays/`.
+- Authenticated users can host uploaded Coworlds from the CLI with `uv run coworld hosted-game create <coworld-id>` and
+  claim a player slot with `uv run coworld hosted-game join <play-session-id>`.
 
 The public package should not know Observatory's private ECR layout, cross-account roles, or database internals. Its
 tournament commands go through the HTTP v2 league, round, pool, episode, and job artifact APIs.
@@ -32,8 +34,8 @@ Coworld upload keeps image identity separate from registry location:
 - Observatory jobs resolve those IDs to private pull-registry digest URIs.
 - The public digest URI is written to the container image row after Observatory mirrors the image into ECR Public.
 
-`upload-coworld` only pushes to the private upload destination returned by `/v2/container_images/upload`. It rewrites the
-submitted manifest to `container_image_id` references, then posts that standalone manifest to `/v2/coworlds/upload`.
+`upload-coworld` only pushes to the private upload destination returned by `/v2/container_images/upload`. It rewrites
+the submitted manifest to `container_image_id` references, then posts that standalone manifest to `/v2/coworlds/upload`.
 The upload route validates that every referenced `container_image_id` belongs to the submitting user and is ready before
 storing the manifest. Protocol documentation fields remain explicit `type: "uri"` or `type: "text"` document objects in
 the stored manifest; Observatory does not inline protocol documentation content during upload.
@@ -45,8 +47,8 @@ images referenced by stored Coworld manifests and missing `public_image_uri`, co
 not mirrored merely because they use the same container image upload flow. The mirrored manifest is tagged with the
 Softmax `container_image_id`; this keeps ECR Public serving the image through the registry API while the stored public
 URI remains digest-pinned. Failed copies leave the row unpublished so the worker retries later. Container image API
-responses report `published` only for Coworld-referenced images once `public_image_uri` is present; internally the stored
-`ready` status remains the runtime pull-eligibility state.
+responses report `published` only for Coworld-referenced images once `public_image_uri` is present; internally the
+stored `ready` status remains the runtime pull-eligibility state.
 
 Stored manifests are never passed directly across runtime or public boundaries. `coworld/manifest_images.py` is the
 single resolver for Softmax-managed manifest image references:
@@ -72,9 +74,9 @@ Coworld policies are Docker image policies:
 2. The client pushes the local Docker image to the returned repository and tag.
 3. The client calls `/v2/container_images/upload/complete`; Observatory records the private ECR digest and keeps the
    policy image private to Observatory runtime pullers.
-4. The client calls `/stats/policies/docker-img/complete`; Observatory creates a `PolicyVersion` whose artifact source is
-   `container_image_id`. The same request may include `policy_secret_env`, populated by `uv run coworld upload-policy
-   --secret-env KEY=VALUE` and `--use-bedrock`.
+4. The client calls `/stats/policies/docker-img/complete`; Observatory creates a `PolicyVersion` whose artifact source
+   is `container_image_id`. The same request may include `policy_secret_env`, populated by
+   `uv run coworld upload-policy --secret-env KEY=VALUE` and `--use-bedrock`.
 
 Policy attributes may include Coworld runtime metadata such as `run` and `env`. Job hydration reads those attributes and
 turns the policy version into a player runnable for the episode.
@@ -131,11 +133,11 @@ The backend dispatches Coworld jobs to the eval cluster as ordinary Kubernetes J
 - `game`, which runs `manifest.game.runnable`.
 - `worker`, the coordinator entrypoint from `coworld.runner.kubernetes_runner`.
 
-The coordinator creates one child pod per player runnable. Player pods receive only their slot token, slot index, and the
-game websocket URL. The game writes results and replay artifacts to the paths/URIs supplied by the runner.
+The coordinator creates one child pod per player runnable. Player pods receive only their slot token, slot index, and
+the game websocket URL. The game writes results and replay artifacts to the paths/URIs supplied by the runner.
 
-See `packages/coworld/src/coworld/runner/KUBERNETES_RUNNER_README.md` for pod shape, environment variables,
-artifact URIs, RBAC, and cleanup behavior.
+See `packages/coworld/src/coworld/runner/KUBERNETES_RUNNER_README.md` for pod shape, environment variables, artifact
+URIs, RBAC, and cleanup behavior.
 
 ## Result processing
 
@@ -150,6 +152,87 @@ The job event processor treats Coworld jobs as JSON-result jobs:
 
 The v2 pipeline later converts completed Coworld job results into `EpisodeResult` objects, aggregates them into
 `RoundResult` rows, and exposes standings through the normal v2 round and leaderboard APIs.
+
+## Hosted play sessions
+
+Hosted Coworld play is a lightweight lobby path for human casual play. It intentionally does not use the full Coworld
+episode job runner shape and it does not create a public Ingress per game. The browser-facing URLs stay on the
+Observatory API origin, and the API server proxies traffic to a private in-cluster Service.
+
+The hosted play path is:
+
+1. An authenticated user opens `/observatory/v2/coworld-play` and creates a game from any uploaded Coworld.
+2. The frontend posts `{coworld_id, variant_id, player_count, allow_spectators}` to `/v2/coworlds/play/session`.
+3. `routes/coworld_routes.py` loads the Coworld row, resolves the stored manifest with `target="runner"`, chooses the
+   requested variant or first variant, generates player tokens, validates the final game config, and creates a
+   `coworld_play_sessions` row.
+4. `job_runner/coworld_play.py` creates a short-lived Kubernetes Job named from the generated `ps_...` play session ID.
+   The Job contains only the game container from `manifest.game.runnable`. Hosted-play pods use
+   `app=coworld-hosted-play` and do not carry a `job-id` label, so the episode job watcher and event processor do not
+   treat them as `JobRequest` pods.
+5. The play launcher writes the concrete game config, including generated tokens, into a ConfigMap mounted at
+   `/coworld/config/config.json`. It mounts an empty output directory at `/coworld/out` and passes:
+   - `COGAME_CONFIG_URI=file:///coworld/config/config.json`
+   - `COGAME_RESULTS_URI=file:///coworld/out/results.json`
+   - `COGAME_SAVE_REPLAY_URI=file:///coworld/out/replay.json`
+6. The play launcher creates a private Service for the game container's HTTP port and stores the Service name in the
+   play session row.
+7. The create route returns app-relative lobby and join URLs:
+   - `/observatory/v2/coworld-play/<play-session-id>`
+   - `/observatory/v2/coworld-play/<play-session-id>/join`
+
+The join flow is deliberately readiness-first:
+
+1. A browser opens the public join URL and is redirected to the public claim route.
+2. The claim route posts to `/v2/coworlds/play/session/<play-session-id>/join`.
+3. The backend first waits for the Kubernetes Service to have an endpoint. If the game is still starting, the join
+   request returns `503` and does not consume a player slot.
+4. Once ready, the backend takes a Postgres advisory lock for the play session, assigns the next open slot, records the
+   player claim, and returns a proxied player URL:
+   `/v2/coworlds/play/session/<play-session-id>/proxy/clients/player?slot=<n>&token=<token>`.
+5. If the same authenticated user joins again, the backend returns the same claimed slot instead of consuming another
+   slot.
+
+The proxy routes are:
+
+- HTTP: `GET /v2/coworlds/play/session/<play-session-id>/proxy/<path>`
+- WebSocket: `/v2/coworlds/play/session/<play-session-id>/proxy/<path>`
+
+Allowed proxied paths are intentionally narrow:
+
+- `healthz`
+- `clients/player`
+- `player`
+- `clients/global` and `global` only when `allow_spectators=true`
+
+The proxy builds a Kubernetes API Service proxy target of the form
+`/api/v1/namespaces/<JOB_NAMESPACE>/services/<service-name>:8080/proxy/<path>`. HTTP requests are forwarded with
+`httpx`; WebSocket requests are tunneled with `websockets.connect`. Both paths wait for the Service endpoint before
+forwarding so browser requests do not surface the Kubernetes API server's "no endpoints available" response.
+
+Hosted play sessions are not scored league matches. The backend does not create `JobRequest` rows, `JobPolicyVersion`
+rows, child player pods, or `Episode` rows for this path. The game container may write results and replay files inside
+its pod, but the current hosted play session model does not upload or record them as Observatory episodes. This keeps
+casual play isolated from tournament execution and avoids bringing policy runtime secrets, coordinator workers, and
+result finalization into the lobby flow.
+
+Session lifetime and routing are controlled by dispatcher config:
+
+- `COWORLD_PLAY_SESSION_TTL_SECONDS` caps how long the play Job can run.
+- `COWORLD_REPLAY_SESSION_READY_TIMEOUT_SECONDS` is reused as the Service readiness wait timeout.
+- `STATS_SERVER_URI` defines the public API origin used for player and spectator proxy URLs.
+- `JOB_NAMESPACE` selects the namespace for the play Job, ConfigMap, and Service.
+
+The join, claim, session state, and proxy URLs are public because shared game links and browser WebSocket requests
+cannot attach Observatory API auth headers. The unguessable `ps_...` play session ID plus per-slot token are the
+temporary capabilities for access. Session creation and listing remain authenticated, but creation does not require
+Coworld ownership; any authenticated user can host any uploaded Coworld. Termination is restricted to the user who
+created the hosted play session.
+
+Hosted play and hosted replay use the same exposure model: a short-lived Kubernetes workload plus a private Service,
+with Observatory acting as the browser-facing HTTP/WebSocket proxy. The important difference is that hosted play starts
+a fresh mutable game from a concrete config and generated tokens, while hosted replay starts a viewer from an existing
+replay artifact.
 
 ## Hosted replay sessions
 
@@ -178,10 +261,9 @@ Replay sessions do not create the normal Coworld episode runner shape. There is 
 coordinator worker, no player pods, no replay presigning, and no per-session public DNS record. They do use a shared
 workdir between `coworld-init-replay` and the game container so game images do not need to know how Observatory stores
 replay artifacts. The replay file is expected to already be publicly readable. Observatory-generated Coworld replays are
-stored as compressed
-`replays/<job-id>.json.z` objects, so the init container materializes the exact JSON file the game viewer expects.
-Replay files carry the recorded episode data; the manifest is needed only to identify and run the game viewer that
-understands that replay.
+stored as compressed `replays/<job-id>.json.z` objects, so the init container materializes the exact JSON file the game
+viewer expects. Replay files carry the recorded episode data; the manifest is needed only to identify and run the game
+viewer that understands that replay.
 
 Session lifetime and routing are controlled by dispatcher config:
 
@@ -201,15 +283,15 @@ The proxy keeps replay networking centralized:
 
 - Session creation still goes through the normal Observatory API route, which creates the replay Job and Service in the
   tournament cluster.
-- The returned iframe URL stays on the Observatory API origin, so no per-session DNS record, wildcard host, or Ingress is
-  required for `coworld-replay-<session-id>`.
+- The returned iframe URL stays on the Observatory API origin, so no per-session DNS record, wildcard host, or Ingress
+  is required for `coworld-replay-<session-id>`.
 - HTTP requests are forwarded through the Kubernetes Service proxy endpoint for the replay Service.
 - WebSocket upgrade requests use the same public path and are tunneled to the same Kubernetes Service proxy endpoint.
 - Direct proxy requests made while the replay pod is still starting wait on the Kubernetes Endpoints object instead of
   immediately surfacing the API server's `no endpoints available for service` response.
 
-Episode details also show the equivalent `uv run coworld replay <coworld-id> <replay-uri>` command for running
-the same replay locally. The local path downloads the public Coworld manifest and materializes the replay artifact on the
+Episode details also show the equivalent `uv run coworld replay <coworld-id> <replay-uri>` command for running the same
+replay locally. The local path downloads the public Coworld manifest and materializes the replay artifact on the
 developer machine instead of creating a hosted Kubernetes replay session.
 
 ## Commissioners

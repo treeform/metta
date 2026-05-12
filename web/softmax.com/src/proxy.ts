@@ -15,7 +15,10 @@ function buildRedirectUrl(request: NextRequest, pathname: string): URL {
 }
 
 function isPublicObservatoryPath(pathname: string): boolean {
-  return /^\/observatory\/v2\/coworlds\/[^/]+$/.test(pathname);
+  return (
+    /^\/observatory\/v2\/coworlds\/[^/]+$/.test(pathname) ||
+    /^\/observatory\/v2\/coworld-play\/[^/]+\/(?:join|claim)$/.test(pathname)
+  );
 }
 
 export default auth(async function proxy(request) {

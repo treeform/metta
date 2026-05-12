@@ -90,6 +90,12 @@ class CoworldId(PrefixedId):
     column_name = "coworld_id"
 
 
+class PlaySessionId(PrefixedId):
+    prefix = "ps_"
+    domain_name = "play_session_id"
+    column_name = "play_session_id"
+
+
 class LeagueId(PrefixedId):
     prefix = "league_"
     domain_name = "league_id"
@@ -350,6 +356,43 @@ class CoworldPublic(BaseModel):
     manifest_hash: str
     size_bytes: int
     created_at: datetime
+
+
+class CoworldPlaySession(SQLModel, table=True):
+    __tablename__ = "coworld_play_sessions"  # type: ignore[assignment]
+    __table_args__ = (
+        Index("idx_coworld_play_sessions_user_id", "user_id"),
+        Index("idx_coworld_play_sessions_status_created", "status", text("created_at DESC")),
+    )
+
+    id: UUID = Field(
+        default_factory=uuid4,
+        primary_key=True,
+        sa_type=Uuid,
+        sa_column_kwargs={"server_default": text("uuid_generate_v4()")},
+    )
+    play_session_id: PlaySessionId = generated_prefixed_id_field(PlaySessionId)
+    coworld_id: CoworldId = Field(sa_column=Column(PrefixedIdType(CoworldId), nullable=False))
+    user_id: str
+    game_name: str
+    resource_name: str
+    tokens: list[str] = Field(sa_column=Column(JSONB, nullable=False))
+    player_claims: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSONB, nullable=False))
+    slots_claimed: int = Field(default=0, sa_column=Column(Integer, nullable=False, server_default=text("0")))
+    player_count: int
+    allow_spectators: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
+    )
+    variant_id: str | None = None
+    game_config: dict[str, Any] = Field(sa_column=Column(JSONB, nullable=False))
+    status: str = Field(default="ready")
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"server_default": text("CURRENT_TIMESTAMP")},
+        sa_type=TIMESTAMP(timezone=True),
+    )
+    ended_at: datetime | None = Field(default=None, sa_type=TIMESTAMP(timezone=True))
 
 
 class _LeagueBase(SQLModel):

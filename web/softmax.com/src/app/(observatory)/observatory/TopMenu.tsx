@@ -43,6 +43,7 @@ import {
   bardoRoute,
   bedrockUsageRoute,
   chatpropRoute,
+  coworldPlayRoute,
   credentialsRoute,
   diagnoseRoute,
   episodeJobsRoute,
@@ -1035,6 +1036,11 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
             href: bardoRoute(),
             isActive: pathname.startsWith("/observatory/bardo"),
             label: "Bardo",
+          },
+          {
+            href: coworldPlayRoute(),
+            isActive: pathname.startsWith("/observatory/v2/coworld-play"),
+            label: "Coworld Play",
           },
           {
             href: chatpropRoute(),

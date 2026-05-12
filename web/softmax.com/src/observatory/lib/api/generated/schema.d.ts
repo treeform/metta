@@ -1408,6 +1408,91 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v2/coworlds/play/session": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Create Play Session */
+    post: operations["create_play_session_v2_coworlds_play_session_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/coworlds/play/sessions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Hosted Play Sessions */
+    get: operations["list_hosted_play_sessions_v2_coworlds_play_sessions_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/coworlds/play/session/{session_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Play Session */
+    get: operations["get_play_session_v2_coworlds_play_session__session_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/coworlds/play/session/{session_id}/join": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Join Play Session */
+    post: operations["join_play_session_v2_coworlds_play_session__session_id__join_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/coworlds/play/session/{session_id}/terminate": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Terminate Play Session */
+    post: operations["terminate_play_session_v2_coworlds_play_session__session_id__terminate_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v2/coworlds/replays/session": {
     parameters: {
       query?: never;
@@ -2618,6 +2703,33 @@ export interface components {
         [key: string]: unknown;
       };
     };
+    /** CoworldPlaySessionCreateRequest */
+    CoworldPlaySessionCreateRequest: {
+      /** Coworld Id */
+      coworld_id: string;
+      /** Variant Id */
+      variant_id?: string | null;
+      /** Game Config */
+      game_config?: {
+        [key: string]: unknown;
+      } | null;
+      /** Player Count */
+      player_count?: number | null;
+      /**
+       * Allow Spectators
+       * @default false
+       */
+      allow_spectators: boolean;
+    };
+    /** CoworldPlaySessionCreateResponse */
+    CoworldPlaySessionCreateResponse: {
+      /** Session Id */
+      session_id: string;
+      /** Join Url */
+      join_url: string;
+      /** Lobby Url */
+      lobby_url: string;
+    };
     /** CoworldPublic */
     CoworldPublic: {
       /** Id */
@@ -3165,6 +3277,41 @@ export interface components {
        */
       entered_at: string;
     };
+    /** HostedPlaySessionResponse */
+    HostedPlaySessionResponse: {
+      /** Session Id */
+      session_id: string;
+      /** Game Name */
+      game_name: string;
+      /** Player Count */
+      player_count: number;
+      /** Slots Filled */
+      slots_filled: number;
+      /** Allow Spectators */
+      allow_spectators: boolean;
+      /** Status */
+      status: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Expires At
+       * Format: date-time
+       */
+      expires_at: string;
+      /** Ended At */
+      ended_at: string | null;
+      /** Lobby Url */
+      lobby_url: string;
+      /** Global Url */
+      global_url: string | null;
+      /** Players */
+      players: components["schemas"]["PlaySessionPlayerResponse"][];
+      /** Can Terminate */
+      can_terminate: boolean;
+    };
     /** ImageUploadCompleteRequest */
     ImageUploadCompleteRequest: {
       /** Id */
@@ -3359,6 +3506,14 @@ export interface components {
      * @enum {string}
      */
     JobType: "episode" | "coworld_episode";
+    /** JoinResponse */
+    JoinResponse: {
+      /** Player Url */
+      player_url: string;
+      /** Slot */
+      slot: number;
+      player: components["schemas"]["PlaySessionPlayerResponse"];
+    };
     /** LatestUploadedPolicySummary */
     LatestUploadedPolicySummary: {
       /**
@@ -3918,6 +4073,38 @@ export interface components {
        * @default 0
        */
       seasons_entered: number;
+    };
+    /** PlaySessionPlayerResponse */
+    PlaySessionPlayerResponse: {
+      /** Slot */
+      slot: number;
+      /** Label */
+      label: string;
+      /** User Id */
+      user_id?: string | null;
+      /** Player Id */
+      player_id?: string | null;
+      /** Player Name */
+      player_name?: string | null;
+      /** Joined At */
+      joined_at?: string | null;
+    };
+    /** PlaySessionStateResponse */
+    PlaySessionStateResponse: {
+      /** Game Name */
+      game_name: string;
+      /** Player Count */
+      player_count: number;
+      /** Slots Filled */
+      slots_filled: number;
+      /** Allow Spectators */
+      allow_spectators: boolean;
+      /** Global Url */
+      global_url: string | null;
+      /** Status */
+      status: string;
+      /** Players */
+      players?: components["schemas"]["PlaySessionPlayerResponse"][];
     };
     /** PlayerCreateRequest */
     PlayerCreateRequest: {
@@ -5405,6 +5592,13 @@ export interface components {
        * @default false
        */
       started: boolean;
+    };
+    /** TerminatePlaySessionResponse */
+    TerminatePlaySessionResponse: {
+      /** Session Id */
+      session_id: string;
+      /** Status */
+      status: string;
     };
     /** TopPerformingPoliciesBySeasonEntry */
     TopPerformingPoliciesBySeasonEntry: {
@@ -8473,6 +8667,152 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CoworldUploadResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_play_session_v2_coworlds_play_session_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CoworldPlaySessionCreateRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CoworldPlaySessionCreateResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_hosted_play_sessions_v2_coworlds_play_sessions_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HostedPlaySessionResponse"][];
+        };
+      };
+    };
+  };
+  get_play_session_v2_coworlds_play_session__session_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlaySessionStateResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  join_play_session_v2_coworlds_play_session__session_id__join_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["JoinResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  terminate_play_session_v2_coworlds_play_session__session_id__terminate_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TerminatePlaySessionResponse"];
         };
       };
       /** @description Validation Error */
