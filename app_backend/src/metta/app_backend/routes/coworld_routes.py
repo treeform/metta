@@ -33,6 +33,7 @@ from metta.app_backend.job_runner.coworld_play import (
     terminate_coworld_play_session,
 )
 from metta.app_backend.job_runner.dispatcher import (
+    coworld_replay_pool_name,
     coworld_replay_proxy_target,
     coworld_replay_session_ready,
     create_coworld_replay_session,
@@ -174,6 +175,25 @@ async def _upstream_to_websocket(websocket: WebSocket, upstream: Any) -> None:
             await websocket.send_bytes(message)
         else:
             await websocket.send_text(message)
+
+
+async def _proxy_websocket_until_done(websocket: Any, upstream: Any, timeout_seconds: float) -> None:
+    upstream_task = asyncio.create_task(_upstream_to_websocket(websocket, upstream))
+    downstream_task = asyncio.create_task(_websocket_to_upstream(websocket, upstream))
+    done, pending = await asyncio.wait(
+        {upstream_task, downstream_task},
+        timeout=timeout_seconds,
+        return_when=asyncio.FIRST_COMPLETED,
+    )
+    for task in pending:
+        task.cancel()
+    await asyncio.gather(*pending, return_exceptions=True)
+    if not done:
+        await upstream.close()
+        await websocket.close(code=1000, reason="Replay session expired")
+        return
+    for task in done:
+        task.result()
 
 
 def _manifest_game_metadata(manifest: dict[str, Any]) -> tuple[str, str]:
@@ -696,25 +716,37 @@ def create_coworld_router() -> APIRouter:
             raise HTTPException(status_code=404, detail=f"Coworld {request.coworld_id} not found")
 
         manifest = CoworldManifest.model_validate(await resolve_coworld_manifest(coworld, "runner"))
-        viewer_url = await asyncio.to_thread(create_coworld_replay_session, manifest, request.replay_uri)
+        try:
+            viewer_url = await asyncio.to_thread(
+                create_coworld_replay_session,
+                request.coworld_id,
+                manifest,
+                request.replay_uri,
+            )
+        except TimeoutError as exc:
+            raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
         return CoworldReplaySessionResponse(viewer_url=viewer_url)
 
-    @router.get("/replays/sessions/{session_id}/proxy/{path:path}", include_in_schema=False)
+    @router.get("/replays/{coworld_id}/sessions/{session_id}/proxy/{path:path}", include_in_schema=False)
     @timed_http_handler
     async def proxy_replay_session_http(
         session_id: UUID,
+        coworld_id: str,
         path: str,
         request: Request,
         _user: AuthContext | None = PUBLIC_AUTH,
     ) -> Response:
-        if not await asyncio.to_thread(coworld_replay_session_ready, session_id):
+        pool_name = coworld_replay_pool_name(coworld_id)
+        if path.startswith("__coworld/") or path == "__coworld":
+            raise HTTPException(status_code=404, detail="Replay control routes are private")
+        if not await asyncio.to_thread(coworld_replay_session_ready, pool_name):
             return Response(
                 "Replay session is still starting",
                 status_code=503,
                 headers={"Retry-After": "2"},
             )
 
-        target_url, ca_path, headers = await asyncio.to_thread(coworld_replay_proxy_target, session_id, path, "http")
+        target_url, ca_path, headers = await asyncio.to_thread(coworld_replay_proxy_target, pool_name, path, "http")
         if request.url.query:
             target_url = f"{target_url}?{request.url.query}"
 
@@ -727,29 +759,26 @@ def create_coworld_router() -> APIRouter:
             response_headers["Content-Type"] = content_type
         return Response(upstream.content, status_code=upstream.status_code, headers=response_headers)
 
-    @router.websocket("/replays/sessions/{session_id}/proxy/{path:path}")
-    async def proxy_replay_session_websocket(websocket: WebSocket, session_id: UUID, path: str) -> None:
-        if not await asyncio.to_thread(coworld_replay_session_ready, session_id):
+    @router.websocket("/replays/{coworld_id}/sessions/{session_id}/proxy/{path:path}")
+    async def proxy_replay_session_websocket(
+        websocket: WebSocket, coworld_id: str, session_id: UUID, path: str
+    ) -> None:
+        pool_name = coworld_replay_pool_name(coworld_id)
+        if path.startswith("__coworld/") or path == "__coworld":
+            await websocket.close(code=1008)
+            return
+        if not await asyncio.to_thread(coworld_replay_session_ready, pool_name):
             await websocket.close(code=1013)
             return
 
-        target_url, ca_path, headers = await asyncio.to_thread(coworld_replay_proxy_target, session_id, path, "ws")
+        target_url, ca_path, headers = await asyncio.to_thread(coworld_replay_proxy_target, pool_name, path, "ws")
         if websocket.url.query:
             target_url = f"{target_url}?{websocket.url.query}"
         ssl_context = ssl.create_default_context(cafile=ca_path) if target_url.startswith("wss://") else None
+        ttl_seconds = get_dispatch_config().COWORLD_REPLAY_SESSION_TTL_SECONDS
 
         async with websockets.connect(target_url, additional_headers=headers, ssl=ssl_context) as upstream:
             await websocket.accept()
-            upstream_task = asyncio.create_task(_upstream_to_websocket(websocket, upstream))
-            downstream_task = asyncio.create_task(_websocket_to_upstream(websocket, upstream))
-            done, pending = await asyncio.wait(
-                {upstream_task, downstream_task},
-                return_when=asyncio.FIRST_COMPLETED,
-            )
-            for task in pending:
-                task.cancel()
-            await asyncio.gather(*pending, return_exceptions=True)
-            for task in done:
-                task.result()
+            await _proxy_websocket_until_done(websocket, upstream, ttl_seconds)
 
     return router

@@ -19,7 +19,7 @@ from metta.app_backend.job_runner.dispatcher import (
     _env_var,
     _workload_node_selector,
     _workload_tolerations,
-    get_coworld_replay_k8s_clients,
+    get_coworld_play_k8s_clients,
     get_coworld_replay_proxy_request_config,
 )
 from metta.app_backend.v2.models import PlaySessionId
@@ -64,7 +64,7 @@ def coworld_play_proxy_target(
 
 def coworld_play_session_ready(resource_name: str, timeout_seconds: float | None = None) -> bool:
     cfg = get_dispatch_config()
-    core_v1, _batch_v1 = get_coworld_replay_k8s_clients()
+    core_v1, _batch_v1 = get_coworld_play_k8s_clients()
     timeout = cfg.COWORLD_REPLAY_SESSION_READY_TIMEOUT_SECONDS if timeout_seconds is None else timeout_seconds
     deadline = time.monotonic() + timeout
 
@@ -93,7 +93,7 @@ def create_coworld_play_session(
     game_config: dict[str, object],
 ) -> str:
     cfg = get_dispatch_config()
-    core_v1, batch_v1 = get_coworld_replay_k8s_clients()
+    core_v1, batch_v1 = get_coworld_play_k8s_clients()
     name = coworld_play_resource_name(play_session_id)
     labels = {
         LABEL_APP: COWORLD_PLAY_APP_LABEL,
@@ -184,7 +184,7 @@ def create_coworld_play_session(
 
 def terminate_coworld_play_session(resource_name: str) -> None:
     cfg = get_dispatch_config()
-    core_v1, batch_v1 = get_coworld_replay_k8s_clients()
+    core_v1, batch_v1 = get_coworld_play_k8s_clients()
     for delete_fn in (
         core_v1.delete_namespaced_service,
         core_v1.delete_namespaced_config_map,

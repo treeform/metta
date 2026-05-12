@@ -1,6 +1,6 @@
 import json
 from unittest.mock import MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from coworld.types import CoworldManifest
 from kubernetes.client.rest import ApiException  # type: ignore[attr-defined]
@@ -257,90 +257,94 @@ def test_create_coworld_episode_job_passes_policy_secrets_to_worker(monkeypatch,
     }
 
 
-def test_create_coworld_replay_session_builds_replay_pod_and_service(monkeypatch):
+def test_create_coworld_replay_session_builds_replay_pool(monkeypatch):
     monkeypatch.setenv("STATS_SERVER_URI", "https://api.example.com")
-    monkeypatch.setenv("COWORLD_COORDINATOR_IMAGE", "coworld-coordinator:latest")
+    monkeypatch.setenv("COWORLD_REPLAY_POOL_REPLICAS", "2")
+    monkeypatch.setenv("JOB_NAMESPACE", "jobs")
     get_dispatch_config.cache_clear()
 
     core_v1 = MagicMock()
-    batch_v1 = MagicMock()
-    batch_v1.create_namespaced_job.return_value.metadata.uid = "replay-job-uid"
-    monkeypatch.setattr(dispatcher, "get_coworld_replay_k8s_clients", lambda: (core_v1, batch_v1))
+    apps_v1 = MagicMock()
+    core_v1.list_namespaced_endpoints.return_value = MagicMock(
+        items=[MagicMock(subsets=[MagicMock(addresses=[MagicMock()], ports=[MagicMock()])])]
+    )
+    monkeypatch.setattr(dispatcher, "get_coworld_replay_k8s_clients", lambda: (core_v1, apps_v1))
 
-    fixed_id = uuid4()
+    fixed_id = UUID(int=1)
     monkeypatch.setattr(dispatcher, "uuid4", lambda: fixed_id)
 
     manifest = CoworldManifest.model_validate(_make_replay_manifest())
     replay_uri = "s3://softmax-public/replays/game1.json.z"
-    viewer_url = dispatcher.create_coworld_replay_session(manifest, replay_uri)
+    viewer_url = dispatcher.create_coworld_replay_session("cow_test", manifest, replay_uri)
 
-    session_name = f"coworld-replay-{fixed_id.hex}"
-    assert viewer_url == f"https://api.example.com/v2/coworlds/replays/sessions/{fixed_id.hex}/proxy/clients/replay"
+    pool_name = dispatcher.coworld_replay_pool_name("cow_test")
+    assert viewer_url == (
+        f"https://api.example.com/v2/coworlds/replays/cow_test/sessions/{fixed_id.hex}"
+        "/proxy/clients/replay?uri=https%3A%2F%2Fsoftmax-public.s3.amazonaws.com%2Freplays%2Fgame1.json.z"
+    )
 
-    replay_job = batch_v1.create_namespaced_job.call_args.kwargs["body"]
+    deployment = apps_v1.create_namespaced_deployment.call_args.kwargs["body"]
     service = core_v1.create_namespaced_service.call_args.kwargs["body"]
-    pod_spec = replay_job.spec.template.spec
+    pod_spec = deployment.spec.template.spec
 
-    assert replay_job.metadata.name == session_name
-    assert replay_job.spec.ttl_seconds_after_finished == 3600
-    assert [container.name for container in pod_spec.init_containers] == ["coworld-init-replay"]
-    init_replay = pod_spec.init_containers[0]
-    assert init_replay.image == "coworld-coordinator:latest"
-    assert init_replay.command == ["python", "-m", "coworld.runner.kubernetes_runner", "init-replay"]
-    assert [mount.mount_path for mount in init_replay.volume_mounts] == ["/coworld"]
-    init_env = {env.name: env.value for env in init_replay.env}
-    assert init_env["COGAME_LOAD_REPLAY_URI"] == "https://softmax-public.s3.amazonaws.com/replays/game1.json.z"
-    assert init_env["COWORLD_WORKDIR"] == "/coworld"
+    assert service.metadata.name == pool_name
+    assert deployment.metadata.name == pool_name
+    assert deployment.spec.replicas == 2
     game = pod_spec.containers[0]
     assert game.image == "paintarena:latest"
     assert game.command == ["python"]
     assert game.args == ["/app/game/server.py"]
-    assert [mount.mount_path for mount in game.volume_mounts] == ["/coworld"]
     game_env = {env.name: env.value for env in game.env}
-    assert game_env["COGAME_LOAD_REPLAY_URI"] == "file:///coworld/replay.json"
-    assert service.metadata.owner_references[0].uid == "replay-job-uid"
-    assert service.spec.selector["coworld-component"] == "replay"
+    assert game_env["COGAME_REPLAY_SERVER"] == "1"
+    assert service.spec.selector == deployment.spec.selector.match_labels
+    assert core_v1.list_namespaced_endpoints.call_args.kwargs == {
+        "namespace": "jobs",
+        "field_selector": f"metadata.name={pool_name}",
+    }
 
 
 def test_coworld_replay_proxy_target_builds_k8s_service_proxy_url(monkeypatch):
     monkeypatch.setenv("JOB_NAMESPACE", "jobs")
     get_dispatch_config.cache_clear()
 
-    fixed_id = uuid4()
     monkeypatch.setattr(
         dispatcher,
         "get_coworld_replay_proxy_request_config",
         lambda: ("https://cluster.example.com", "/tmp/ca.crt", {"Authorization": "Bearer token"}),
     )
 
-    target_url, ca_path, headers = dispatcher.coworld_replay_proxy_target(fixed_id, "replay", "ws")
+    target_url, ca_path, headers = dispatcher.coworld_replay_proxy_target(
+        "coworld-replay-abc123",
+        "replay",
+        "ws",
+    )
 
     assert target_url == (
-        f"wss://cluster.example.com/api/v1/namespaces/jobs/services/coworld-replay-{fixed_id.hex}:8080/proxy/replay"
+        "wss://cluster.example.com/api/v1/namespaces/jobs/services/coworld-replay-abc123:8080/proxy/replay"
     )
     assert ca_path == "/tmp/ca.crt"
     assert headers == {"Authorization": "Bearer token"}
 
 
-def test_coworld_replay_session_ready_waits_for_service_endpoint(monkeypatch):
+def test_coworld_replay_session_ready_waits_for_pool_endpoints(monkeypatch):
     monkeypatch.setenv("JOB_NAMESPACE", "jobs")
     get_dispatch_config.cache_clear()
 
     core_v1 = MagicMock()
-    batch_v1 = MagicMock()
+    apps_v1 = MagicMock()
     core_v1.list_namespaced_endpoints.side_effect = [
-        MagicMock(items=[MagicMock(subsets=[])]),
-        MagicMock(items=[MagicMock(subsets=[MagicMock(addresses=[object()], ports=[object()])])]),
+        MagicMock(items=[MagicMock(subsets=[MagicMock(addresses=[], ports=[MagicMock()])])]),
+        MagicMock(items=[MagicMock(subsets=[MagicMock(addresses=[MagicMock()], ports=[MagicMock()])])]),
     ]
-    monkeypatch.setattr(dispatcher, "get_coworld_replay_k8s_clients", lambda: (core_v1, batch_v1))
+    monkeypatch.setattr(dispatcher, "get_coworld_replay_k8s_clients", lambda: (core_v1, apps_v1))
     monkeypatch.setattr(dispatcher.time, "sleep", lambda _seconds: None)
 
-    session_id = uuid4()
+    pool_name = "coworld-replay-abc123"
 
-    assert dispatcher.coworld_replay_session_ready(session_id, timeout_seconds=1)
+    assert dispatcher.coworld_replay_session_ready(pool_name, timeout_seconds=1)
     assert core_v1.list_namespaced_endpoints.call_args.kwargs == {
         "namespace": "jobs",
-        "field_selector": f"metadata.name=coworld-replay-{session_id.hex}",
+        "field_selector": "metadata.name=coworld-replay-abc123",
     }
 
 
@@ -348,11 +352,11 @@ def test_coworld_replay_session_ready_returns_false_after_timeout(monkeypatch):
     get_dispatch_config.cache_clear()
 
     core_v1 = MagicMock()
-    batch_v1 = MagicMock()
-    core_v1.list_namespaced_endpoints.return_value = dispatcher.client.V1EndpointsList(items=[])
-    monkeypatch.setattr(dispatcher, "get_coworld_replay_k8s_clients", lambda: (core_v1, batch_v1))
+    apps_v1 = MagicMock()
+    core_v1.list_namespaced_endpoints.return_value = MagicMock(items=[])
+    monkeypatch.setattr(dispatcher, "get_coworld_replay_k8s_clients", lambda: (core_v1, apps_v1))
 
-    assert not dispatcher.coworld_replay_session_ready(uuid4(), timeout_seconds=0)
+    assert not dispatcher.coworld_replay_session_ready("coworld-replay-abc123", timeout_seconds=0)
 
 
 def test_coworld_replay_source_uri_preserves_http_urls():

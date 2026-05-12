@@ -248,47 +248,41 @@ The hosted replay path is:
 2. `CoworldReplayFrame` posts `{coworld_id, replay_uri}` to `/v2/coworlds/replays/session`.
 3. `routes/coworld_routes.py` loads the Coworld row, resolves the stored manifest with `target="runner"`, and calls
    `create_coworld_replay_session`.
-4. `job_runner/dispatcher.py` creates a short-lived Kubernetes Job named `coworld-replay-<session-id>`. The job runs
-   `coworld-init-replay` first to download and decompress the replay into `/coworld/replay.json`, then runs
-   `manifest.game.runnable` with `COGAME_LOAD_REPLAY_URI=file:///coworld/replay.json`.
-5. The dispatcher creates a private Service for the game container's HTTP port and returns
-   `<STATS_SERVER_URI>/v2/coworlds/replays/sessions/<session-id>/proxy/clients/replay`.
+4. `job_runner/dispatcher.py` ensures a warm Deployment replay pool exists for the Coworld and starts
+   `manifest.game.runnable` with `COGAME_REPLAY_SERVER=1`.
+5. The dispatcher waits for the pool Service to have endpoints and returns
+   `<STATS_SERVER_URI>/v2/coworlds/replays/<coworld-id>/sessions/<session-id>/proxy/clients/replay?uri=<replay-uri>`.
 6. The frontend embeds that returned URL in an iframe. The Observatory API server proxies both the initial HTTP page and
-   the replay WebSocket to the Kubernetes Service. The proxy waits for the replay Service to have a ready endpoint
-   before forwarding, so browser requests do not race the init container, image pull, or game server startup.
+   the replay WebSocket to the replay pool Service. The game container loads the replay from the proxied `uri` query
+   parameter when the replay websocket connects.
 
 Replay sessions do not create the normal Coworld episode runner shape. There is no `coworld-init-config` container, no
-coordinator worker, no player pods, no replay presigning, and no per-session public DNS record. They do use a shared
-workdir between `coworld-init-replay` and the game container so game images do not need to know how Observatory stores
-replay artifacts. The replay file is expected to already be publicly readable. Observatory-generated Coworld replays are
-stored as compressed `replays/<job-id>.json.z` objects, so the init container materializes the exact JSON file the game
-viewer expects. Replay files carry the recorded episode data; the manifest is needed only to identify and run the game
-viewer that understands that replay.
+coordinator worker, no player pods, no replay presigning, no per-session Kubernetes Job, and no per-session public DNS
+record. Replay files carry the recorded episode data; the manifest is needed only to identify and run the game viewer
+that understands that replay. The game container is responsible for loading the replay URI supplied on the replay route.
 
 Session lifetime and routing are controlled by dispatcher config:
 
-- `COWORLD_REPLAY_SESSION_TTL_SECONDS` caps how long the replay Job can run.
-- `COWORLD_REPLAY_SESSION_READY_TIMEOUT_SECONDS` caps how long the proxy waits for the replay Service to become ready
+- `COWORLD_REPLAY_POOL_REPLICAS` controls how many warm replay worker pods exist per Coworld.
+- `COWORLD_REPLAY_SESSION_READY_TIMEOUT_SECONDS` caps how long session creation and proxying wait for pool endpoints
   before returning a retryable 503.
+- `COWORLD_REPLAY_SESSION_TTL_SECONDS` caps how long a replay WebSocket proxy session can stay open.
 - `STATS_SERVER_URI` defines the public API origin used for the returned viewer URL.
-- Replay Service resources have owner references to the replay Job, so Kubernetes garbage collection removes them after
-  the Job is cleaned up.
 
 The replay proxy path is public because iframe and browser WebSocket requests cannot attach Observatory API auth
-headers. The full replay session UUID in the returned URL is the temporary capability to reach that replay session. The
-proxy route is intentionally excluded from generated OpenAPI clients because it serves arbitrary game HTML and WebSocket
-traffic, not a typed JSON API.
+headers. The full replay session UUID in the returned URL is the temporary capability to reach that replay session, and
+the URL includes the replay URI consumed by the game-owned replay viewer. The proxy rejects browser attempts to reach
+`__coworld/*` control routes. The proxy route is intentionally excluded from generated OpenAPI clients because it serves
+arbitrary game HTML and WebSocket traffic, not a typed JSON API.
 
 The proxy keeps replay networking centralized:
 
-- Session creation still goes through the normal Observatory API route, which creates the replay Job and Service in the
+- Session creation still goes through the normal Observatory API route, which creates or reuses the replay pool in the
   tournament cluster.
-- The returned iframe URL stays on the Observatory API origin, so no per-session DNS record, wildcard host, or Ingress
-  is required for `coworld-replay-<session-id>`.
-- HTTP requests are forwarded through the Kubernetes Service proxy endpoint for the replay Service.
+- The returned iframe URL stays on the Observatory API origin, so no per-session DNS record, wildcard host, or Ingress is
+  required for replay workers.
+- HTTP requests are forwarded through the Kubernetes Service proxy endpoint for the replay pool.
 - WebSocket upgrade requests use the same public path and are tunneled to the same Kubernetes Service proxy endpoint.
-- Direct proxy requests made while the replay pod is still starting wait on the Kubernetes Endpoints object instead of
-  immediately surfacing the API server's `no endpoints available for service` response.
 
 Episode details also show the equivalent `uv run coworld replay <coworld-id> <replay-uri>` command for running the same
 replay locally. The local path downloads the public Coworld manifest and materializes the replay artifact on the

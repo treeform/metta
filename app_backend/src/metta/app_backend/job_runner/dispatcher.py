@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import time
+from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Literal, cast
 from urllib.parse import quote, urlparse
@@ -101,7 +102,7 @@ def get_k8s_client() -> client.BatchV1Api:
     return get_tournament_client()
 
 
-def get_coworld_replay_k8s_clients() -> tuple[client.CoreV1Api, client.BatchV1Api]:
+def get_coworld_play_k8s_clients() -> tuple[client.CoreV1Api, client.BatchV1Api]:
     cfg = get_dispatch_config()
     if cfg.LOCAL_DEV:
         if not cfg.LOCAL_DEV_K8S_CONTEXT:
@@ -109,6 +110,17 @@ def get_coworld_replay_k8s_clients() -> tuple[client.CoreV1Api, client.BatchV1Ap
         load_kube_config(context=cfg.LOCAL_DEV_K8S_CONTEXT)
         return client.CoreV1Api(), client.BatchV1Api()
     return get_tournament_clients()
+
+
+def get_coworld_replay_k8s_clients() -> tuple[client.CoreV1Api, client.AppsV1Api]:
+    cfg = get_dispatch_config()
+    if cfg.LOCAL_DEV:
+        if not cfg.LOCAL_DEV_K8S_CONTEXT:
+            raise ValueError("LOCAL_DEV=true requires LOCAL_DEV_K8S_CONTEXT to be set")
+        load_kube_config(context=cfg.LOCAL_DEV_K8S_CONTEXT)
+        return client.CoreV1Api(), client.AppsV1Api()
+    core_v1, batch_v1 = get_tournament_clients()
+    return core_v1, client.AppsV1Api(batch_v1.api_client)
 
 
 def get_coworld_replay_proxy_request_config() -> tuple[str, str | None, dict[str, str]]:
@@ -197,6 +209,22 @@ def _create_or_keep_resource(create_fn: Callable[..., Any], *, namespace: str, b
     except ApiException as e:
         if e.status != 409:
             raise
+
+
+def _create_or_patch_resource(
+    create_fn: Callable[..., Any],
+    patch_fn: Callable[..., Any],
+    *,
+    namespace: str,
+    name: str,
+    body: Any,
+) -> None:
+    try:
+        create_fn(namespace=namespace, body=body)
+    except ApiException as e:
+        if e.status != 409:
+            raise
+        patch_fn(name=name, namespace=namespace, body=body)
 
 
 def _create_or_read_job(batch_v1: client.BatchV1Api, *, namespace: str, body: client.V1Job) -> client.V1Job:
@@ -403,27 +431,38 @@ def create_coworld_episode_job(job: JobRequest, policy_version_ids: dict[int, UU
     return job_name
 
 
-def _coworld_replay_name(session_id: UUID) -> str:
-    return f"coworld-replay-{session_id.hex}"
+def coworld_replay_pool_name(coworld_id: str) -> str:
+    return f"coworld-replay-{sha256(coworld_id.encode()).hexdigest()[:16]}"
 
 
-def _coworld_replay_viewer_url(session_id: UUID) -> str:
+def _coworld_replay_viewer_url(session_id: UUID, coworld_id: str, replay_uri: str) -> str:
     cfg = get_dispatch_config()
     if not cfg.STATS_SERVER_URI:
         raise ValueError("STATS_SERVER_URI must be set to create Coworld replay sessions")
-    return f"{cfg.STATS_SERVER_URI.rstrip('/')}/v2/coworlds/replays/sessions/{session_id.hex}/proxy/clients/replay"
+    coworld = quote(coworld_id, safe="")
+    query = quote(_coworld_replay_source_uri(replay_uri), safe="")
+    return (
+        f"{cfg.STATS_SERVER_URI.rstrip('/')}/v2/coworlds/replays/{coworld}"
+        f"/sessions/{session_id.hex}/proxy/clients/replay?uri={query}"
+    )
+
+
+def _validate_coworld_replay_pool_name(pool_name: str) -> None:
+    if not pool_name.startswith("coworld-replay-") or "/" in pool_name or ":" in pool_name:
+        raise ValueError(f"Invalid Coworld replay pool name: {pool_name}")
 
 
 def coworld_replay_proxy_target(
-    session_id: UUID, path: str, protocol: Literal["http", "ws"]
+    pool_name: str, path: str, protocol: Literal["http", "ws"]
 ) -> tuple[str, str | None, dict[str, str]]:
+    _validate_coworld_replay_pool_name(pool_name)
     cluster_url, ca_path, headers = get_coworld_replay_proxy_request_config()
     if protocol == "ws":
         if cluster_url.startswith("https://"):
             cluster_url = f"wss://{cluster_url.removeprefix('https://')}"
         elif cluster_url.startswith("http://"):
             cluster_url = f"ws://{cluster_url.removeprefix('http://')}"
-    service = quote(f"{_coworld_replay_name(session_id)}:8080", safe=":")
+    service = quote(f"{pool_name}:8080", safe=":")
     service_path = quote(path.lstrip("/"), safe="/")
     cfg = get_dispatch_config()
     return (
@@ -441,24 +480,24 @@ def _coworld_replay_endpoint_available(endpoints: client.V1EndpointsList) -> boo
     )
 
 
-def coworld_replay_session_ready(session_id: UUID, timeout_seconds: float | None = None) -> bool:
+def coworld_replay_session_ready(pool_name: str, timeout_seconds: float | None = None) -> bool:
+    _validate_coworld_replay_pool_name(pool_name)
     cfg = get_dispatch_config()
-    core_v1, _batch_v1 = get_coworld_replay_k8s_clients()
-    name = _coworld_replay_name(session_id)
+    core_v1, _apps_v1 = get_coworld_replay_k8s_clients()
     timeout = cfg.COWORLD_REPLAY_SESSION_READY_TIMEOUT_SECONDS if timeout_seconds is None else timeout_seconds
     deadline = time.monotonic() + timeout
 
     while True:
         endpoints = core_v1.list_namespaced_endpoints(
             namespace=cfg.JOB_NAMESPACE,
-            field_selector=f"metadata.name={name}",
+            field_selector=f"metadata.name={pool_name}",
         )
         if _coworld_replay_endpoint_available(endpoints):
             return True
 
         remaining_seconds = deadline - time.monotonic()
         if remaining_seconds <= 0:
-            logger.warning("Coworld replay session %s did not become ready within %.1fs", name, timeout)
+            logger.warning("Coworld replay pool %s did not become ready within %.1fs", pool_name, timeout)
             return False
         time.sleep(min(0.5, remaining_seconds))
 
@@ -469,51 +508,48 @@ def _coworld_replay_source_uri(replay_uri: str) -> str:
     return replay_uri
 
 
-def create_coworld_replay_session(manifest: CoworldManifest, replay_uri: str) -> str:
+def _ensure_coworld_replay_pool(
+    core_v1: client.CoreV1Api,
+    apps_v1: client.AppsV1Api,
+    *,
+    namespace: str,
+    pool_name: str,
+    manifest: CoworldManifest,
+) -> None:
     cfg = get_dispatch_config()
-    session_id = uuid4()
-
-    core_v1, batch_v1 = get_coworld_replay_k8s_clients()
-    name = _coworld_replay_name(session_id)
     labels = {
         LABEL_APP: LABEL_APP_VALUE,
         "coworld-component": "replay",
-        "coworld-replay-session": name,
+        "coworld-replay-pool": pool_name,
+        "coworld-replay-contract": "route-uri-v1",
     }
     game_runnable = manifest.game.runnable
     game_command, game_args = _command_args(list(game_runnable.run))
-    work_volume = client.V1Volume(name="coworld-workdir", empty_dir=client.V1EmptyDirVolumeSource())
-    replay_path = f"{_COWORLD_WORKDIR}/replay.json"
-
-    coordinator_image = cfg.COWORLD_COORDINATOR_IMAGE or cfg.EPISODE_RUNNER_IMAGE
-    if not coordinator_image:
-        raise ValueError("COWORLD_COORDINATOR_IMAGE or EPISODE_RUNNER_IMAGE must be set")
-
-    init_replay = client.V1Container(
-        name="coworld-init-replay",
-        image=coordinator_image,
-        image_pull_policy="IfNotPresent" if cfg.LOCAL_DEV else "Always",
-        command=["python", "-m", "coworld.runner.kubernetes_runner", "init-replay"],
-        env=[
-            _env_var("COGAME_LOAD_REPLAY_URI", _coworld_replay_source_uri(replay_uri)),
-            _env_var("COWORLD_WORKDIR", _COWORLD_WORKDIR),
-        ],
-        volume_mounts=[client.V1VolumeMount(name="coworld-workdir", mount_path=_COWORLD_WORKDIR)],
+    service = client.V1Service(
+        metadata=client.V1ObjectMeta(name=pool_name, namespace=namespace, labels=labels),
+        spec=client.V1ServiceSpec(
+            selector=labels,
+            ports=[client.V1ServicePort(name="http", port=8080, target_port=8080)],
+        ),
+    )
+    _create_or_patch_resource(
+        core_v1.create_namespaced_service,
+        core_v1.patch_namespaced_service,
+        namespace=namespace,
+        name=pool_name,
+        body=service,
     )
 
-    replay_job = client.V1Job(
-        metadata=client.V1ObjectMeta(name=name, namespace=cfg.JOB_NAMESPACE, labels=labels),
-        spec=client.V1JobSpec(
-            backoff_limit=0,
-            active_deadline_seconds=cfg.COWORLD_REPLAY_SESSION_TTL_SECONDS,
-            ttl_seconds_after_finished=3600,
+    deployment = client.V1Deployment(
+        metadata=client.V1ObjectMeta(name=pool_name, namespace=namespace, labels=labels),
+        spec=client.V1DeploymentSpec(
+            replicas=cfg.COWORLD_REPLAY_POOL_REPLICAS,
+            selector=client.V1LabelSelector(match_labels=labels),
             template=client.V1PodTemplateSpec(
                 metadata=client.V1ObjectMeta(labels=labels),
                 spec=client.V1PodSpec(
-                    restart_policy="Never",
+                    restart_policy="Always",
                     service_account_name="episode-runner",
-                    volumes=[work_volume],
-                    init_containers=[init_replay],
                     containers=[
                         client.V1Container(
                             name="game",
@@ -523,10 +559,9 @@ def create_coworld_replay_session(manifest: CoworldManifest, replay_uri: str) ->
                             args=game_args,
                             env=[
                                 *[_env_var(key, value) for key, value in game_runnable.env.items()],
-                                _env_var("COGAME_LOAD_REPLAY_URI", f"file://{replay_path}"),
+                                _env_var("COGAME_REPLAY_SERVER", "1"),
                             ],
                             ports=[client.V1ContainerPort(container_port=8080, name="http")],
-                            volume_mounts=[client.V1VolumeMount(name="coworld-workdir", mount_path=_COWORLD_WORKDIR)],
                         )
                     ],
                     tolerations=_workload_tolerations(cfg.COWORLD_WORKLOAD_TYPE),
@@ -535,30 +570,32 @@ def create_coworld_replay_session(manifest: CoworldManifest, replay_uri: str) ->
             ),
         ),
     )
-    created_job = _create_or_read_job(batch_v1, namespace=cfg.JOB_NAMESPACE, body=replay_job)
-    owner_references = [
-        client.V1OwnerReference(
-            api_version="batch/v1",
-            kind="Job",
-            name=name,
-            uid=cast(str, cast(client.V1ObjectMeta, created_job.metadata).uid),
-        )
-    ]
-    service = client.V1Service(
-        metadata=client.V1ObjectMeta(
-            name=name,
-            namespace=cfg.JOB_NAMESPACE,
-            labels=labels,
-            owner_references=owner_references,
-        ),
-        spec=client.V1ServiceSpec(
-            selector=labels,
-            ports=[client.V1ServicePort(name="http", port=8080, target_port=8080)],
-        ),
+    _create_or_patch_resource(
+        apps_v1.create_namespaced_deployment,
+        apps_v1.patch_namespaced_deployment,
+        namespace=namespace,
+        name=pool_name,
+        body=deployment,
     )
-    _create_or_keep_resource(core_v1.create_namespaced_service, namespace=cfg.JOB_NAMESPACE, body=service)
-    logger.info("Created coworld replay session %s", name)
-    return _coworld_replay_viewer_url(session_id)
+
+
+def create_coworld_replay_session(coworld_id: str, manifest: CoworldManifest, replay_uri: str) -> str:
+    cfg = get_dispatch_config()
+    session_id = uuid4()
+    pool_name = coworld_replay_pool_name(coworld_id)
+    core_v1, apps_v1 = get_coworld_replay_k8s_clients()
+
+    _ensure_coworld_replay_pool(
+        core_v1,
+        apps_v1,
+        namespace=cfg.JOB_NAMESPACE,
+        pool_name=pool_name,
+        manifest=manifest,
+    )
+    if not coworld_replay_session_ready(pool_name):
+        raise TimeoutError(f"Coworld replay pool {pool_name} did not become ready")
+    logger.info("Created coworld replay session %s on %s", session_id.hex, pool_name)
+    return _coworld_replay_viewer_url(session_id, coworld_id, replay_uri)
 
 
 def create_episode_job(

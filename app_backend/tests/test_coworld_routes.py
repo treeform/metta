@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import cast
 from uuid import uuid4
@@ -12,7 +13,7 @@ from metta.app_backend.auth import AuthContext
 from metta.app_backend.database import db_session
 from metta.app_backend.job_runner.config import get_dispatch_config
 from metta.app_backend.models.container_images import ContainerImage, ContainerImageStatus
-from metta.app_backend.routes.coworld_routes import MAX_COWORLD_MANIFEST_SIZE_BYTES
+from metta.app_backend.routes.coworld_routes import MAX_COWORLD_MANIFEST_SIZE_BYTES, _proxy_websocket_until_done
 from metta.app_backend.test_support.client_adapter import get_user_headers
 from metta.app_backend.v2.models import Coworld, CoworldPlaySession
 
@@ -428,10 +429,10 @@ async def test_coworld_replay_session_dispatches_for_coworld(
     assert upload_resp.status_code == 200
     coworld_id = upload_resp.json()["id"]
 
-    dispatched: list[tuple[CoworldManifest, str]] = []
+    dispatched: list[tuple[str, CoworldManifest, str]] = []
 
-    def _create_session(manifest: CoworldManifest, replay_uri: str) -> str:
-        dispatched.append((manifest, replay_uri))
+    def _create_session(dispatched_coworld_id: str, manifest: CoworldManifest, replay_uri: str) -> str:
+        dispatched.append((dispatched_coworld_id, manifest, replay_uri))
         return "https://viewer.example.com/replay"
 
     monkeypatch.setattr("metta.app_backend.routes.coworld_routes.create_coworld_replay_session", _create_session)
@@ -445,8 +446,9 @@ async def test_coworld_replay_session_dispatches_for_coworld(
     assert response.status_code == 200
     assert response.json() == {"viewer_url": "https://viewer.example.com/replay"}
     assert len(dispatched) == 1
-    assert dispatched[0][0].game.name == "paintarena"
-    assert dispatched[0][1] == "https://storage.example.com/replays/game1.json.gz"
+    assert dispatched[0][0] == coworld_id
+    assert dispatched[0][1].game.name == "paintarena"
+    assert dispatched[0][2] == "https://storage.example.com/replays/game1.json.gz"
 
 
 async def test_coworld_replay_session_resolves_stored_image_ids_for_runner(
@@ -489,7 +491,7 @@ async def test_coworld_replay_session_resolves_stored_image_ids_for_runner(
     coworld_id = upload_resp.json()["id"]
 
     ensured_repositories: list[str] = []
-    dispatched: list[CoworldManifest] = []
+    dispatched: list[tuple[str, CoworldManifest]] = []
     monkeypatch.setattr(
         "metta.app_backend.coworld.manifest_images._artifacts_registry",
         lambda: "123456789012.dkr.ecr.us-east-1.amazonaws.com",
@@ -499,8 +501,8 @@ async def test_coworld_replay_session_resolves_stored_image_ids_for_runner(
         lambda repository: ensured_repositories.append(repository),
     )
 
-    def _create_session(manifest: CoworldManifest, replay_uri: str) -> str:
-        dispatched.append(manifest)
+    def _create_session(dispatched_coworld_id: str, manifest: CoworldManifest, replay_uri: str) -> str:
+        dispatched.append((dispatched_coworld_id, manifest))
         return "https://viewer.example.com/replay"
 
     monkeypatch.setattr("metta.app_backend.routes.coworld_routes.create_coworld_replay_session", _create_session)
@@ -513,7 +515,8 @@ async def test_coworld_replay_session_resolves_stored_image_ids_for_runner(
 
     assert response.status_code == 200
     assert len(dispatched) == 1
-    manifest = dispatched[0]
+    assert dispatched[0][0] == coworld_id
+    manifest = dispatched[0][1]
     assert (
         manifest.game.runnable.image
         == "123456789012.dkr.ecr.us-east-1.amazonaws.com/cogames/user/paintarena@sha256:game"
@@ -726,6 +729,31 @@ async def test_coworld_play_proxy_forwards_http_to_play_service(
     )
 
 
+async def test_coworld_replay_session_pool_timeouts_are_retryable(
+    monkeypatch: pytest.MonkeyPatch,
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+    softmax_headers: dict[str, str],
+) -> None:
+    upload_resp = test_client.post("/v2/coworlds/upload", json={"manifest": _manifest()}, headers=regular_headers)
+    assert upload_resp.status_code == 200
+    coworld_id = upload_resp.json()["id"]
+
+    def _create_session(_coworld_id: str, _manifest: CoworldManifest, _replay_uri: str) -> str:
+        raise TimeoutError("pool not ready")
+
+    monkeypatch.setattr("metta.app_backend.routes.coworld_routes.create_coworld_replay_session", _create_session)
+
+    response = test_client.post(
+        "/v2/coworlds/replays/session",
+        json={"coworld_id": coworld_id, "replay_uri": "https://storage.example.com/replays/game1.json.gz"},
+        headers=softmax_headers,
+    )
+
+    assert response.status_code == 503
+    assert response.headers["retry-after"] == "2"
+
+
 async def test_coworld_replay_proxy_forwards_http_to_replay_service(
     monkeypatch: pytest.MonkeyPatch,
     test_client: TestClient,
@@ -733,8 +761,8 @@ async def test_coworld_replay_proxy_forwards_http_to_replay_service(
     session_id = uuid4()
     captured: dict[str, object] = {}
 
-    def _proxy_target(proxied_session_id, path: str, protocol: str):
-        captured["target"] = (proxied_session_id, path, protocol)
+    def _proxy_target(pool_name: str, path: str, protocol: str):
+        captured["target"] = (pool_name, path, protocol)
         return f"https://cluster.example.com/proxy/{path}", "/tmp/ca.crt", {"Authorization": "Bearer token"}
 
     class FakeAsyncClient:
@@ -754,16 +782,18 @@ async def test_coworld_replay_proxy_forwards_http_to_replay_service(
     monkeypatch.setattr("metta.app_backend.routes.coworld_routes.coworld_replay_proxy_target", _proxy_target)
     monkeypatch.setattr(
         "metta.app_backend.routes.coworld_routes.coworld_replay_session_ready",
-        lambda _session_id: True,
+        lambda _pool_name: True,
     )
     monkeypatch.setattr("metta.app_backend.routes.coworld_routes.httpx.AsyncClient", FakeAsyncClient)
 
-    response = test_client.get(f"/v2/coworlds/replays/sessions/{session_id}/proxy/clients/replay?speed=2")
+    coworld_id = "cow_abc123"
+    pool_name = "coworld-replay-f1806c8a359c7a5c"
+    response = test_client.get(f"/v2/coworlds/replays/{coworld_id}/sessions/{session_id}/proxy/clients/replay?speed=2")
 
     assert response.status_code == 200
     assert response.text == "<html>ok</html>"
     assert response.headers["content-type"] == "text/html"
-    assert captured["target"] == (session_id, "clients/replay", "http")
+    assert captured["target"] == (pool_name, "clients/replay", "http")
     assert captured["verify"] == "/tmp/ca.crt"
     assert captured["request"] == (
         "https://cluster.example.com/proxy/clients/replay?speed=2",
@@ -779,14 +809,57 @@ async def test_coworld_replay_proxy_wait_timeout_returns_retryable_503(
 
     monkeypatch.setattr(
         "metta.app_backend.routes.coworld_routes.coworld_replay_session_ready",
-        lambda _session_id: False,
+        lambda _pool_name: False,
     )
 
-    response = test_client.get(f"/v2/coworlds/replays/sessions/{session_id}/proxy/clients/replay")
+    response = test_client.get(f"/v2/coworlds/replays/cow_abc123/sessions/{session_id}/proxy/clients/replay")
 
     assert response.status_code == 503
     assert response.text == "Replay session is still starting"
     assert response.headers["retry-after"] == "2"
+
+
+async def test_coworld_replay_proxy_rejects_private_control_routes(
+    test_client: TestClient,
+) -> None:
+    response = test_client.get(f"/v2/coworlds/replays/cow_abc123/sessions/{uuid4()}/proxy/__coworld/replays/session")
+
+    assert response.status_code == 404
+
+
+async def test_coworld_replay_websocket_proxy_closes_after_session_ttl() -> None:
+    class IdleWebSocket:
+        def __init__(self) -> None:
+            self.close_args: dict[str, object] | None = None
+
+        async def receive(self) -> dict[str, str]:
+            await asyncio.Event().wait()
+            return {"type": "websocket.disconnect"}
+
+        async def close(self, *, code: int, reason: str) -> None:
+            self.close_args = {"code": code, "reason": reason}
+
+    class IdleUpstream:
+        def __init__(self) -> None:
+            self.closed = False
+
+        def __aiter__(self) -> "IdleUpstream":
+            return self
+
+        async def __anext__(self) -> str:
+            await asyncio.Event().wait()
+            raise StopAsyncIteration
+
+        async def close(self) -> None:
+            self.closed = True
+
+    websocket = IdleWebSocket()
+    upstream = IdleUpstream()
+
+    await _proxy_websocket_until_done(websocket, upstream, timeout_seconds=0.01)
+
+    assert upstream.closed
+    assert websocket.close_args == {"code": 1000, "reason": "Replay session expired"}
 
 
 async def _insert_coworld(

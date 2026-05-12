@@ -17,7 +17,7 @@ def test_create_coworld_play_session_builds_game_only_job_and_service(monkeypatc
     batch_v1.create_namespaced_job.return_value = client.V1Job(
         metadata=client.V1ObjectMeta(name="coworld-play", uid="job-uid")
     )
-    monkeypatch.setattr(coworld_play, "get_coworld_replay_k8s_clients", lambda: (core_v1, batch_v1))
+    monkeypatch.setattr(coworld_play, "get_coworld_play_k8s_clients", lambda: (core_v1, batch_v1))
     play_session_id = PlaySessionId.validate("ps_00000000-0000-0000-0000-000000000001")
 
     resource_name = coworld_play.create_coworld_play_session(
