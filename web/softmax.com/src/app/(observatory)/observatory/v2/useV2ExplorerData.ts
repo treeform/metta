@@ -9,11 +9,8 @@ import type {
   LeaguePolicyMembershipPublic,
   LeaguePublic,
   LeagueSubmissionPublic,
-  ModEnvConfigPublic,
-  ModPublic,
   PolicyPoolPublic,
   RoundListPublic,
-  V2EnvConfigRow,
   V2EpisodeRequestRow,
   V2PolicyVersionRow,
 } from "@observatory/lib/api";
@@ -23,7 +20,6 @@ import type { DetailView, TabKey, V2ExplorerData } from "./types";
 
 export type DataGroup =
   | "core"
-  | "mods"
   | "policies"
   | "events"
   | "rounds"
@@ -32,7 +28,6 @@ export type DataGroup =
 
 const GROUP_ORDER: DataGroup[] = [
   "core",
-  "mods",
   "policies",
   "events",
   "rounds",
@@ -44,36 +39,31 @@ const TAB_GROUPS: Record<TabKey, DataGroup[]> = {
   you: ["core", "rounds"],
   leagues: ["core"],
   uploads: ["core"],
-  overview: ["core", "mods", "events"],
+  overview: ["core", "events"],
   "relationship-map": ["schema"],
-  games: ["core", "mods"],
-  mods: ["mods"],
+  games: ["core"],
   divisions: ["core", "policies", "rounds"],
   "league-policy-memberships": ["core", "policies"],
   submissions: ["core", "policies"],
-  rounds: ["core", "mods", "rounds"],
-  "episode-requests": ["core", "mods", "episodes"],
+  rounds: ["core", "rounds"],
+  "episode-requests": ["core", "episodes"],
 };
 
 const DETAIL_GROUPS: Record<DetailView["type"], DataGroup[]> = {
-  game: ["core", "mods"],
-  mod: ["mods"],
+  game: ["core"],
   league: ["core"],
   division: ["core"],
   round: ["core", "rounds"],
   pool: ["core", "rounds", "episodes"],
-  "episode-request": ["core", "mods", "rounds", "episodes"],
+  "episode-request": ["core", "rounds", "episodes"],
   coworld: [],
   player: ["core", "policies"],
 };
 
 export const EMPTY_EXPLORER_DATA: V2ExplorerData = {
   schema: null,
-  envConfigs: [],
   policyVersions: [],
   games: [],
-  mods: [],
-  modEnvConfigs: [],
   leagues: [],
   divisions: [],
   submissions: [],
@@ -108,14 +98,6 @@ async function loadDataGroup(group: DataGroup): Promise<ExplorerDataPatch> {
         apiGet<DivisionPublic[]>("/v2/divisions"),
       ]);
       return { games, leagues, divisions };
-    }
-    case "mods": {
-      const [envConfigs, mods, modEnvConfigs] = await Promise.all([
-        apiGet<V2EnvConfigRow[]>("/v2/env-configs?limit=200"),
-        apiGet<ModPublic[]>("/v2/mods"),
-        apiGet<ModEnvConfigPublic[]>("/v2/mod-env-configs"),
-      ]);
-      return { envConfigs, mods, modEnvConfigs };
     }
     case "policies": {
       const [policyVersions, submissions, leaguePolicyMemberships] =

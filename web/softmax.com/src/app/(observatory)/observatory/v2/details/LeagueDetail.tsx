@@ -81,7 +81,7 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
     () => allLeagueMemberships.filter((p) => p.is_active),
     [allLeagueMemberships],
   );
-  const leagueSourceName = league.mod?.name ?? league.coworld_name ?? "Coworld";
+  const leagueSourceName = league.game.coworld_name ?? "Coworld";
 
   return (
     <div className="space-y-6">
@@ -131,24 +131,10 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
               </button>
             </div>
             <div>
-              <div className="eyebrow text-[var(--fg-muted)]">
-                {league.mod ? "Mod" : "Coworld"}
+              <div className="eyebrow text-[var(--fg-muted)]">Coworld</div>
+              <div className="mt-1 text-[14px] font-semibold text-[var(--ink)]">
+                {leagueSourceName}
               </div>
-              {league.mod ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDetailView({ type: "mod", id: league.mod!.id })
-                  }
-                  className="mt-1 text-left text-[14px] font-semibold text-[var(--accent-strong)] hover:underline"
-                >
-                  {league.mod.name}
-                </button>
-              ) : (
-                <div className="mt-1 text-[14px] font-semibold text-[var(--ink)]">
-                  {leagueSourceName}
-                </div>
-              )}
             </div>
             <div>
               <div className="eyebrow text-[var(--fg-muted)]">Created</div>

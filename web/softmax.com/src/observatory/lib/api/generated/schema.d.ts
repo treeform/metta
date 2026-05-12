@@ -1704,40 +1704,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/v2/env-configs": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List Env Configs */
-    get: operations["list_env_configs_v2_env_configs_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v2/env-configs/{env_config_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get Env Config */
-    get: operations["get_env_config_v2_env_configs__env_config_id__get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/v2/policy-versions": {
     parameters: {
       query?: never;
@@ -1784,59 +1750,6 @@ export interface paths {
     get: operations["get_game_v2_games__game_id__get"];
     put?: never;
     post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v2/mods": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List Mods */
-    get: operations["list_mods_v2_mods_get"];
-    put?: never;
-    /** Create Mod */
-    post: operations["create_mod_v2_mods_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v2/mods/{mod_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get Mod */
-    get: operations["get_mod_v2_mods__mod_id__get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v2/mod-env-configs": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List Mod Env Configs */
-    get: operations["list_mod_env_configs_v2_mod_env_configs_get"];
-    put?: never;
-    /** Create Mod Env Config */
-    post: operations["create_mod_env_config_v2_mod_env_configs_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -3137,6 +3050,8 @@ export interface components {
       name: string;
       /** Slug */
       slug: string;
+      /** Coworld Name */
+      coworld_name?: string | null;
       /** Description */
       description?: string | null;
       /** Owner User Id */
@@ -3628,8 +3543,6 @@ export interface components {
       id: string;
       game: components["schemas"]["GamePublic"];
       mod: components["schemas"]["ModPublic"] | null;
-      /** Coworld Name */
-      coworld_name?: string | null;
       /**
        * Created At
        * Format: date-time
@@ -3870,21 +3783,6 @@ export interface components {
        * @default 10000
        */
       max_steps: number;
-    };
-    /** ModEnvConfigPublic */
-    ModEnvConfigPublic: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      mod: components["schemas"]["ModPublic"];
-      env_config: components["schemas"]["EnvConfigPublic"];
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
     };
     /** ModPublic */
     ModPublic: {
@@ -4209,7 +4107,9 @@ export interface components {
       /** Pool Type */
       pool_type: string;
       mod: components["schemas"]["ModPublic"] | null;
-      env_config: components["schemas"]["EnvConfigPublic"];
+      env_config: components["schemas"]["EnvConfigPublic"] | null;
+      /** Coworld Id */
+      coworld_id?: string | null;
       /** Config */
       config: {
         [key: string]: unknown;
@@ -4534,7 +4434,9 @@ export interface components {
       /** Pool Type */
       pool_type: string;
       mod: components["schemas"]["ModPublic"] | null;
-      env_config: components["schemas"]["EnvConfigPublic"];
+      env_config: components["schemas"]["EnvConfigPublic"] | null;
+      /** Coworld Id */
+      coworld_id?: string | null;
       /** Config */
       config: {
         [key: string]: unknown;
@@ -5647,6 +5549,8 @@ export interface components {
     };
     /** V2CreateGameRequest */
     V2CreateGameRequest: {
+      /** Coworld Name */
+      coworld_name: string;
       /** Name */
       name: string;
       /** Slug */
@@ -5679,10 +5583,6 @@ export interface components {
     V2CreateLeagueRequest: {
       /** Game Id */
       game_id: string;
-      /** Mod Id */
-      mod_id?: string | null;
-      /** Coworld Name */
-      coworld_name?: string | null;
       /** Name */
       name: string;
       /** Slug */
@@ -5733,33 +5633,8 @@ export interface components {
       /** Notes */
       notes?: string | null;
     };
-    /** V2CreateModEnvConfigRequest */
-    V2CreateModEnvConfigRequest: {
-      /** Mod Id */
-      mod_id: string;
-      /**
-       * Env Config Id
-       * Format: uuid
-       */
-      env_config_id: string;
-    };
-    /** V2CreateModRequest */
-    V2CreateModRequest: {
-      /** Game Id */
-      game_id: string;
-      /** Name */
-      name: string;
-      /** Slug */
-      slug?: string | null;
-      /** Description */
-      description?: string | null;
-      /** Notes */
-      notes?: string | null;
-    };
     /** V2CreateRoundConfig */
     V2CreateRoundConfig: {
-      /** Mod Id */
-      mod_id?: string | null;
       /**
        * Seed
        * @default 0
@@ -5782,52 +5657,6 @@ export interface components {
       division_id: string;
       execution_backend?: components["schemas"]["RoundExecutionBackend"] | null;
       round_config?: components["schemas"]["V2CreateRoundConfig"];
-    };
-    /** V2EnvConfigDetail */
-    V2EnvConfigDetail: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Name */
-      name?: string | null;
-      /** Compat Version */
-      compat_version?: string | null;
-      /** Num Agents */
-      num_agents?: number | null;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-      /** Config */
-      config: {
-        [key: string]: unknown;
-      };
-      /** Config Hash */
-      config_hash: string;
-      /** Git Commit */
-      git_commit?: string | null;
-    };
-    /** V2EnvConfigRow */
-    V2EnvConfigRow: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Name */
-      name?: string | null;
-      /** Compat Version */
-      compat_version?: string | null;
-      /** Num Agents */
-      num_agents?: number | null;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
     };
     /** V2EpisodeRequestParticipant */
     V2EpisodeRequestParticipant: {
@@ -5864,11 +5693,8 @@ export interface components {
       mod_id?: string | null;
       /** Mod Name */
       mod_name?: string | null;
-      /**
-       * Env Config Id
-       * Format: uuid
-       */
-      env_config_id: string;
+      /** Env Config Id */
+      env_config_id?: string | null;
       /** Env Config Name */
       env_config_name?: string | null;
       /** Coworld Id */
@@ -9284,68 +9110,6 @@ export interface operations {
       };
     };
   };
-  list_env_configs_v2_env_configs_get: {
-    parameters: {
-      query?: {
-        limit?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["V2EnvConfigRow"][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_env_config_v2_env_configs__env_config_id__get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        env_config_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["V2EnvConfigDetail"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
   list_policy_versions_v2_policy_versions_get: {
     parameters: {
       query?: {
@@ -9451,166 +9215,6 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["GamePublic"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_mods_v2_mods_get: {
-    parameters: {
-      query?: {
-        game_id?: string | null;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ModPublic"][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  create_mod_v2_mods_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["V2CreateModRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ModPublic"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_mod_v2_mods__mod_id__get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        mod_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ModPublic"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  list_mod_env_configs_v2_mod_env_configs_get: {
-    parameters: {
-      query?: {
-        mod_id?: string | null;
-        env_config_id?: string | null;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ModEnvConfigPublic"][];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  create_mod_env_config_v2_mod_env_configs_post: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["V2CreateModEnvConfigRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ModEnvConfigPublic"];
         };
       };
       /** @description Validation Error */

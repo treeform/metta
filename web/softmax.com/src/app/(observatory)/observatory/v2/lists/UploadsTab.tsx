@@ -197,10 +197,11 @@ export function UploadsTab() {
   const leaguesByCoworldName = useMemo(() => {
     const result = new Map<string, LeaguePublic[]>();
     for (const league of explorerData.leagues) {
-      if (league.coworld_name == null) continue;
-      const leagues = result.get(league.coworld_name) ?? [];
+      const coworldName = league.game.coworld_name;
+      if (coworldName == null) continue;
+      const leagues = result.get(coworldName) ?? [];
       leagues.push(league);
-      result.set(league.coworld_name, leagues);
+      result.set(coworldName, leagues);
     }
     return result;
   }, [explorerData.leagues]);

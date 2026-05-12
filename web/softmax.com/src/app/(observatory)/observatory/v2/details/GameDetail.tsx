@@ -2,11 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import type { DivisionPublic, ModPublic } from "@observatory/lib/api";
+import type { DivisionPublic } from "@observatory/lib/api";
 
 import { DetailHeader } from "../components/DetailHeader";
 import { LeagueCard } from "../components/LeagueCard";
-import { Eyebrow } from "../components/primitives";
 import { SubmitPolicyForm } from "../components/SubmitPolicyForm";
 import { useGameColorMap } from "../shared";
 import { useV2Explorer } from "../V2ExplorerContext";
@@ -20,10 +19,6 @@ export function GameDetail({ gameId }: { gameId: string }) {
   const leagues = useMemo(
     () => (game ? data.leagues.filter((l) => l.game.id === game.id) : []),
     [data.leagues, game],
-  );
-  const mods = useMemo(
-    () => (game ? data.mods.filter((m) => m.game.id === game.id) : []),
-    [data.mods, game],
   );
   const divisionsByLeague = useMemo(() => {
     const map = new Map<string, DivisionPublic[]>();
@@ -50,11 +45,7 @@ export function GameDetail({ gameId }: { gameId: string }) {
   const gameColor = gameColorMap.get(game.id) ?? "var(--game-1)";
   const selectedLeague =
     leagues.find((league) => league.id === selectedLeagueId) ?? leagues[0];
-  const modNames = mods.map((m) => m.name).join(", ");
-  const subtitleParts = [
-    `${leagues.length} league${leagues.length !== 1 ? "s" : ""}`,
-    modNames,
-  ].filter(Boolean);
+  const subtitle = `${leagues.length} league${leagues.length !== 1 ? "s" : ""}`;
 
   return (
     <div className="space-y-6">
@@ -70,23 +61,8 @@ export function GameDetail({ gameId }: { gameId: string }) {
           { label: game.name },
         ]}
         title={game.name}
-        subtitle={subtitleParts.join(" · ")}
+        subtitle={subtitle}
       />
-
-      {mods.length > 1 && (
-        <section className="space-y-2">
-          <Eyebrow>Mods</Eyebrow>
-          <div className="flex flex-wrap gap-x-5 gap-y-2">
-            {mods.map((m) => (
-              <ModChip
-                key={m.id}
-                mod={m}
-                onClick={() => setDetailView({ type: "mod", id: m.id })}
-              />
-            ))}
-          </div>
-        </section>
-      )}
 
       {selectedLeague && (
         <section className="card p-5">
@@ -138,22 +114,5 @@ export function GameDetail({ gameId }: { gameId: string }) {
         </div>
       )}
     </div>
-  );
-}
-
-function ModChip({ mod, onClick }: { mod: ModPublic; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="text-[12px] font-semibold text-[var(--accent-strong)] hover:underline"
-    >
-      {mod.name}
-      {mod.description && (
-        <span className="ml-1.5 font-normal text-[var(--fg-muted)] italic">
-          {mod.description}
-        </span>
-      )}
-    </button>
   );
 }

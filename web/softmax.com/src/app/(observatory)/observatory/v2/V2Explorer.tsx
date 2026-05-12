@@ -15,7 +15,6 @@ import { CoworldDetail } from "./details/CoworldDetail";
 import { EpisodeRequestDetail } from "./details/EpisodeRequestDetail";
 import { GameDetail } from "./details/GameDetail";
 import { LeagueDetail } from "./details/LeagueDetail";
-import { ModDetail } from "./details/ModDetail";
 import { PlayerDetail, resolvePlayerName } from "./details/PlayerDetail";
 import { PoolDetail } from "./details/PoolDetail";
 import { RoundDetail } from "./details/RoundDetail";
@@ -274,12 +273,6 @@ const DETAILS: DetailConfig[] = [
     tab: "leagues",
     component: (id) => <GameDetail gameId={id} />,
     title: (id, d) => d?.games.find((g) => g.id === id)?.name ?? "Game",
-  },
-  {
-    type: "mod",
-    tab: "leagues",
-    component: (id) => <ModDetail modId={id} />,
-    title: (id, d) => d?.mods.find((m) => m.id === id)?.name ?? "Mod",
   },
   {
     type: "league",

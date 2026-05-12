@@ -11,6 +11,7 @@ import {
   TH,
   TR,
 } from "@observatory/components/Table";
+import type { V2EpisodeRequestRow } from "@observatory/lib/api";
 
 import { formatDate, SectionHeader, StatusTag } from "../shared";
 import { useV2Explorer } from "../V2ExplorerContext";
@@ -53,6 +54,14 @@ const STATUS_TABS: { key: StatusFilter; label: string }[] = [
   { key: "failed", label: "Failed" },
 ];
 
+function episodeGroupKey(ep: V2EpisodeRequestRow): string {
+  return ep.coworld_id ?? ep.mod_id ?? ep.env_config_id ?? ep.id;
+}
+
+function episodeGroupName(ep: V2EpisodeRequestRow): string {
+  return ep.mod_name ?? ep.env_config_name ?? "Coworld";
+}
+
 export function EpisodeRequestsList() {
   const { data, setDetailView, selectedPlayer } = useV2Explorer();
   const [selectedEnv, setSelectedEnv] = useState<string | null>(null);
@@ -60,18 +69,10 @@ export function EpisodeRequestsList() {
   const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>("all");
   const [search, setSearch] = useState("");
 
-  const modToGame = useMemo(() => {
-    const lookup = new Map<string, string>();
-    for (const mod of data.mods) {
-      lookup.set(mod.id, mod.game.name);
-    }
-    return lookup;
-  }, [data.mods]);
-
   const envSummaries = useMemo(() => {
     const grouped = new Map<string, typeof data.episodeRequests>();
     for (const ep of data.episodeRequests) {
-      const key = ep.mod_id ?? ep.env_config_id;
+      const key = episodeGroupKey(ep);
       const list = grouped.get(key) ?? [];
       list.push(ep);
       grouped.set(key, list);
@@ -86,11 +87,7 @@ export function EpisodeRequestsList() {
 
       summaries.push({
         key,
-        modName:
-          (first.mod_id ? modToGame.get(first.mod_id) : null) ??
-          first.mod_name ??
-          first.env_config_name ??
-          "Coworld",
+        modName: episodeGroupName(first),
         modId: first.mod_id ?? null,
         count: eps.length,
         running: eps.filter((e) => e.status === "running").length,
@@ -104,13 +101,13 @@ export function EpisodeRequestsList() {
     }
 
     return summaries.sort((a, b) => b.count - a.count);
-  }, [data.episodeRequests, modToGame]);
+  }, [data.episodeRequests]);
 
   const filteredEpisodes = useMemo(() => {
     let eps = data.episodeRequests;
 
     if (selectedEnv) {
-      eps = eps.filter((ep) => (ep.mod_id ?? ep.env_config_id) === selectedEnv);
+      eps = eps.filter((ep) => episodeGroupKey(ep) === selectedEnv);
     }
 
     if (statusFilter !== "all") {
@@ -322,11 +319,7 @@ export function EpisodeRequestsList() {
           </TableHeader>
           <TableBody>
             {filteredEpisodes.map((ep) => {
-              const gameName =
-                (ep.mod_id ? modToGame.get(ep.mod_id) : null) ??
-                ep.mod_name ??
-                ep.env_config_name ??
-                "Coworld";
+              const gameName = episodeGroupName(ep);
               const uniquePlayers = ep.participants.reduce(
                 (acc, p) => {
                   if (
@@ -360,7 +353,7 @@ export function EpisodeRequestsList() {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setSelectedEnv(ep.mod_id ?? ep.env_config_id);
+                        setSelectedEnv(episodeGroupKey(ep));
                       }}
                       className="text-[12px] text-[var(--accent-strong)] hover:underline"
                     >

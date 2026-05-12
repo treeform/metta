@@ -12,11 +12,8 @@ import { EpisodeCard } from "./EpisodeCard";
 function renderEpisodeCard(ep: V2EpisodeRequestRow) {
   const data = {
     schema: null,
-    envConfigs: [],
     policyVersions: [],
     games: [],
-    mods: [],
-    modEnvConfigs: [],
     leagues: [],
     divisions: [],
     submissions: [],

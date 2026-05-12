@@ -6,7 +6,6 @@ import type {
   DivisionPublic,
   GamePublic,
   LeaguePublic,
-  ModPublic,
   CompetitionEventPublic,
 } from "@observatory/lib/api";
 
@@ -19,21 +18,13 @@ type LeagueNode = {
   divisions: DivisionPublic[];
 };
 
-type ModNode = {
-  id: string;
-  name: string;
-  mod: ModPublic | null;
-  leagues: LeagueNode[];
-};
-
 type GameNode = {
   game: GamePublic;
-  mods: ModNode[];
+  leagues: LeagueNode[];
 };
 
 function buildTree(
   games: GamePublic[],
-  mods: ModPublic[],
   leagues: LeaguePublic[],
   divisions: DivisionPublic[],
 ): GameNode[] {
@@ -47,19 +38,11 @@ function buildTree(
     arr.sort((a, b) => a.level - b.level);
   }
 
-  const leaguesByMod = new Map<string, LeaguePublic[]>();
+  const leaguesByGame = new Map<string, LeaguePublic[]>();
   for (const l of leagues) {
-    const key = l.mod?.id ?? `coworld:${l.coworld_name ?? l.id}`;
-    const arr = leaguesByMod.get(key) ?? [];
+    const arr = leaguesByGame.get(l.game.id) ?? [];
     arr.push(l);
-    leaguesByMod.set(key, arr);
-  }
-
-  const modsByGame = new Map<string, ModPublic[]>();
-  for (const m of mods) {
-    const arr = modsByGame.get(m.game.id) ?? [];
-    arr.push(m);
-    modsByGame.set(m.game.id, arr);
+    leaguesByGame.set(l.game.id, arr);
   }
 
   return games
@@ -67,36 +50,13 @@ function buildTree(
     .sort((a, b) => a.name.localeCompare(b.name))
     .map<GameNode>((game) => ({
       game,
-      mods: [
-        ...(modsByGame.get(game.id) ?? []).map<ModNode>((mod) => ({
-          id: mod.id,
-          name: mod.name,
-          mod,
-          leagues: (leaguesByMod.get(mod.id) ?? [])
-            .slice()
-            .sort((a, b) => a.name.localeCompare(b.name))
-            .map<LeagueNode>((league) => ({
-              league,
-              divisions: divisionsByLeague.get(league.id) ?? [],
-            })),
-        })),
-        ...leagues
-          .filter((league) => league.game.id === game.id && league.mod == null)
-          .map<ModNode>((league) => ({
-            id: `coworld:${league.coworld_name ?? league.id}`,
-            name: league.coworld_name ?? league.game.name,
-            mod: null,
-            leagues: [
-              {
-                league,
-                divisions: divisionsByLeague.get(league.id) ?? [],
-              },
-            ],
-          })),
-      ]
+      leagues: (leaguesByGame.get(game.id) ?? [])
         .slice()
         .sort((a, b) => a.name.localeCompare(b.name))
-        .filter((mod) => mod.leagues.length > 0 || mod.mod !== null),
+        .map<LeagueNode>((league) => ({
+          league,
+          divisions: divisionsByLeague.get(league.id) ?? [],
+        })),
     }));
 }
 
@@ -209,17 +169,13 @@ function NewsFeed({
 export function OverviewPage() {
   const { data, setActiveTab, setDetailView } = useV2Explorer();
   const tree = useMemo(
-    () => buildTree(data.games, data.mods, data.leagues, data.divisions),
-    [data.games, data.mods, data.leagues, data.divisions],
+    () => buildTree(data.games, data.leagues, data.divisions),
+    [data.games, data.leagues, data.divisions],
   );
 
-  function goto(detail: {
-    type: "game" | "mod" | "league" | "division";
-    id: string;
-  }) {
+  function goto(detail: { type: "game" | "league" | "division"; id: string }) {
     const tabMap = {
       game: "leagues",
-      mod: "leagues",
       league: "leagues",
       division: "leagues",
     } as const;
@@ -252,65 +208,41 @@ export function OverviewPage() {
                     {g.game.name}
                   </button>
                 </div>
-                {g.mods.map((m) => (
-                  <div key={m.id}>
+                {g.leagues.map((l) => (
+                  <div key={l.league.id}>
                     <div className="pl-5">
                       -{""}
-                      {m.mod ? (
-                        <button
-                          type="button"
-                          onClick={() => goto({ type: "mod", id: m.mod!.id })}
-                          className="link-ink hover:underline"
-                        >
-                          {m.name}
-                        </button>
-                      ) : (
-                        <span>{m.name}</span>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          goto({ type: "league", id: l.league.id })
+                        }
+                        className="link-ink hover:underline"
+                      >
+                        {l.league.name}
+                      </button>
                       {""}
-                      <span className="text-[var(--fg-muted)]">
-                        - {m.mod ? "mod" : "coworld"}
-                      </span>
+                      <span className="text-[var(--fg-muted)]">- league</span>
                     </div>
-                    {m.leagues.map((l) => (
-                      <div key={l.league.id}>
-                        <div className="pl-10">
-                          -{""}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              goto({ type: "league", id: l.league.id })
-                            }
-                            className="link-ink hover:underline"
-                          >
-                            {l.league.name}
-                          </button>
-                          {""}
-                          <span className="text-[var(--fg-muted)]">
-                            - league
+                    {l.divisions.length > 0 ? (
+                      <div className="pl-10">
+                        -{""}
+                        {l.divisions.map((d, i) => (
+                          <span key={d.id}>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                goto({ type: "division", id: d.id })
+                              }
+                              className="link-ink hover:underline"
+                            >
+                              {d.name}
+                            </button>
+                            {i < l.divisions.length - 1 ? " /" : null}
                           </span>
-                        </div>
-                        {l.divisions.length > 0 ? (
-                          <div className="pl-16">
-                            -{""}
-                            {l.divisions.map((d, i) => (
-                              <span key={d.id}>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    goto({ type: "division", id: d.id })
-                                  }
-                                  className="link-ink hover:underline"
-                                >
-                                  {d.name}
-                                </button>
-                                {i < l.divisions.length - 1 ? " /" : null}
-                              </span>
-                            ))}
-                          </div>
-                        ) : null}
+                        ))}
                       </div>
-                    ))}
+                    ) : null}
                   </div>
                 ))}
               </div>

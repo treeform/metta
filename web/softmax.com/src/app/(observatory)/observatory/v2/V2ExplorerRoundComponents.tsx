@@ -234,7 +234,6 @@ export function CreateRoundForm({
 }) {
   const leagues = data?.leagues ?? [];
   const divisions = data?.divisions ?? [];
-  const modEnvConfigs = data?.modEnvConfigs ?? [];
 
   const [roundLeagueId, setRoundLeagueId] = useState(leagueId ?? "");
   const [roundDivisionId, setRoundDivisionId] = useState(divisionId ?? "");
@@ -257,11 +256,6 @@ export function CreateRoundForm({
   const defaultStagesSummary = leagueDefaultStagesSummary(
     selectedLeague ?? null,
   );
-  const selectedModEnvConfigs = selectedLeague
-    ? selectedLeague.mod
-      ? modEnvConfigs.filter((entry) => entry.mod.id === selectedLeague.mod!.id)
-      : []
-    : [];
 
   useEffect(() => {
     if (leagueId) {
@@ -357,13 +351,11 @@ export function CreateRoundForm({
       )}
       <CommissionerHint league={selectedLeague ?? null} />
 
-      <Field label="Mod">
+      <Field label="Coworld">
         <div className="text-[12px] text-[var(--fg-muted)]">
           {selectedLeague
-            ? selectedLeague.mod
-              ? `${selectedLeague.mod.name} (${selectedModEnvConfigs.length} env config${selectedModEnvConfigs.length === 1 ? "" : "s"} registered)`
-              : `Coworld ${selectedLeague.coworld_name ?? selectedLeague.game.name}`
-            : "Select a league to view its mod."}
+            ? (selectedLeague.game.coworld_name ?? selectedLeague.game.name)
+            : "Select a league to view its coworld."}
         </div>
       </Field>
       <Field label="Execution backend">
