@@ -36,7 +36,6 @@ function renderEpisodeCard(ep: V2EpisodeRequestRow, interactive = false) {
     <V2ExplorerProvider
       value={{
         data,
-        deferredLoading: false,
         myOverview,
         selectedPlayer: null,
         selectedPlayerId: null,

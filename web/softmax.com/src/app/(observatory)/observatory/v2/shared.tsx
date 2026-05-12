@@ -96,12 +96,6 @@ export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
   });
 }
 
-export function policyVersionDetailHref(policyVersionId: string): string {
-  return `/observatory/v2#tab=my-players&detail=policy-version:${encodeURIComponent(
-    policyVersionId,
-  )}`;
-}
-
 export function StatusTag({ status }: { status: string }) {
   const colorClass =
     TAG_COLORS[status.toLowerCase()] ??

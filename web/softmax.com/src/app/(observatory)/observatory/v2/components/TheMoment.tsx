@@ -15,15 +15,62 @@ function formatRelativeTime(value: string | null): string {
 
 import { AppContext } from "@observatory-app/AppContext";
 
-import { usePostFeed } from "../hooks/usePosts";
+import { usePosts } from "../hooks/usePosts";
 import { useSocialInteractions } from "../hooks/useSocialInteractions";
 import { useV2Explorer } from "../V2ExplorerContext";
-import {
-  avatarBackgroundForName,
-  avatarImageForName,
-  PlayerAvatar,
-} from "./PlayerAvatar";
-import { Skeleton } from "./primitives";
+
+const DEFAULT_AVATARS = [
+  "/cogames/roles/scout.png",
+  "/cogames/roles/miner.png",
+  "/cogames/roles/aligner.png",
+  "/cogames/roles/scrambler.png",
+  "/cogames/roles/cog.png",
+];
+
+const AVATAR_BG_COLORS = ["#7a9a6b", "#c9a84c", "#5b7fa6", "#9a7b6b"];
+
+function hashName(name: string): number {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) {
+    hash = (hash * 31 + name.charCodeAt(i)) | 0;
+  }
+  return Math.abs(hash);
+}
+
+function Avatar({
+  name,
+  size = 40,
+  variant = "reporter",
+  imageUrl,
+}: {
+  name: string;
+  size?: number;
+  variant?: "reporter" | "user";
+  imageUrl?: string | null;
+}) {
+  const hash = hashName(name);
+  const src = imageUrl ?? DEFAULT_AVATARS[hash % DEFAULT_AVATARS.length];
+  const bg = AVATAR_BG_COLORS[hash % AVATAR_BG_COLORS.length];
+  return (
+    <div
+      style={{
+        width: size,
+        height: size,
+        borderRadius: "50%",
+        background: bg,
+        flexShrink: 0,
+        overflow: "hidden",
+        border: variant === "user" ? "1.5px solid var(--border)" : "none",
+      }}
+    >
+      <img
+        src={src}
+        alt={name}
+        style={{ width: "100%", height: "100%", objectFit: "cover" }}
+      />
+    </div>
+  );
+}
 
 function CompositeAvatar({
   playerName,
@@ -53,8 +100,10 @@ function CompositeAvatar({
   onUserClick?: () => void;
 }) {
   const userSize = Math.round(size * 0.65);
-  const userSrc = userAvatarUrl ?? avatarImageForName(userName ?? "?");
-  const userBg = avatarBackgroundForName(userName ?? "?");
+  const userHash = hashName(userName ?? "?");
+  const userSrc =
+    userAvatarUrl ?? DEFAULT_AVATARS[userHash % DEFAULT_AVATARS.length];
+  const userBg = AVATAR_BG_COLORS[userHash % AVATAR_BG_COLORS.length];
   const peekOffset = Math.round(userSize * 0.45);
   return (
     <div
@@ -138,9 +187,10 @@ function CompositeAvatar({
           }
         }}
       >
-        <PlayerAvatar
+        <Avatar
           name={playerName}
           size={size - 5}
+          variant="reporter"
           imageUrl={playerAvatarUrl}
         />
       </div>
@@ -602,7 +652,7 @@ function CommentInput({
         alignItems: "flex-start",
       }}
     >
-      <PlayerAvatar name={playerName} size={32} />
+      <Avatar name={playerName} size={32} variant="user" />
       <textarea
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
@@ -696,7 +746,7 @@ function ReplyItem({
             alignItems: "flex-start",
           }}
         >
-          <PlayerAvatar name={reply.author_name} size={24} />
+          <Avatar name={reply.author_name} size={24} variant="user" />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: "flex", gap: 6, alignItems: "baseline" }}>
               <span
@@ -814,7 +864,7 @@ function CommentThread({
             alignItems: "flex-start",
           }}
         >
-          <PlayerAvatar name={comment.author_name} size={24} />
+          <Avatar name={comment.author_name} size={24} variant="user" />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: "flex", gap: 6, alignItems: "baseline" }}>
               <span
@@ -1423,48 +1473,8 @@ function FeedPost({ post }: { post: PostPublic }) {
   );
 }
 
-function FeedPostSkeleton() {
-  return (
-    <article
-      className="rounded-2xl border border-[var(--border)]"
-      style={{ padding: "24px 24px 16px" }}
-    >
-      <div className="flex items-start gap-3">
-        <Skeleton h={56} w={56} className="shrink-0 !rounded-full" />
-        <div className="min-w-0 flex-1 pr-10">
-          <div className="flex flex-wrap items-center gap-2">
-            <Skeleton h={14} w={136} />
-            <Skeleton h={14} w={8} className="!rounded-full" />
-            <Skeleton h={14} w={72} />
-          </div>
-          <Skeleton h={14} w="min(100%, 300px)" className="mt-2" />
-          <Skeleton h={14} w="min(100%, 210px)" className="mt-2" />
-          <div className="mt-6 flex gap-3 border-b border-[var(--surface-alt)] pb-2">
-            <Skeleton h={12} w={24} />
-            <Skeleton h={12} w={90} />
-            <Skeleton h={12} w={54} className="ml-auto" />
-          </div>
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="flex items-center gap-3 py-2">
-              <Skeleton h={15} w={24} />
-              <Skeleton h={15} w={160 - i * 12} />
-              <Skeleton h={15} w={48} className="ml-auto" />
-            </div>
-          ))}
-          <div className="mt-4 flex justify-between pt-3">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <Skeleton key={i} h={20} w={20} className="!rounded-full" />
-            ))}
-          </div>
-        </div>
-      </div>
-    </article>
-  );
-}
-
 export function TheMoment() {
-  const { posts, loading, loadingMore, hasMore, error, loadMore } =
-    usePostFeed(4);
+  const { data: posts, loading } = usePosts();
 
   return (
     <section>
@@ -1479,9 +1489,8 @@ export function TheMoment() {
         <h2
           style={{
             fontFamily: "var(--font-serif)",
-            fontSize: 42,
-            fontWeight: 600,
-            lineHeight: 1.1,
+            fontSize: 32,
+            lineHeight: 1,
             color: "var(--ink)",
           }}
         >
@@ -1504,26 +1513,19 @@ export function TheMoment() {
       </div>
 
       {loading ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-          <FeedPostSkeleton />
-          <FeedPostSkeleton />
-        </div>
-      ) : error && posts.length === 0 ? (
         <div
           style={{
             padding: 20,
             textAlign: "center",
-            color: "var(--err)",
+            color: "var(--fg-muted)",
             fontFamily: "var(--font-serif)",
             fontSize: 13,
             fontStyle: "italic",
-            border: "1px dashed var(--border)",
-            borderRadius: 6,
           }}
         >
-          {error.message}
+          Loading…
         </div>
-      ) : posts.length === 0 ? (
+      ) : !posts || posts.length === 0 ? (
         <div
           style={{
             padding: 20,
@@ -1543,21 +1545,6 @@ export function TheMoment() {
           {posts.map((post) => (
             <FeedPost key={post.id} post={post} />
           ))}
-          {error ? (
-            <div className="text-center text-[12px] text-[var(--err)]">
-              {error.message}
-            </div>
-          ) : null}
-          {hasMore ? (
-            <button
-              type="button"
-              onClick={() => void loadMore()}
-              disabled={loadingMore}
-              className="self-center rounded-[3px] border border-[var(--border)] px-4 py-2 text-[12px] font-semibold text-[var(--accent-strong)] hover:bg-[var(--surface-alt)] disabled:opacity-50"
-            >
-              {loadingMore ? "Loading..." : "Show more"}
-            </button>
-          ) : null}
         </div>
       )}
     </section>

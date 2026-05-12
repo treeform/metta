@@ -9,7 +9,7 @@ import type {
   CompetitionEventPublic,
 } from "@observatory/lib/api";
 
-import { Eyebrow, SkeletonRows } from "./components/primitives";
+import { Eyebrow } from "./components/primitives";
 import { formatCompetitionEventSummary, formatDate } from "./shared";
 import { useV2Explorer } from "./V2ExplorerContext";
 
@@ -82,11 +82,9 @@ function shiftLabel(shift: RankingShift): string {
 
 function NewsFeed({
   events,
-  loading,
   onOpenRound,
 }: {
   events: CompetitionEventPublic[];
-  loading?: boolean;
   onOpenRound: (roundId: string) => void;
 }) {
   return (
@@ -98,9 +96,7 @@ function NewsFeed({
         </span>
       </div>
       <div className="mt-4 divide-y divide-[var(--border)]">
-        {loading && events.length === 0 ? (
-          <SkeletonRows count={5} />
-        ) : events.length === 0 ? (
+        {events.length === 0 ? (
           <div className="py-8 text-center text-[13px] text-[var(--text-muted)] italic">
             No events yet.
           </div>
@@ -171,8 +167,7 @@ function NewsFeed({
 }
 
 export function OverviewPage() {
-  const { data, deferredLoading, setActiveTab, setDetailView } =
-    useV2Explorer();
+  const { data, setActiveTab, setDetailView } = useV2Explorer();
   const tree = useMemo(
     () => buildTree(data.games, data.leagues, data.divisions),
     [data.games, data.leagues, data.divisions],
@@ -257,7 +252,6 @@ export function OverviewPage() {
       </div>
       <NewsFeed
         events={data.events}
-        loading={deferredLoading}
         onOpenRound={(id) => {
           setActiveTab("rounds");
           setDetailView({ type: "round", id });

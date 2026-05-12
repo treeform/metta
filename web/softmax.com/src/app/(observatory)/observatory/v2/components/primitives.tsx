@@ -6,9 +6,9 @@ import type { ReactNode, MouseEventHandler } from "react";
 export type NavIconName =
   | "you"
   | "overview"
-  | "events"
   | "worlds"
   | "games"
+  | "mods"
   | "leagues"
   | "divisions"
   | "rounds"
@@ -30,12 +30,6 @@ const NAV_ICON_PATHS: Record<NavIconName, ReactNode> = {
       <rect x="9.5" y="9.5" width="4" height="4" rx="0.5" />
     </>
   ),
-  events: (
-    <>
-      <path d="M3 2.5h10v11H3z" />
-      <path d="M5 5h6M5 7.5h6M5 10h3.5" />
-    </>
-  ),
   worlds: (
     <>
       <circle cx="8" cy="8" r="5.5" />
@@ -48,6 +42,7 @@ const NAV_ICON_PATHS: Record<NavIconName, ReactNode> = {
       <path d="M8 2v12 M2.5 5l11 6 M13.5 5l-11 6" strokeWidth="1" />
     </>
   ),
+  mods: <path d="M8 2l5 3v6l-5 3-5-3V5z" />,
   leagues: (
     <>
       <path d="M4 3h8l-.5 3.5a3.5 3.5 0 01-7 0z" />
@@ -361,14 +356,14 @@ export function PageTitle({
   right?: ReactNode;
 }) {
   return (
-    <div className="flex items-end justify-between gap-4 border-b border-[var(--border)] pb-5">
+    <div className="flex items-end justify-between gap-4 border-b border-[var(--border)] pb-3">
       <div>
         {eyebrow ? <Eyebrow>{eyebrow}</Eyebrow> : null}
-        <h1 className="mt-1 text-[42px] leading-tight font-[var(--font-serif)] font-semibold text-[var(--ink)]">
+        <h1 className="mt-1 text-[32px] leading-none font-[var(--font-serif)] text-[var(--ink)]">
           {title}
         </h1>
         {subtitle ? (
-          <p className="mt-0.5 max-w-[820px] text-[13px] text-[var(--text-muted)] italic">
+          <p className="mt-1.5 max-w-[720px] text-[13px] text-[var(--text-muted)] italic">
             {subtitle}
           </p>
         ) : null}

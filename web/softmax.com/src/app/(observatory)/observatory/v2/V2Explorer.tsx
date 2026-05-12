@@ -1,29 +1,11 @@
 "use client";
 
 import clsx from "clsx";
-import type { CSSProperties, ReactElement, ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { use, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 
 import type { PlayerResponse } from "@observatory/lib/api";
-import {
-  adminUsersRoute,
-  bardoRoute,
-  bedrockUsageRoute,
-  chatpropRoute,
-  credentialsRoute,
-  diagnoseRoute,
-  episodeJobsRoute,
-  leaderboardRoute,
-  myDashboardRoute,
-  myPoliciesRoute,
-  pantheonRoute,
-  policiesRoute,
-  profileRoute,
-  smartPlugsRoute,
-  sqlQueryRoute,
-  trainBoardRoute,
-  universeRoute,
-} from "@observatory/lib/routes";
 import { AppContext } from "@observatory-app/AppContext";
 
 import { PlayerSelector } from "./components/PlayerSelector";
@@ -34,7 +16,6 @@ import { EpisodeRequestDetail } from "./details/EpisodeRequestDetail";
 import { GameDetail } from "./details/GameDetail";
 import { LeagueDetail } from "./details/LeagueDetail";
 import { PlayerDetail, resolvePlayerName } from "./details/PlayerDetail";
-import { PolicyVersionDetail } from "./details/PolicyVersionDetail";
 import { PoolDetail } from "./details/PoolDetail";
 import { RoundDetail } from "./details/RoundDetail";
 import { useExpandableRows } from "./hooks/useExpandableRows";
@@ -44,8 +25,6 @@ import { DivisionMembersList } from "./lists/DivisionMembersList";
 import { DivisionsList } from "./lists/DivisionsList";
 import { EpisodeRequestsList } from "./lists/EpisodeRequestsList";
 import { LeaguesList } from "./lists/LeaguesList";
-import { MyPlayersTab } from "./lists/MyPlayersTab";
-import { MyWorldsTab } from "./lists/MyWorldsTab";
 import { RoundsList } from "./lists/RoundsList";
 import { SubmissionsList } from "./lists/SubmissionsList";
 import { UploadsTab } from "./lists/UploadsTab";
@@ -57,18 +36,15 @@ import {
   V2ExplorerContextValue,
   V2ExplorerProvider,
 } from "./V2ExplorerContext";
-import {
-  EMPTY_EXPLORER_DATA,
-  type DataGroup,
-  useV2ExplorerData,
-} from "./useV2ExplorerData";
+import { type DataGroup, useV2ExplorerData } from "./useV2ExplorerData";
 import { useV2ExplorerHashState } from "./useV2ExplorerHashState";
 import { findGameOfWeekLeague, GAME_OF_WEEK_LABEL } from "./gameOfWeek";
 import "./v2.css";
 
+const SELECTED_PLAYER_STORAGE_KEY = "observatory:v2:selected-player-id";
+const PLAYER_SELECTOR_PORTAL_ID = "observatory-v2-player-selector-slot";
 const EMPTY_PLAYERS: PlayerResponse[] = [];
 const PUBLIC_DEFAULT_TAB: TabKey = "you";
-const SELECTED_PLAYER_STORAGE_KEY = "observatory:v2:selected-player-id";
 
 const COUNT_KEY_GROUPS: Partial<Record<keyof V2ExplorerData, DataGroup>> = {
   leagues: "core",
@@ -78,32 +54,6 @@ const COUNT_KEY_GROUPS: Partial<Record<keyof V2ExplorerData, DataGroup>> = {
   rounds: "rounds",
   episodeRequests: "episodes",
 };
-
-const ADMIN_NAV_LINKS = [
-  { label: "All Policies", href: policiesRoute() },
-  { label: "Episode Jobs", href: episodeJobsRoute() },
-  { label: "SQL Query", href: sqlQueryRoute() },
-  { label: "Smart Plugs", href: smartPlugsRoute() },
-  { label: "Bedrock Usage", href: bedrockUsageRoute() },
-];
-
-const ACCOUNT_NAV_LINKS = [
-  { label: "User Page", href: myDashboardRoute() },
-  { label: "Account Settings", href: "/observatory/account" },
-  { label: "Credentials", href: credentialsRoute() },
-  { label: "My Policies", href: myPoliciesRoute() },
-];
-
-const EXPERIMENTAL_NAV_LINKS = [
-  { label: "Bardo", href: bardoRoute() },
-  { label: "Chatprop", href: chatpropRoute() },
-  { label: "Diagnose", href: diagnoseRoute() },
-  { label: "Leaderboard", href: leaderboardRoute() },
-  { label: "Pantheon", href: pantheonRoute() },
-  { label: "Profile", href: profileRoute() },
-  { label: "Train Board", href: trainBoardRoute() },
-  { label: "Universe", href: universeRoute() },
-];
 
 type TabConfig = {
   key: TabKey;
@@ -118,23 +68,14 @@ type TabConfig = {
   subtitle: (data: V2ExplorerData | null) => string;
 };
 
-function SkeletonBlock({
-  className = "",
-  style,
-}: {
-  className?: string;
-  style?: CSSProperties;
-}): ReactElement {
+function LoadingSkeleton() {
   const pulse = "animate-pulse rounded bg-[var(--surface-alt)]";
-  return <div className={clsx(pulse, className)} style={style} />;
-}
-
-function RecentEventsSkeleton() {
   return (
     <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-10 px-4 pt-0 pb-8 md:grid-cols-[minmax(0,1fr)_340px] md:px-8 xl:grid-cols-[minmax(0,1fr)_380px]">
+      {/* Left: The Column feed */}
       <div className="max-w-[580px] min-w-0">
-        <SkeletonBlock className="mb-1 h-9 w-56" />
-        <SkeletonBlock className="mb-6 h-4 w-24" />
+        <div className={`${pulse} mb-1 h-9 w-56`} />
+        <div className={`${pulse} mb-6 h-4 w-24`} />
         <div className="flex flex-col gap-6">
           {Array.from({ length: 2 }).map((_, cardIdx) => (
             <div
@@ -143,35 +84,35 @@ function RecentEventsSkeleton() {
               style={{ padding: "24px 40px 16px 24px" }}
             >
               <div className="flex items-start gap-3">
-                <SkeletonBlock className="h-10 w-10 shrink-0 !rounded-full" />
+                <div className={`${pulse} h-10 w-10 shrink-0 !rounded-full`} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <SkeletonBlock className="h-4 w-32" />
-                    <SkeletonBlock className="h-3 w-16" />
-                    <SkeletonBlock className="h-3 w-12" />
+                    <div className={`${pulse} h-4 w-32`} />
+                    <div className={`${pulse} h-3 w-16`} />
+                    <div className={`${pulse} h-3 w-12`} />
                   </div>
-                  <SkeletonBlock className="mt-1 h-4 w-64" />
-                  <SkeletonBlock className="mt-1 h-4 w-40" />
+                  <div className={`${pulse} mt-1 h-4 w-64`} />
+                  <div className={`${pulse} mt-1 h-4 w-40`} />
                   <div className="mt-6 flex gap-3 border-b border-[var(--surface-alt)] pb-2">
-                    <SkeletonBlock className="h-3 w-6" />
-                    <SkeletonBlock className="h-3 w-16" />
-                    <SkeletonBlock className="ml-auto h-3 w-12" />
+                    <div className={`${pulse} h-3 w-6`} />
+                    <div className={`${pulse} h-3 w-16`} />
+                    <div className={`${pulse} ml-auto h-3 w-12`} />
                   </div>
                   {Array.from({ length: cardIdx === 0 ? 6 : 4 }).map((_, i) => (
                     <div key={i} className="flex items-center gap-3 py-2">
-                      <SkeletonBlock className="h-4 w-6" />
-                      <SkeletonBlock
-                        className="h-4"
+                      <div className={`${pulse} h-4 w-6`} />
+                      <div
+                        className={`${pulse} h-4`}
                         style={{ width: `${160 - i * 12}px` }}
                       />
-                      <SkeletonBlock className="ml-auto h-4 w-12" />
+                      <div className={`${pulse} ml-auto h-4 w-12`} />
                     </div>
                   ))}
                   <div className="mt-4 flex justify-between pt-3">
                     {Array.from({ length: 5 }).map((_, i) => (
-                      <SkeletonBlock
+                      <div
                         key={i}
-                        className="h-5 w-5 !rounded-full"
+                        className={`${pulse} h-5 w-5 !rounded-full`}
                       />
                     ))}
                   </div>
@@ -181,9 +122,10 @@ function RecentEventsSkeleton() {
           ))}
         </div>
       </div>
+      {/* Right: Your Standings */}
       <div className="min-h-[calc(100dvh-2.75rem-1px-4rem)] min-w-0 pl-6">
         <div className="mb-6">
-          <SkeletonBlock className="h-4 w-28" />
+          <div className={`${pulse} h-4 w-28`} />
         </div>
         <div className="flex flex-col gap-6">
           {Array.from({ length: 2 }).map((_, i) => (
@@ -191,244 +133,58 @@ function RecentEventsSkeleton() {
               key={i}
               className="border-l-2 border-[var(--surface-alt)] p-3 pl-4"
             >
-              <SkeletonBlock className="mb-2 h-3 w-40" />
+              <div className={`${pulse} mb-2 h-3 w-40`} />
               <div className="flex items-baseline justify-between">
-                <SkeletonBlock className="h-5 w-24" />
-                <SkeletonBlock className="h-6 w-14" />
+                <div className={`${pulse} h-5 w-24`} />
+                <div className={`${pulse} h-6 w-14`} />
               </div>
-              <SkeletonBlock className="mt-2 h-3 w-32" />
-              <SkeletonBlock className="mt-2 h-5 w-16 !rounded-sm" />
+              <div className={`${pulse} mt-2 h-3 w-32`} />
+              <div className={`${pulse} mt-2 h-5 w-16 !rounded-sm`} />
             </div>
           ))}
         </div>
       </div>
     </div>
   );
-}
-
-function PlayerLibrarySkeleton() {
-  return (
-    <div className="space-y-8">
-      <div className="max-w-[820px]">
-        <SkeletonBlock className="h-10 w-56" />
-        <SkeletonBlock className="mt-2 h-4 w-[420px] max-w-full" />
-      </div>
-      {Array.from({ length: 2 }).map((_, section) => (
-        <section
-          key={section}
-          className="border-t border-[var(--border-strong)] pt-5"
-        >
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex min-w-0 items-start gap-3">
-              <SkeletonBlock className="h-12 w-12 !rounded-full" />
-              <div>
-                <SkeletonBlock className="h-8 w-44" />
-                <div className="mt-2 flex gap-3">
-                  <SkeletonBlock className="h-3 w-32" />
-                  <SkeletonBlock className="h-3 w-24" />
-                  <SkeletonBlock className="h-3 w-28" />
-                </div>
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <SkeletonBlock className="h-8 w-24 !rounded-sm" />
-              <SkeletonBlock className="h-8 w-24 !rounded-sm" />
-              <SkeletonBlock className="h-8 w-24 !rounded-sm" />
-            </div>
-          </div>
-          <div className="mt-5 min-w-[720px] space-y-3 overflow-hidden">
-            <SkeletonBlock className="h-4 w-full" />
-            {Array.from({ length: 4 }).map((_, row) => (
-              <div
-                key={row}
-                className="grid grid-cols-[1.4fr_92px_132px_150px_1fr_130px] gap-3 border-b border-[rgba(0,0,0,0.06)] py-3"
-              >
-                <SkeletonBlock className="h-5 w-40" />
-                <SkeletonBlock className="h-5 w-16" />
-                <SkeletonBlock className="h-5 w-20" />
-                <SkeletonBlock className="h-5 w-28" />
-                <SkeletonBlock className="h-5 w-36" />
-                <SkeletonBlock className="h-5 w-24" />
-              </div>
-            ))}
-          </div>
-        </section>
-      ))}
-    </div>
-  );
-}
-
-function LeaguePlaySkeleton() {
-  return (
-    <div className="max-w-[640px] space-y-6">
-      <div className="flex flex-wrap gap-2 border-b border-[var(--border)] pb-3">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <SkeletonBlock key={i} className="h-7 w-28 !rounded-sm" />
-        ))}
-      </div>
-      {Array.from({ length: 3 }).map((_, i) => (
-        <div
-          key={i}
-          className="border-l-2 border-[var(--surface-alt)] py-3 pl-5"
-        >
-          <SkeletonBlock className="h-7 w-52" />
-          <SkeletonBlock className="mt-2 h-4 w-[480px] max-w-full" />
-          <div className="mt-5 space-y-3">
-            <SkeletonBlock className="h-4 w-40" />
-            <SkeletonBlock className="h-4 w-56" />
-            <SkeletonBlock className="h-4 w-48" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function WorldsSkeleton() {
-  return (
-    <div className="card max-w-[900px] p-4">
-      <SkeletonBlock className="mb-4 h-4 w-28" />
-      <div className="space-y-3">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <div
-            key={i}
-            className="grid grid-cols-[minmax(0,1fr)_80px_80px_80px_120px] gap-4 border-b border-[var(--border)] pb-3 last:border-0"
-          >
-            <div>
-              <SkeletonBlock className="h-5 w-48" />
-              <SkeletonBlock className="mt-2 h-3 w-72 max-w-full" />
-            </div>
-            <SkeletonBlock className="h-4 w-10" />
-            <SkeletonBlock className="h-4 w-10" />
-            <SkeletonBlock className="h-4 w-14" />
-            <SkeletonBlock className="h-4 w-24" />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function FreePlaySkeleton() {
-  return (
-    <div className="space-y-5">
-      <SkeletonBlock className="h-10 w-32 !rounded-sm" />
-      <div className="grid gap-2 md:grid-cols-3">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="card p-3">
-            <SkeletonBlock className="h-4 w-36" />
-            <div className="mt-3 flex gap-3">
-              <SkeletonBlock className="h-3 w-14" />
-              <SkeletonBlock className="h-3 w-14" />
-              <SkeletonBlock className="h-3 w-14" />
-            </div>
-          </div>
-        ))}
-      </div>
-      <SkeletonBlock className="h-9 w-full" />
-      <div className="card p-4">
-        <div className="grid grid-cols-[90px_1fr_80px_1.2fr_120px] gap-4 border-b border-[var(--border)] pb-2">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <SkeletonBlock key={i} className="h-3 w-20" />
-          ))}
-        </div>
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div
-            key={i}
-            className="grid grid-cols-[90px_1fr_80px_1.2fr_120px] gap-4 border-b border-[var(--border)] py-3 last:border-0"
-          >
-            <SkeletonBlock className="h-5 w-20" />
-            <SkeletonBlock className="h-5 w-32" />
-            <SkeletonBlock className="h-5 w-12" />
-            <SkeletonBlock className="h-5 w-44" />
-            <SkeletonBlock className="h-5 w-24" />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function DetailSkeleton() {
-  return (
-    <div className="space-y-6">
-      <div>
-        <SkeletonBlock className="h-4 w-64" />
-        <SkeletonBlock className="mt-8 h-11 w-72" />
-        <SkeletonBlock className="mt-2 h-4 w-96 max-w-full" />
-      </div>
-      <div className="grid gap-3 border-y border-[var(--border)] py-3 md:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i}>
-            <SkeletonBlock className="h-3 w-20" />
-            <SkeletonBlock className="mt-2 h-5 w-28" />
-          </div>
-        ))}
-      </div>
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-3">
-          <SkeletonBlock className="h-6 w-32" />
-          {Array.from({ length: 8 }).map((_, i) => (
-            <SkeletonBlock key={i} className="h-8 w-full" />
-          ))}
-        </div>
-        <div className="space-y-3 border-l border-[var(--border)] pl-5">
-          <SkeletonBlock className="h-6 w-24" />
-          {Array.from({ length: 6 }).map((_, i) => (
-            <SkeletonBlock key={i} className="h-12 w-full" />
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function V2LoadingSkeleton({
-  tabKey,
-  detailType,
-}: {
-  tabKey: TabKey;
-  detailType: DetailView["type"] | null;
-}) {
-  if (detailType) return <DetailSkeleton />;
-  if (tabKey === "you") return <RecentEventsSkeleton />;
-  if (tabKey === "my-players") return <PlayerLibrarySkeleton />;
-  if (tabKey === "my-worlds") return <WorldsSkeleton />;
-  if (tabKey === "leagues") return <LeaguePlaySkeleton />;
-  if (tabKey === "episode-requests") return <FreePlaySkeleton />;
-  return <WorldsSkeleton />;
 }
 
 function RelationshipMapTab() {
-  const { data, deferredLoading } = useV2Explorer();
-  if (deferredLoading && !data.schema) {
-    return <WorldsSkeleton />;
-  }
+  const { data } = useV2Explorer();
   return <RelationshipMap schema={data.schema} />;
 }
 
 const PUBLIC_DEFAULT_TAB_CONFIG: TabConfig = {
   key: PUBLIC_DEFAULT_TAB,
-  label: "Recent Events",
-  icon: "events",
+  label: "You",
+  icon: "you",
   inNav: true,
   navPosition: "top",
   component: YouTab,
-  subtitle: () => "Latest league outcomes and Observatory activity",
+  subtitle: () => "Your players, policies, submissions, and activity",
 };
 
 const TABS: TabConfig[] = [
   PUBLIC_DEFAULT_TAB_CONFIG,
   {
+    key: "overview",
+    label: "Overview",
+    icon: "overview",
+    inNav: true,
+    navPosition: "bottom",
+    teamOnly: true,
+    component: OverviewPage,
+    subtitle: () => "How games, mods, leagues, and divisions relate.",
+  },
+  {
     key: "leagues",
-    label: "League Play",
-    titleLabel: "League Play",
+    label: "Leagues",
     icon: "leagues",
+    countKey: "leagues",
     inNav: true,
     navPosition: "top",
     component: LeaguesList,
     subtitle: () =>
-      "Structured competition across games, divisions, standings, and rounds.",
+      "Competitions grouped by game. Each league has divisions and rounds.",
   },
   {
     key: "divisions",
@@ -454,52 +210,24 @@ const TABS: TabConfig[] = [
   },
   {
     key: "episode-requests",
-    label: "Free Play",
-    titleLabel: "Free Play",
+    label: "XP Requests",
+    titleLabel: "XP Requests",
     icon: "xp",
+    countKey: "episodeRequests",
     inNav: true,
     navPosition: "top",
     component: EpisodeRequestsList,
-    subtitle: () => "Generate experience for policies outside league play.",
-  },
-  {
-    key: "my-players",
-    label: "My Players",
-    icon: "you",
-    inNav: true,
-    navPosition: "top",
-    component: MyPlayersTab,
-    subtitle: () =>
-      "Your player library: avatars, champion policies, League Play status, and Free Play experience.",
-  },
-  {
-    key: "my-worlds",
-    label: "My Worlds",
-    titleLabel: "My Worlds",
-    icon: "worlds",
-    inNav: true,
-    navPosition: "top",
-    component: MyWorldsTab,
-    subtitle: () => "Coworlds uploaded from the CLI",
+    subtitle: () => "",
   },
   {
     key: "uploads",
     label: "Uploads",
     titleLabel: "Uploads",
     icon: "worlds",
-    inNav: false,
-    component: UploadsTab,
-    subtitle: () => "Images, worlds, and policies uploaded from the CLI",
-  },
-  {
-    key: "overview",
-    label: "Overview",
-    icon: "overview",
     inNav: true,
-    navPosition: "bottom",
-    teamOnly: true,
-    component: OverviewPage,
-    subtitle: () => "How games, leagues, and divisions relate.",
+    navPosition: "top",
+    component: UploadsTab,
+    subtitle: () => "Images, coworlds, and policies uploaded from the CLI",
   },
   {
     key: "relationship-map",
@@ -513,19 +241,18 @@ const TABS: TabConfig[] = [
   },
   {
     key: "submissions",
-    label: "My Submissions",
+    label: "Submissions",
     teamOnly: true,
     component: SubmissionsList,
-    subtitle: (d) =>
-      `${d?.submissions.length ?? 0} selected-player submissions`,
+    subtitle: (d) => `${d?.submissions.length ?? 0} submissions`,
   },
   {
     key: "league-policy-memberships",
-    label: "My Division Members",
+    label: "Division Members",
     teamOnly: true,
     component: DivisionMembersList,
     subtitle: (d) =>
-      `${d?.leaguePolicyMemberships.length ?? 0} selected-player league memberships`,
+      `${d?.leaguePolicyMemberships.length ?? 0} league policy memberships`,
   },
 ];
 
@@ -580,21 +307,13 @@ const DETAILS: DetailConfig[] = [
   },
   {
     type: "coworld",
-    tab: "my-worlds",
+    tab: "uploads",
     component: (id) => <CoworldDetail coworldId={id} />,
     title: () => "World",
   },
   {
-    type: "policy-version",
-    tab: "my-players",
-    component: (id) => <PolicyVersionDetail policyVersionId={id} />,
-    title: (id, d) =>
-      d?.policyVersions.find((pv) => pv.policy_version_id === id)
-        ?.policy_name ?? "Policy",
-  },
-  {
     type: "player",
-    tab: "my-players",
+    tab: "you",
     component: (id) => <PlayerDetail playerId={id} />,
     title: (id, d) => resolvePlayerName(d, id) ?? "Player",
   },
@@ -607,7 +326,7 @@ const DETAILS_BY_TYPE: Record<DetailView["type"], DetailConfig> =
   );
 
 export function V2Explorer() {
-  const { isSoftmaxAdmin, isSoftmaxTeamMember } = use(AppContext);
+  const { isSoftmaxTeamMember } = use(AppContext);
   const {
     activeTab,
     setActiveTab,
@@ -616,7 +335,6 @@ export function V2Explorer() {
     gameOfWeekRequested,
     setGameOfWeekRequested,
   } = useV2ExplorerHashState();
-  const isPublicCoworldDetail = detailView?.type === "coworld";
   const requestedTabConfig = TABS_BY_KEY[activeTab];
   const requestedTabAllowed =
     !!requestedTabConfig &&
@@ -630,7 +348,6 @@ export function V2Explorer() {
   const {
     data,
     loading,
-    deferredLoading,
     refreshing,
     error,
     refreshData,
@@ -641,9 +358,8 @@ export function V2Explorer() {
   } = useV2ExplorerData({
     activeTab: effectiveTab,
     detailType: detailView?.type ?? null,
-    skip: isPublicCoworldDetail,
   });
-  const myState = useMyOverview({ skip: isPublicCoworldDetail });
+  const myState = useMyOverview();
   const {
     expandedIds: expandedRoundIds,
     setExpandedIds: setExpandedRoundIds,
@@ -654,18 +370,12 @@ export function V2Explorer() {
       ? null
       : window.localStorage.getItem(SELECTED_PLAYER_STORAGE_KEY),
   );
-
+  const [playerSelectorPortalTarget, setPlayerSelectorPortalTarget] =
+    useState<HTMLElement | null>(null);
   const players = myState.data?.players ?? EMPTY_PLAYERS;
-  const preferredPlayerId = useMemo(
-    () => (players.find((p) => p.is_default) ?? players[0] ?? null)?.id ?? null,
-    [players],
-  );
   const selectedPlayer = useMemo(
-    () =>
-      players.find((p) => p.id === selectedPlayerId) ??
-      players.find((p) => p.id === preferredPlayerId) ??
-      null,
-    [players, preferredPlayerId, selectedPlayerId],
+    () => players.find((p) => p.id === selectedPlayerId) ?? null,
+    [players, selectedPlayerId],
   );
   const gameOfWeekLeague = useMemo(
     () => (data ? findGameOfWeekLeague(data.leagues) : null),
@@ -680,12 +390,12 @@ export function V2Explorer() {
       setSelectedPlayerId(null);
       return;
     }
-    setSelectedPlayerId((current) =>
-      current && players.some((player) => player.id === current)
-        ? current
-        : preferredPlayerId,
-    );
-  }, [myState.data, players, preferredPlayerId]);
+    if (selectedPlayerId && players.some((p) => p.id === selectedPlayerId)) {
+      return;
+    }
+    const preferred = players.find((p) => p.is_default) ?? players[0];
+    setSelectedPlayerId(preferred.id);
+  }, [myState.data, players, selectedPlayerId]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -698,6 +408,12 @@ export function V2Explorer() {
       window.localStorage.removeItem(SELECTED_PLAYER_STORAGE_KEY);
     }
   }, [selectedPlayerId]);
+
+  useEffect(() => {
+    setPlayerSelectorPortalTarget(
+      document.getElementById(PLAYER_SELECTOR_PORTAL_ID),
+    );
+  }, []);
 
   useEffect(() => {
     if (requestedTabAllowed) return;
@@ -732,36 +448,8 @@ export function V2Explorer() {
   }
 
   function renderMain() {
-    if (isPublicCoworldDetail) {
-      const contextValue: V2ExplorerContextValue = {
-        data: data ?? EMPTY_EXPLORER_DATA,
-        deferredLoading,
-        myOverview: myState,
-        selectedPlayer,
-        selectedPlayerId,
-        setSelectedPlayerId,
-        refreshData,
-        setActiveTab,
-        setDetailView,
-        expandedRoundIds,
-        setExpandedRoundIds,
-        roundsHasMore,
-        loadingMoreRounds,
-        loadMoreRounds,
-      };
-      return (
-        <V2ExplorerProvider value={contextValue}>
-          <CoworldDetail coworldId={detailView.id} />
-        </V2ExplorerProvider>
-      );
-    }
     if (loading) {
-      return (
-        <V2LoadingSkeleton
-          tabKey={effectiveTab}
-          detailType={detailView?.type ?? null}
-        />
-      );
+      return <LoadingSkeleton />;
     }
     if (!data) {
       return (
@@ -773,7 +461,6 @@ export function V2Explorer() {
 
     const contextValue: V2ExplorerContextValue = {
       data,
-      deferredLoading,
       myOverview: myState,
       selectedPlayer,
       selectedPlayerId,
@@ -856,7 +543,7 @@ export function V2Explorer() {
 
   function renderPageHeader(): ReactNode {
     if (detail) return null;
-    if (effectiveTab === "you" || effectiveTab === "my-players") return null;
+    if (effectiveTab === "you") return null;
     return (
       <PageTitle
         title={activeTabConfig.titleLabel ?? activeTabConfig.label}
@@ -954,174 +641,25 @@ export function V2Explorer() {
     );
   }
 
-  function renderAdminLinks(): ReactNode {
-    const links = isSoftmaxAdmin
-      ? [...ADMIN_NAV_LINKS, { label: "Users", href: adminUsersRoute() }]
-      : ADMIN_NAV_LINKS;
-
-    return (
-      <>
-        {links.map((link) => (
-          <a
-            key={link.href}
-            href={link.href}
-            className="block rounded-[3px] px-3 py-1.5 text-[11.5px] text-[var(--fg-muted)] hover:bg-[var(--surface-alt)] hover:text-[var(--fg)]"
-          >
-            {link.label}
-          </a>
-        ))}
-        <details className="group">
-          <summary className="cursor-pointer rounded-[3px] px-3 py-1.5 text-[11.5px] text-[var(--fg-muted)] hover:bg-[var(--surface-alt)] hover:text-[var(--fg)]">
-            Experimental
-          </summary>
-          <div className="mt-1 space-y-0.5 pl-2">
-            {EXPERIMENTAL_NAV_LINKS.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                className="block rounded-[3px] px-3 py-1.5 text-[11.5px] text-[var(--fg-muted)] hover:bg-[var(--surface-alt)] hover:text-[var(--fg)]"
-              >
-                {link.label}
-              </a>
-            ))}
-          </div>
-        </details>
-      </>
-    );
-  }
-
-  function renderAccountLinks(): ReactNode {
-    return ACCOUNT_NAV_LINKS.map((link) => (
-      <a
-        key={link.href}
-        href={link.href}
-        className="block rounded-[3px] px-3 py-1.5 text-[11.5px] text-[var(--fg-muted)] hover:bg-[var(--surface-alt)] hover:text-[var(--fg)]"
-      >
-        {link.label}
-      </a>
-    ));
-  }
-
-  function renderMobileNav(): ReactNode {
-    const visibleTabs = TABS.filter(
-      (tab) =>
-        tab.inNav &&
-        tab.navPosition === "top" &&
-        (isSoftmaxTeamMember || !tab.teamOnly),
-    );
-
-    return (
-      <div className="sticky top-0 z-20 border-b border-[var(--border)] bg-[var(--surface)] md:hidden">
-        <div className="flex items-center justify-between gap-3 px-4 py-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <a
-              href="/observatory/v2"
-              className="flex min-w-0 items-center gap-2 no-underline"
-            >
-              <img
-                src="/Assets/Softmax brand mark.svg"
-                alt=""
-                aria-hidden="true"
-                className="h-6 w-auto shrink-0"
-              />
-              <img
-                src="/Assets/softmax_wordmark.png"
-                alt="Softmax"
-                className="h-4 w-auto shrink-0 dark:[filter:brightness(0)_invert(1)]"
-              />
-            </a>
-          </div>
-          {!isPublicCoworldDetail ? (
-            <div className="w-[min(48vw,220px)]">{renderPlayerControl()}</div>
-          ) : null}
-        </div>
-        <div className="flex gap-1 overflow-x-auto px-2 pb-2">
-          {visibleTabs.map((tab) => {
-            const active = effectiveTab === tab.key;
-            const badge = navBadge(tab.countKey);
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => {
-                  setActiveTab(tab.key);
-                  setDetailView(null);
-                  resetExpandedRounds();
-                }}
-                className={clsx(
-                  "flex shrink-0 items-center gap-1.5 rounded-[3px] px-2.5 py-1.5 text-[12px]",
-                  active
-                    ? "bg-[var(--surface-alt)] font-semibold text-[var(--fg)]"
-                    : "text-[var(--fg-muted)]",
-                )}
-              >
-                {tab.icon ? <NavIcon name={tab.icon} /> : null}
-                <span>{tab.label}</span>
-                {badge !== null ? (
-                  <span className="text-[10px] text-[var(--fg-subtle)] tabular-nums">
-                    {badge}
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
-          {ACCOUNT_NAV_LINKS.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="flex shrink-0 items-center rounded-[3px] px-2.5 py-1.5 text-[12px] text-[var(--fg-muted)] no-underline"
-            >
-              {link.label === "Account Settings" ? "Settings" : link.label}
-            </a>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="observatory-v2 flex h-[100dvh] bg-[var(--bg)] text-[var(--fg)]">
+    <div className="observatory-v2 flex h-[calc(100dvh-2.75rem-1px)] bg-[var(--bg)] text-[var(--fg)]">
+      {playerSelectorPortalTarget
+        ? createPortal(
+            <div className="observatory-v2">{renderPlayerControl()}</div>,
+            playerSelectorPortalTarget,
+          )
+        : null}
       <aside className="hidden w-[208px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)] md:flex">
-        <div className="border-b border-[var(--border)] px-3 py-3">
-          <a
-            href="/observatory/v2"
-            className="flex min-w-0 items-center gap-2 no-underline"
-          >
-            <img
-              src="/Assets/Softmax brand mark.svg"
-              alt=""
-              aria-hidden="true"
-              className="h-6 w-auto shrink-0"
-            />
-            <img
-              src="/Assets/softmax_wordmark.png"
-              alt="Softmax"
-              className="h-4 w-auto shrink-0 dark:[filter:brightness(0)_invert(1)]"
-            />
-          </a>
-        </div>
-        {!isPublicCoworldDetail ? (
-          <div className="border-b border-[var(--border)] px-3 py-2">
-            {renderPlayerControl()}
-          </div>
-        ) : null}
         <div className="flex flex-1 flex-col gap-[2px] overflow-y-auto px-2 py-2">
           {renderGameOfWeekNavItem()}
           {renderNavGroup("top")}
         </div>
-        <div className="border-t border-[var(--border)] px-3 pt-3 pb-3">
-          <div className="px-3 text-[11px] font-semibold text-[var(--fg-subtle)]">
-            Account
-          </div>
-          <div className="mt-1 space-y-0.5">{renderAccountLinks()}</div>
-        </div>
         {isSoftmaxTeamMember ? (
-          <div className="max-h-[34dvh] space-y-2 overflow-y-auto border-t border-[var(--border)] px-3 pt-3 pb-3">
+          <div className="mt-auto space-y-2 border-t border-[var(--border)] px-3 pt-3 pb-3">
             <div className="px-3 text-[11px] font-semibold text-[var(--fg-subtle)]">
               Admin
             </div>
             {renderNavGroup("bottom")}
-            {renderAdminLinks()}
             <button
               type="button"
               onClick={() => void refreshData()}
@@ -1135,11 +673,10 @@ export function V2Explorer() {
       </aside>
 
       <main className="min-w-0 flex-1 overflow-y-auto bg-[var(--bg)]">
-        {renderMobileNav()}
-        <div className="mx-auto max-w-[1280px] space-y-6 px-4 py-6 md:px-8 md:py-8">
+        <div className="mx-auto max-w-[1280px] space-y-6 px-8 py-8">
           {renderPageHeader()}
 
-          {error && !isPublicCoworldDetail ? (
+          {error ? (
             <div className="rounded border border-[rgba(138,42,42,0.35)] bg-[rgba(138,42,42,0.08)] px-3 py-2 text-[13px] text-[var(--err)]">
               {error}
             </div>
