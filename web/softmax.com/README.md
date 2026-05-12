@@ -11,16 +11,6 @@ A nextjs app that serves MDX-based static content and dynamic content, including
 
 The site should be available at `http://localhost:3002`.
 
-For local-only Observatory UI debugging with `--backend local`, the sign-in page
-includes a `Continue locally` button. It creates a normal local Auth.js
-dashboard session for `local-dev-user@example.com`, so the frontend still uses
-the same `softmax.com` session and `X-User-*` Observatory header flow as
-production. Set `SOFTMAX_LOCAL_DASHBOARD_SESSION=false` to disable it, or set
-`SOFTMAX_LOCAL_DASHBOARD_USER_ID`, `SOFTMAX_LOCAL_DASHBOARD_USER_EMAIL`, and
-`SOFTMAX_LOCAL_DASHBOARD_USER_NAME` before starting the frontend to choose the
-local dashboard user. When using `--backend prod`, sign in with a real dashboard
-session instead.
-
 If you start the full local stack with `metta dev up`, the `softmax-com`
 database is provisioned and its committed Prisma migrations are applied
 automatically before the frontend starts.
