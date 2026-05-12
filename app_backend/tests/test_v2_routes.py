@@ -3889,7 +3889,7 @@ def test_v2_round_runner_explicit_entrants_include_active_non_champions(
 def test_v2_episode_request_runtime_scores_use_persisted_metrics_for_legacy_attributes(
     seeded_v2_dependencies: dict[str, str],
 ) -> None:
-    async def setup_completed_episode_request() -> tuple[UUID, UUID]:
+    async def setup_completed_episode_request() -> tuple[UUID, UUID, str]:
         async with db_session() as session:
             policy_version_id = UUID(seeded_v2_dependencies["policy_version_id"])
             policy_version = await session.get(PolicyVersion, policy_version_id)
@@ -3942,8 +3942,10 @@ def test_v2_episode_request_runtime_scores_use_persisted_metrics_for_legacy_attr
             )
             session.add(JobPolicyVersion(job_id=job.id, position=0, policy_version_id=policy_version_id))
 
+            replay_url = f"s3://episodes/{job.id}.rep"
             episode = Episode(
                 data_uri=f"s3://episodes/{job.id}.json",
+                replay_url=replay_url,
                 attributes={
                     "rewards": [1.0, 3.0],
                     "stats": {"agent": [{}, {}], "game": {}, "steps": 10},
@@ -3965,13 +3967,14 @@ def test_v2_episode_request_runtime_scores_use_persisted_metrics_for_legacy_attr
                 )
             )
             await session.commit()
-            return ep_request.id, policy_version_id
+            return ep_request.id, policy_version_id, replay_url
 
-    ep_request_id, policy_version_id = asyncio.run(setup_completed_episode_request())
+    ep_request_id, policy_version_id, replay_url = asyncio.run(setup_completed_episode_request())
 
     runtime = asyncio.run(resolve_episode_request_runtimes([ep_request_id]))[ep_request_id]
 
     assert runtime.status == EpisodeRequestStatus.completed
+    assert runtime.replay_url == replay_url
     assert [score.model_dump() for score in runtime.scores] == [{"policy_version_id": policy_version_id, "score": 2.0}]
 
 

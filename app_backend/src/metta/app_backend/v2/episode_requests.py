@@ -27,6 +27,7 @@ class EpisodeRequestRuntime(BaseModel):
     policy_version_ids: list[UUID]
     job_id: UUID | None
     episode_id: UUID | None
+    replay_url: str | None
     status: EpisodeRequestStatus
     scores: list["EpisodeRequestScore"]
 
@@ -318,11 +319,13 @@ async def resolve_episode_request_runtimes(
     runtime_by_request: dict[UUID, EpisodeRequestRuntime] = {}
     for ep_request in resolved_ep_requests:
         episode_id = None
+        replay_url = None
         scores: list[EpisodeRequestScore] = []
         if ep_request.job_request_id is not None:
             episode = episode_by_job_id.get(ep_request.job_request_id)
             if episode is not None:
                 episode_id = episode.id
+                replay_url = episode.replay_url
             job = job_by_id.get(ep_request.job_request_id)
             if episode is not None and job is not None and job.status == JobStatus.completed:
                 scores = scores_by_job_id.get(ep_request.job_request_id, [])
@@ -331,6 +334,7 @@ async def resolve_episode_request_runtimes(
             policy_version_ids=resolved_policy_version_ids_by_request.get(ep_request.id, []),
             job_id=ep_request.job_request_id,
             episode_id=episode_id,
+            replay_url=replay_url,
             status=_resolve_episode_request_status(ep_request, job_by_id=job_by_id),
             scores=scores,
         )

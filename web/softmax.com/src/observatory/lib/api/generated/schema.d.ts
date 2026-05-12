@@ -5714,6 +5714,8 @@ export interface components {
       job_id?: string | null;
       /** Episode Id */
       episode_id?: string | null;
+      /** Replay Url */
+      replay_url?: string | null;
       /** Scores */
       scores: components["schemas"]["EpisodeRequestScore"][];
       /**

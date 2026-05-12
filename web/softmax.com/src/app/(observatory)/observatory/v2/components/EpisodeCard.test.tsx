@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { V2EpisodeRequestRow } from "@observatory/lib/api";
@@ -9,7 +9,8 @@ import { type MyOverviewState, V2ExplorerProvider } from "../V2ExplorerContext";
 import type { V2ExplorerData } from "../types";
 import { EpisodeCard } from "./EpisodeCard";
 
-function renderEpisodeCard(ep: V2EpisodeRequestRow) {
+function renderEpisodeCard(ep: V2EpisodeRequestRow, interactive = false) {
+  const setDetailView = vi.fn();
   const data = {
     schema: null,
     policyVersions: [],
@@ -41,14 +42,15 @@ function renderEpisodeCard(ep: V2EpisodeRequestRow) {
         setSelectedPlayerId: vi.fn(),
         refreshData: vi.fn(async () => {}),
         setActiveTab: vi.fn(),
-        setDetailView: vi.fn(),
+        setDetailView,
         expandedRoundIds: new Set(),
         setExpandedRoundIds: vi.fn(),
       }}
     >
-      <EpisodeCard ep={ep} interactive={false} />
+      <EpisodeCard ep={ep} interactive={interactive} />
     </V2ExplorerProvider>,
   );
+  return { setDetailView };
 }
 
 describe("EpisodeCard", () => {
@@ -116,5 +118,40 @@ describe("EpisodeCard", () => {
     expect(screen.getByText("ranked-beta:v3")).toBeTruthy();
     expect(screen.getAllByText("2 agents")).toHaveLength(2);
     expect(screen.queryByText("550e8400-e29")).toBeNull();
+  });
+
+  it("links directly to the coworld replay without opening the episode detail", () => {
+    const ep = {
+      id: "ereq_123",
+      requester_user_id: "user-1",
+      pool_id: null,
+      mod_id: null,
+      mod_name: null,
+      env_config_id: "550e8400-e29b-41d4-a716-446655440000",
+      env_config_name: "coworld-among-them",
+      coworld_id: "cow_123",
+      seed: 42,
+      assignments: [0],
+      max_steps: null,
+      status: "completed",
+      policy_version_ids: ["550e8400-e29b-41d4-a716-446655440001"],
+      participants: [],
+      job_id: "550e8400-e29b-41d4-a716-446655440010",
+      episode_id: "550e8400-e29b-41d4-a716-446655440020",
+      replay_url: "s3://bucket/replay.rep",
+      scores: [],
+      created_at: "2026-04-24T10:00:00Z",
+    } as V2EpisodeRequestRow;
+
+    const { setDetailView } = renderEpisodeCard(ep, true);
+
+    const replay = screen.getByRole("link", { name: "Replay" });
+    expect(replay.getAttribute("href")).toBe(
+      "/observatory/coworld-replays/cow_123?replay_uri=s3%3A%2F%2Fbucket%2Freplay.rep",
+    );
+
+    fireEvent.click(replay);
+
+    expect(setDetailView).not.toHaveBeenCalled();
   });
 });

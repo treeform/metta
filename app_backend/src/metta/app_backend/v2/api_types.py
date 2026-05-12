@@ -163,6 +163,7 @@ class V2EpisodeRequestRow(BaseModel):
     participants: list[V2EpisodeRequestParticipant]
     job_id: UUID | None = None
     episode_id: UUID | None = None
+    replay_url: str | None = None
     scores: list[EpisodeRequestScore]
     created_at: datetime
 
@@ -193,6 +194,7 @@ class V2EpisodeRequestRow(BaseModel):
             participants=participants,
             job_id=None if runtime is None else runtime.job_id,
             episode_id=None if runtime is None else runtime.episode_id,
+            replay_url=None if runtime is None else runtime.replay_url,
             scores=[] if runtime is None else runtime.scores,
             created_at=ep_request.created_at,
         )

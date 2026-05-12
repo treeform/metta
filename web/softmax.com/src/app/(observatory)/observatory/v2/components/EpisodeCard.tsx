@@ -5,7 +5,12 @@ import { useMemo } from "react";
 
 import clsx from "clsx";
 
+import {
+  bitWorldReplayViewerUrl,
+  normalizeReplayUrl,
+} from "@observatory/components/ReplayViewer";
 import type { V2EpisodeRequestRow } from "@observatory/lib/api";
+import { coworldReplayRoute } from "@observatory/lib/routes";
 
 import { useMineIds } from "../hooks/useMineIds";
 import { formatDate } from "../shared";
@@ -27,6 +32,7 @@ export function EpisodeCard({
 }) {
   const { setDetailView } = useV2Explorer();
   const mineIds = useMineIds();
+  const replayHref = episodeReplayHref(ep);
 
   const agentCountsByIndex = useMemo(() => {
     const counts = new Map<number, number>();
@@ -137,8 +143,21 @@ export function EpisodeCard({
             {showCreated && !hideEyebrow ? formatDate(ep.created_at) : " "}
           </span>
           {interactive ? (
-            <span className="inline-flex items-center gap-1.5 rounded-[3px] border border-[var(--border-strong)] px-4 py-2 text-[12.5px] font-semibold tracking-[0.04em] text-[var(--ink)] transition-colors hover:bg-[var(--surface-alt)]">
-              Inspect →
+            <span className="inline-flex items-center gap-2">
+              {replayHref ? (
+                <a
+                  href={replayHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex items-center gap-1.5 rounded-[3px] border border-[var(--border-strong)] px-4 py-2 text-[12.5px] font-semibold tracking-[0.04em] text-[var(--ink)] transition-colors hover:bg-[var(--surface-alt)]"
+                >
+                  Replay
+                </a>
+              ) : null}
+              <span className="inline-flex items-center gap-1.5 rounded-[3px] border border-[var(--border-strong)] px-4 py-2 text-[12.5px] font-semibold tracking-[0.04em] text-[var(--ink)] transition-colors hover:bg-[var(--surface-alt)]">
+                Inspect →
+              </span>
             </span>
           ) : null}
         </div>
@@ -175,4 +194,16 @@ export function EpisodeCard({
       {body}
     </div>
   );
+}
+
+function episodeReplayHref(ep: V2EpisodeRequestRow): string | null {
+  if (!ep.replay_url) return null;
+  if (ep.coworld_id) return coworldReplayRoute(ep.coworld_id, ep.replay_url);
+  if (
+    ep.mod_name === "Among Them" ||
+    ep.env_config_name?.startsWith("bitworld_")
+  ) {
+    return bitWorldReplayViewerUrl(ep.replay_url);
+  }
+  return normalizeReplayUrl(ep.replay_url);
 }
