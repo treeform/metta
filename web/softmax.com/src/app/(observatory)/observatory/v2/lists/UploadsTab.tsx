@@ -416,7 +416,7 @@ export function UploadsTab() {
                     </TD>
                     <TD>
                       <code className="text-[12px] break-all">
-                        {image.public_image_uri ?? image.image_uri ?? "—"}
+                        {image.public_image_uri ?? "—"}
                       </code>
                     </TD>
                   </TR>

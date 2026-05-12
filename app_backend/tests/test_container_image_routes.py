@@ -17,6 +17,7 @@ from metta.app_backend.models.container_images import ContainerImage, ContainerI
 from metta.app_backend.models.players import Player
 from metta.app_backend.models.policies import PolicyVersion
 from metta.app_backend.routes import container_image_routes, stats_routes
+from metta.app_backend.v2.models import Coworld
 
 pytestmark = pytest.mark.asyncio
 
@@ -177,6 +178,27 @@ async def test_container_image_list_mine_filters_softmax_team_to_owned_images(
     assert [row["id"] for row in response.json()] == [softmax.container_image_id]
 
 
+async def test_container_image_list_exposes_public_uri_only_for_coworld_images(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    generic_policy = await _insert_container_image(user_id="regular@example.com", name="paintbot", version=1)
+    coworld_runtime = await _insert_container_image(user_id="regular@example.com", name="paintarena-runtime", version=1)
+    await _insert_coworld_with_image(coworld_runtime)
+
+    response = test_client.get("/v2/container_images?limit=10", headers=regular_headers)
+
+    assert response.status_code == 200
+    rows = {row["id"]: row for row in response.json()}
+    assert rows[generic_policy.container_image_id]["status"] == "ready"
+    assert rows[generic_policy.container_image_id]["public_image_uri"] is None
+    assert rows[coworld_runtime.container_image_id]["status"] == "published"
+    assert (
+        rows[coworld_runtime.container_image_id]["public_image_uri"]
+        == "public.ecr.aws/softmax/paintarena-runtime@sha256:public"
+    )
+
+
 async def test_container_image_detail_is_scoped_to_authenticated_user(
     test_client: TestClient,
     regular_headers: dict[str, str],
@@ -290,6 +312,18 @@ async def test_coworld_image_publisher_publishes_ready_image(
             ready_at=datetime.now(UTC),
         )
         session.add(image)
+        await session.flush()
+        await session.refresh(image)
+        session.add(
+            Coworld(
+                user_id=image.user_id,
+                name="paintarena",
+                version="0.1.0",
+                manifest={"game": {"runnable": {"image": str(image.container_image_id)}}},
+                manifest_hash=f"sha256:{image.container_image_id}",
+                size_bytes=123,
+            )
+        )
 
     assert await coworld_image_publisher.publish_pending_container_images() == 1
 
@@ -304,6 +338,49 @@ async def test_coworld_image_publisher_publishes_ready_image(
     response = test_client.get("/v2/container_images", headers=regular_headers)
     assert response.status_code == 200
     assert response.json()[0]["status"] == "published"
+
+
+async def test_coworld_image_publisher_skips_policy_images(
+    test_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _ = test_client
+    published: list[str] = []
+
+    def publish(image: ContainerImage) -> str:
+        published.append(image.ecr_repository)
+        return f"public.ecr.aws/softmax/cogames@{image.image_digest}"
+
+    monkeypatch.setattr(coworld_image_publisher, "publish_container_image", publish)
+    monkeypatch.setattr(
+        coworld_image_publisher,
+        "get_dispatch_config",
+        lambda: SimpleNamespace(
+            ARTIFACTS_ECR_PUBLIC_REGISTRY="public.ecr.aws/softmax",
+            COWORLD_IMAGE_PUBLISHER_BATCH_SIZE=5,
+        ),
+    )
+    async with db_session() as session:
+        session.add(
+            ContainerImage(
+                user_id="regular@example.com",
+                name="paintbot",
+                version=1,
+                client_hash="sha256:policy-client-hash",
+                ecr_repository="cogames/regular-example.com-3340bcead57d/paintbot",
+                ecr_tag="v1",
+                image_digest="sha256:uploaded-image-digest",
+                status=ContainerImageStatus.READY,
+                ready_at=datetime.now(UTC),
+            )
+        )
+
+    assert await coworld_image_publisher.publish_pending_container_images() == 0
+    assert published == []
+    async with db_session() as session:
+        image = (await session.execute(select(ContainerImage))).scalar_one()
+    assert image.public_image_uri is None
+    assert image.published_at is None
 
 
 async def test_complete_docker_image_policy_creates_policy_version(
@@ -710,6 +787,20 @@ async def _insert_container_image(
         await session.commit()
         await session.refresh(image)
     return image
+
+
+async def _insert_coworld_with_image(image: ContainerImage) -> None:
+    async with db_session() as session:
+        session.add(
+            Coworld(
+                user_id=image.user_id,
+                name=image.name,
+                version=f"v{image.version}",
+                manifest={"game": {"runnable": {"image": str(image.container_image_id)}}},
+                manifest_hash=f"sha256:{image.container_image_id}",
+                size_bytes=123,
+            )
+        )
 
 
 async def test_ecr_pull_policy_grants_configured_runtime_accounts(monkeypatch: pytest.MonkeyPatch) -> None:

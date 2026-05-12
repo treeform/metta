@@ -37,11 +37,13 @@ the stored manifest; Observatory does not inline protocol documentation content 
 
 The public mirror is backend-owned but not inline with upload completion. `/v2/container_images/upload/complete` records
 the private ECR digest and marks the image ready. A singleton `coworld-image-publisher` deployment scans ready container
-images with no `public_image_uri`, copies their manifest blobs into `ARTIFACTS_ECR_PUBLIC_REPOSITORY` in ECR Public, and
-records `ContainerImage.public_image_uri`. The mirrored manifest is tagged with the Softmax `container_image_id`; this
-keeps ECR Public serving the image through the registry API while the stored public URI remains digest-pinned. Failed
-copies leave the row unpublished so the worker retries later. Container image API responses report `published` once
-`public_image_uri` is present; internally the stored `ready` status remains the runtime pull-eligibility state.
+images referenced by stored Coworld manifests and missing `public_image_uri`, copies their manifest blobs into
+`ARTIFACTS_ECR_PUBLIC_REPOSITORY` in ECR Public, and records `ContainerImage.public_image_uri`. Policy upload images are
+not mirrored merely because they use the same container image upload flow. The mirrored manifest is tagged with the
+Softmax `container_image_id`; this keeps ECR Public serving the image through the registry API while the stored public
+URI remains digest-pinned. Failed copies leave the row unpublished so the worker retries later. Container image API
+responses report `published` only for Coworld-referenced images once `public_image_uri` is present; internally the stored
+`ready` status remains the runtime pull-eligibility state.
 
 Stored manifests are never passed directly across runtime or public boundaries. `coworld/manifest_images.py` is the
 single resolver for Softmax-managed manifest image references:
@@ -65,8 +67,8 @@ Coworld policies are Docker image policies:
 
 1. The client calls `/v2/container_images/upload` and receives scoped private ECR push credentials.
 2. The client pushes the local Docker image to the returned repository and tag.
-3. The client calls `/v2/container_images/upload/complete`; Observatory records the private ECR digest and mirrors the
-   image to ECR Public when public mirroring is configured.
+3. The client calls `/v2/container_images/upload/complete`; Observatory records the private ECR digest and keeps the
+   policy image private to Observatory runtime pullers.
 4. The client calls `/stats/policies/docker-img/complete`; Observatory creates a `PolicyVersion` whose artifact source is
    `container_image_id`. The same request may include `policy_secret_env`, populated by `uv run coworld upload-policy
    --secret-env KEY=VALUE` and `--use-bedrock`.

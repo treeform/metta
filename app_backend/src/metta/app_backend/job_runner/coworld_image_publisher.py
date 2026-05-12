@@ -9,15 +9,17 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlmodel import col
 
+from metta.app_backend.coworld.manifest_image_ids import manifest_container_image_ids
 from metta.app_backend.database import db_session
 from metta.app_backend.health_server import start_health_server, update_heartbeat
 from metta.app_backend.job_runner.config import get_dispatch_config
-from metta.app_backend.models.container_images import ContainerImage, ContainerImageStatus
+from metta.app_backend.models.container_images import ContainerImage, ContainerImageId, ContainerImageStatus
 from metta.app_backend.routes.container_image_routes import (
     _artifacts_client,
     _assume_artifacts_role,
     _digest_image_uri,
 )
+from metta.app_backend.v2.models import Coworld
 from metta.common.otel.tracing import init_otel_tracing
 from metta.common.util.log_config import init_logging, suppress_noisy_logs
 
@@ -175,11 +177,19 @@ async def publish_pending_container_images() -> int:
         return 0
 
     async with db_session() as session:
+        coworld_image_ids: set[ContainerImageId] = set()
+        coworlds = (await session.execute(select(Coworld))).scalars()
+        for coworld in coworlds:
+            coworld_image_ids.update(manifest_container_image_ids(coworld.manifest))
+        if not coworld_image_ids:
+            return 0
+
         images = list(
             (
                 await session.execute(
                     select(ContainerImage)
                     .where(
+                        col(ContainerImage.container_image_id).in_(coworld_image_ids),
                         col(ContainerImage.status) == ContainerImageStatus.READY,
                         col(ContainerImage.image_digest).is_not(None),
                         col(ContainerImage.public_image_uri).is_(None),

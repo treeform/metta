@@ -223,6 +223,8 @@ const COWORLD_IMAGE_UPLOADS = [
     client_hash: "sha256:grader-client",
     status: "ready",
     image_digest: "sha256:grader-image",
+    image_uri:
+      "123456789012.dkr.ecr.us-east-1.amazonaws.com/cogames/paintbot@sha256:grader-image",
   },
 ];
 
@@ -621,6 +623,11 @@ describe("V2Explorer", () => {
     ).toBeTruthy();
     expect(screen.getByText("published")).toBeTruthy();
     expect(screen.getByText("uploaded")).toBeTruthy();
+    expect(
+      screen.queryByText(
+        "123456789012.dkr.ecr.us-east-1.amazonaws.com/cogames/paintbot@sha256:grader-image",
+      ),
+    ).toBeNull();
 
     expect(
       screen

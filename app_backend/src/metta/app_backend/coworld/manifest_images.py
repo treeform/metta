@@ -8,6 +8,7 @@ from coworld.types import CoworldManifest
 from fastapi import HTTPException
 from sqlmodel import col, select
 
+from metta.app_backend.coworld.manifest_image_ids import manifest_container_image_ids
 from metta.app_backend.database import db_session
 from metta.app_backend.job_runner.config import get_dispatch_config
 from metta.app_backend.models.container_images import ContainerImage, ContainerImageId, ContainerImageStatus
@@ -23,34 +24,8 @@ type CoworldResolvedManifest = dict[str, Any]
 type CoworldManifestImageTarget = Literal["public", "runner"]
 
 
-def _is_container_image_id(value: str) -> bool:
-    return value.startswith(ContainerImageId.prefix)
-
-
-def _manifest_container_image_ids(value: Any) -> list[ContainerImageId]:
-    image_ids: list[ContainerImageId] = []
-
-    def visit(item: Any) -> None:
-        if isinstance(item, str):
-            if _is_container_image_id(item):
-                image_id = ContainerImageId(item)
-                if image_id not in image_ids:
-                    image_ids.append(image_id)
-            return
-        if isinstance(item, list):
-            for element in item:
-                visit(element)
-            return
-        if isinstance(item, dict):
-            for element in item.values():
-                visit(element)
-
-    visit(value)
-    return image_ids
-
-
 def _replace_container_image_ids(value: Any, replacements: dict[ContainerImageId, str]) -> Any:
-    if isinstance(value, str) and _is_container_image_id(value):
+    if isinstance(value, str) and value.startswith(ContainerImageId.prefix):
         return replacements[ContainerImageId(value)]
     if isinstance(value, list):
         for index, item in enumerate(value):
@@ -97,7 +72,7 @@ def _missing_images(
 
 async def validate_stored_coworld_manifest_images(manifest: CoworldStoredManifest, user_id: str) -> None:
     CoworldManifest.model_validate(manifest)
-    image_ids = _manifest_container_image_ids(manifest)
+    image_ids = manifest_container_image_ids(manifest)
     if not image_ids:
         return
 
@@ -122,7 +97,7 @@ async def resolve_coworld_manifest(
     target: CoworldManifestImageTarget,
 ) -> CoworldResolvedManifest:
     CoworldManifest.model_validate(coworld.manifest)
-    image_ids = _manifest_container_image_ids(coworld.manifest)
+    image_ids = manifest_container_image_ids(coworld.manifest)
     if not image_ids:
         return copy.deepcopy(coworld.manifest)
 

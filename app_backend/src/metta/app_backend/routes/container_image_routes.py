@@ -3,6 +3,7 @@ import hashlib
 import json
 import logging
 import re
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import cast
 from uuid import uuid4
@@ -11,14 +12,17 @@ import boto3
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
 from metta.app_backend.auth import AuthContext, can_access_team_routes, require_auth
+from metta.app_backend.coworld.manifest_image_ids import manifest_container_image_ids
 from metta.app_backend.database import db_session
 from metta.app_backend.job_runner.config import get_dispatch_config
 from metta.app_backend.models.container_images import ContainerImage, ContainerImageId, ContainerImageStatus
 from metta.app_backend.route_logger import timed_http_handler
 from metta.app_backend.routes.docs_routes import public_api
+from metta.app_backend.v2.models import Coworld
 
 logger = logging.getLogger(__name__)
 
@@ -98,13 +102,18 @@ def _digest_image_uri(registry: str, repository: str, digest: str) -> str:
     return f"{registry}/{repository}@{digest}"
 
 
-def _container_image_status(image: ContainerImage) -> str:
-    if image.status == ContainerImageStatus.READY and image.public_image_uri is not None:
+def _container_image_status(image: ContainerImage, *, include_public_image_uri: bool) -> str:
+    if image.status == ContainerImageStatus.READY and include_public_image_uri and image.public_image_uri is not None:
         return "published"
     return image.status.value
 
 
-def _container_image_response(image: ContainerImage, registry: str | None = None) -> ContainerImageResponse:
+def _container_image_response(
+    image: ContainerImage,
+    registry: str | None = None,
+    *,
+    include_public_image_uri: bool = False,
+) -> ContainerImageResponse:
     image_uri = None
     if image.image_digest is not None and registry is not None:
         image_uri = _digest_image_uri(registry, image.ecr_repository, image.image_digest)
@@ -113,11 +122,28 @@ def _container_image_response(image: ContainerImage, registry: str | None = None
         name=image.name,
         version=image.version,
         client_hash=image.client_hash,
-        status=_container_image_status(image),
+        status=_container_image_status(image, include_public_image_uri=include_public_image_uri),
         image_uri=image_uri,
         image_digest=image.image_digest,
-        public_image_uri=image.public_image_uri,
+        public_image_uri=image.public_image_uri if include_public_image_uri else None,
     )
+
+
+async def _coworld_image_ids_for_response(
+    session: AsyncSession,
+    images: Sequence[ContainerImage],
+) -> set[ContainerImageId]:
+    image_ids = {image.container_image_id for image in images}
+    if not image_ids:
+        return set()
+
+    referenced: set[ContainerImageId] = set()
+    coworlds = (await session.execute(select(Coworld))).scalars()
+    for coworld in coworlds:
+        referenced.update(
+            image_id for image_id in manifest_container_image_ids(coworld.manifest) if image_id in image_ids
+        )
+    return referenced
 
 
 def _assume_artifacts_role(policy: str | None = None) -> dict[str, str | datetime]:
@@ -310,7 +336,11 @@ def create_container_image_router() -> APIRouter:
                 stmt = stmt.where(col(ContainerImage.user_id) == user.id)
             result = await session.execute(stmt)
             rows = result.scalars().all()
-        return [_container_image_response(image) for image in rows]
+            coworld_image_ids = await _coworld_image_ids_for_response(session, rows)
+        return [
+            _container_image_response(image, include_public_image_uri=image.container_image_id in coworld_image_ids)
+            for image in rows
+        ]
 
     @router.get("/{image_id}")
     @timed_http_handler
@@ -327,9 +357,13 @@ def create_container_image_router() -> APIRouter:
                     )
                 )
             ).scalar_one_or_none()
-        if image is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Container image not found")
-        return _container_image_response(image)
+            if image is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Container image not found")
+            coworld_image_ids = await _coworld_image_ids_for_response(session, [image])
+        return _container_image_response(
+            image,
+            include_public_image_uri=image.container_image_id in coworld_image_ids,
+        )
 
     @router.post("/upload")
     @timed_http_handler
@@ -365,8 +399,13 @@ def create_container_image_router() -> APIRouter:
                         )
                     elif existing.image_digest is not None:
                         registry = await asyncio.to_thread(_artifacts_registry)
+                    coworld_image_ids = await _coworld_image_ids_for_response(session, [existing])
                     return ImageUploadResponse(
-                        image=_container_image_response(existing, registry),
+                        image=_container_image_response(
+                            existing,
+                            registry,
+                            include_public_image_uri=existing.container_image_id in coworld_image_ids,
+                        ),
                         pre_signed_info=pre_signed_info,
                     )
 
@@ -421,7 +460,12 @@ def create_container_image_router() -> APIRouter:
             if image.status == ContainerImageStatus.READY:
                 await asyncio.to_thread(ensure_ecr_pull_policy, image.ecr_repository)
                 registry = await asyncio.to_thread(_artifacts_registry) if image.image_digest is not None else None
-                return _container_image_response(image, registry)
+                coworld_image_ids = await _coworld_image_ids_for_response(session, [image])
+                return _container_image_response(
+                    image,
+                    registry,
+                    include_public_image_uri=image.container_image_id in coworld_image_ids,
+                )
 
             image_digest = await asyncio.to_thread(_uploaded_image_digest, image.ecr_repository, image.ecr_tag)
             await asyncio.to_thread(ensure_ecr_pull_policy, image.ecr_repository)
@@ -432,6 +476,11 @@ def create_container_image_router() -> APIRouter:
             session.add(image)
             await session.flush()
             await session.refresh(image)
-            return _container_image_response(image, registry)
+            coworld_image_ids = await _coworld_image_ids_for_response(session, [image])
+            return _container_image_response(
+                image,
+                registry,
+                include_public_image_uri=image.container_image_id in coworld_image_ids,
+            )
 
     return router
