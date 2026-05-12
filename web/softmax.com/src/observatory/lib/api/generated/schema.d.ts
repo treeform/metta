@@ -6017,8 +6017,6 @@ export interface components {
       num_episodes: number;
       /** Min Episodes Per Entrant */
       min_episodes_per_entrant?: number | null;
-      /** Top K */
-      top_k?: number | null;
     };
     /** V2UpdateLeaguePolicyMembershipRequest */
     V2UpdateLeaguePolicyMembershipRequest: {

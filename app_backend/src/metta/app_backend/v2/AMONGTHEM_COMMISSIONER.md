@@ -1,8 +1,9 @@
 # AmongThem Commissioner
 
-This document describes the temporary AmongThem-specific v2 commissioner adapter. It is intentionally shaped around the
-shared Coworld commissioner protocol so the logic can move behind the generic WebSocket-driven commissioner runtime
-later.
+The AmongThem commissioner is a protocol-shaped v2 commissioner. It implements the same
+`schedule_episodes` / `complete_round` contract that the future WebSocket-driven container
+runtime will speak, so the in-process implementation can be lifted into a container later
+without changing its observable behavior.
 
 The shared protocol models live in `packages/coworld/src/coworld/commissioner/protocol.py`.
 
@@ -15,7 +16,6 @@ The game-specific assumptions here follow the current BitWorld Among Them packag
 - Rotate policies through player slots so seat effects are visible and balanced.
 - Score policies by role-balanced win rate rather than raw average reward.
 - Emit API-visible role win-rate and role-exposure tables through `Round.round_display`.
-- Keep the stopgap backend-only: no schema migration, no proto changes, no custom commissioner container runtime.
 - Keep the implementation close to the future container commissioner protocol.
 
 ## Non-goals
@@ -24,22 +24,20 @@ The game-specific assumptions here follow the current BitWorld Among Them packag
 - This does not create new Coworld variants or mutate uploaded game configs to add fixed role slots.
 - This does not add UI table rendering. Tables are available in `round_display` for API consumers.
 
-## Current Adapter
+## Code
 
-The current code lives in `app_backend/src/metta/app_backend/v2/commissioners.py`:
+The commissioner lives in `app_backend/src/metta/app_backend/v2/commissioners.py` as
+`AmongThemCommissioner`. It is registered under `commissioner_key="among_them"` and is the
+implementation backing the seeded Among Them Daily league.
 
-- `AmongThemCommissionerProgram` contains the protocol-shaped AmongThem scheduling and round-completion logic.
-- `AmongThemCommissioner` adapts that program to the existing v2 `Commissioner` hooks.
-- The seeded Among Them Daily league uses `commissioner_key="among_them"`.
+The class overrides three hooks on the v2 `Commissioner` base:
 
-The adapter exists because the current v2 pipeline still expects the pool-stage hooks:
+- `schedule_episodes` returns `coworld.commissioner.protocol.ScheduleEpisodes` directly.
+- `complete_round` returns `coworld.commissioner.protocol.RoundComplete` directly.
+- `describe_division` adds the Among Them leaderboard and scoring-mechanics copy.
 
-- `plan_episode_requests`
-- `finalize_pool`
-- `finalize_round`
-
-Those hooks are treated as an adapter boundary. The game-specific logic produces and consumes protocol-shaped data, then
-the adapter translates it into current v2 database models.
+The remaining v2-specific hooks (`schedule_rounds`, `on_round_completed`, `finalize_pool`)
+come from `RandomSchedulingMixin` / `NoOpRoundCompletedMixin` / the base default.
 
 ## Protocol Shape
 
@@ -50,27 +48,23 @@ The future container runtime exchanges these high-level messages:
 - `EpisodeResult`: completed episode scores and optional raw Coworld `game_results` sent back by the platform.
 - `RoundComplete`: final rankings, graduation changes, optional state, and optional display metadata.
 
-The in-process AmongThem adapter uses the same data shape where practical:
+The pipeline owns the v2 ↔ protocol translation in one place
+(`app_backend/src/metta/app_backend/v2/pipeline.py`):
 
 ```text
-current v2 pipeline
-  -> AmongThemCommissioner
-    -> AmongThemCommissionerProgram.schedule_episodes(...) -> ScheduleEpisodes
-    -> current v2 EpisodeRequest rows and Coworld jobs
-    -> AmongThemCommissioner.finalize_pool(...)
-    -> AmongThemCommissionerProgram.complete_round(...) -> RoundComplete
-    -> current v2 RoundResult rows and round_display
+v2 pipeline
+  -> commissioner.schedule_episodes(pool, entries, num_agents) -> ScheduleEpisodes
+  -> pipeline writes EpisodeRequest / EpisodeRequestPolicy rows
+  -> Coworld dispatch executes the episodes
+  -> pipeline collects EpisodeResult and calls commissioner.complete_round(...)
+  -> commissioner.complete_round(round_row, pools, all_pool_entries) -> RoundComplete
+  -> pipeline writes RoundResult rows and round_display
 ```
 
-One important translation exists between the protocol and current v2 hooks:
-
-- Protocol `EpisodeRequest.policy_version_ids` is the ordered per-slot policy list. Repeated policy version IDs are valid
-  when one policy should control multiple slots.
-- Current v2 `EpisodeRequestPlan.assignments` is still an internal adapter field that indexes into the full pool entry
-  list.
-
-The adapter derives current v2 assignments from the ordered protocol policy list before returning `EpisodeRequestPlan`
-objects.
+Protocol `EpisodeRequest.policy_version_ids` is the ordered per-slot policy list. Repeated
+policy version IDs are valid when one policy should control multiple slots. The pipeline maps
+that ordered list back into v2 `EpisodeRequest.assignments` (indices into the pool entry list)
+when writing rows.
 
 ## BitWorld Rules
 
@@ -161,6 +155,8 @@ Each `RoundResult.result_metadata` also stores the role stats for that policy.
 When the generic container commissioner runtime lands, the target shape is:
 
 - Keep `coworld.commissioner.protocol` as the shared contract.
-- Move `AmongThemCommissionerProgram` logic behind a commissioner container `/round` WebSocket handler.
-- Delete the in-process `AmongThemCommissioner` adapter once the v2 pipeline can drive the container runtime.
-- Preserve the same `ScheduleEpisodes` and `RoundComplete` payload shape so tests and result semantics stay stable.
+- Move `AmongThemCommissioner` logic behind a commissioner container `/round` WebSocket handler.
+- Swap the in-process commissioner for the container runtime in the pipeline; commissioner
+  callers do not need to change.
+- Preserve the same `ScheduleEpisodes` and `RoundComplete` payload shape so tests and result
+  semantics stay stable.

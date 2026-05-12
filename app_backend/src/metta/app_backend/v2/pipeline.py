@@ -38,6 +38,7 @@ from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.queries.episode_stats import compute_episode_stats
 from metta.app_backend.v2.commissioners import (
+    DEFAULT_STAGES,
     PLACEMENT_DRY_RUN_POOL_TYPE,
     Commissioner,
     DivisionChange,
@@ -47,7 +48,7 @@ from metta.app_backend.v2.commissioners import (
     MembershipSnapshot,
     OnRoundCompletedContext,
     PoolConfig,
-    PoolFinalization,
+    PoolEntryPlan,
     PoolPlan,
     RoundPolicyScore,
     RoundResultSnapshot,
@@ -56,6 +57,7 @@ from metta.app_backend.v2.commissioners import (
     ScheduleContext,
     StoredEpisodeJobPayload,
     SubmissionPlacementContext,
+    SubmissionPlacementPoolConfig,
     V2RoundConfig,
     get_commissioner,
     is_registered_commissioner,
@@ -262,7 +264,6 @@ async def _process_submission_placement_pool(
             pool=placement_pool,
             league_memberships=[],
             division=division,
-            prev_pool_entries=None,
             commissioner=commissioner,
             round_config=None,
         )
@@ -500,13 +501,6 @@ def _mark_pool_completed(pool: PolicyPool) -> None:
     pool.completed_at = datetime.now(UTC)
 
 
-def _apply_pool_finalization(entries: list[PolicyPoolEntry], finalization: PoolFinalization) -> None:
-    entries_by_id = {entry.id: entry for entry in entries}
-    for entry_id, metadata_update in finalization.entry_metadata_updates.items():
-        assert entry_id in entries_by_id, f"pool finalization referenced unknown entry {entry_id}"
-        entries_by_id[entry_id].metadata_ = metadata_update.model_dump(mode="json")
-
-
 class StoredCoworldEpisodeResults(BaseModel):
     scores: list[float]
 
@@ -561,6 +555,67 @@ def _build_completed_episode_result(
             for policy_result in policy_results
         ],
     )
+
+
+def _plan_round_pool(*, round_config: V2RoundConfig, env_config_id: UUID) -> PoolPlan:
+    """Build the single ``PoolPlan`` for a round from its stage config."""
+    stages = round_config.stages or DEFAULT_STAGES
+    assert len(stages) == 1, "v2 rounds must declare exactly one stage"
+    stage = stages[0]
+    return PoolPlan(
+        label=stage.label,
+        pool_type="arena",
+        env_config_id=env_config_id,
+        config=PoolConfig(
+            seed=round_config.seed,
+            num_episodes=stage.num_episodes,
+            min_episodes_per_entrant=stage.min_episodes_per_entrant,
+            assignments=round_config.assignments,
+            mock_scores=round_config.mock_scores,
+        ).model_dump(mode="json"),
+    )
+
+
+def _plan_pool_entries(
+    *,
+    pool: PolicyPool,
+    league_memberships: list[LeaguePolicyMembership],
+    division: Division,
+    round_config: V2RoundConfig | None,
+) -> list[PoolEntryPlan]:
+    """Build the seeded ``PoolEntryPlan`` list for a non-placement pool.
+
+    Active champions of the division get in. ``round_config.entrant_policy_version_ids``
+    overrides this with an explicit ordered list (used for manually-created rounds).
+    """
+    if pool.pool_type == PLACEMENT_DRY_RUN_POOL_TYPE:
+        config = SubmissionPlacementPoolConfig.model_validate(pool.config)
+        return [
+            PoolEntryPlan(
+                policy_version_id=config.policy_version_id,
+                player_id=config.player_id,
+                seed_order=0,
+            )
+        ]
+
+    if round_config and round_config.entrant_policy_version_ids:
+        entrant_order = {pvid: i for i, pvid in enumerate(round_config.entrant_policy_version_ids)}
+        source_memberships = sorted(
+            [m for m in league_memberships if m.division_id == division.id and m.policy_version_id in entrant_order],
+            key=lambda m: entrant_order[m.policy_version_id],
+        )
+    else:
+        source_memberships = [m for m in league_memberships if m.division_id == division.id and m.is_champion]
+
+    return [
+        PoolEntryPlan(
+            league_policy_membership_id=membership.id,
+            policy_version_id=membership.policy_version_id,
+            player_id=membership.player_id,
+            seed_order=i,
+        )
+        for i, membership in enumerate(source_memberships)
+    ]
 
 
 async def _load_pool_entries(session: Any, pool_id: UUID) -> list[PolicyPoolEntry]:
@@ -876,65 +931,48 @@ async def _execute_round(round_id: UUID) -> None:
             .all()
         )
 
+        parsed_round_config = V2RoundConfig.model_validate(round_row.round_config)
+
         if not existing_pools:
-            pool_plans = commissioner.plan_pools(
-                round_row=round_row,
-                league=league,
-                division=division,
-                league_memberships=league_memberships,
+            pool_plan = _plan_round_pool(
+                round_config=parsed_round_config,
                 env_config_id=runtime_config.env_config_id,
-                num_agents=runtime_config.num_agents,
             )
-            if not pool_plans:
-                _mark_round_failed(round_row, "commissioner planned no pools")
-                await session.commit()
-                return
-            for i, plan in enumerate(pool_plans):
-                pool = PolicyPool(
-                    round_id=round_id,
-                    pool_index=i,
-                    label=plan.label,
-                    pool_type=plan.pool_type,
-                    mod_id=None,
-                    env_config_id=plan.env_config_id,
-                    config=plan.config,
-                    status=PoolStatus.pending,
-                )
-                session.add(pool)
-                existing_pools.append(pool)
+            pool = PolicyPool(
+                round_id=round_id,
+                pool_index=0,
+                label=pool_plan.label,
+                pool_type=pool_plan.pool_type,
+                mod_id=None,
+                env_config_id=pool_plan.env_config_id,
+                config=pool_plan.config,
+                status=PoolStatus.pending,
+            )
+            session.add(pool)
+            existing_pools.append(pool)
 
             if round_row.started_at is None:
                 round_row.started_at = datetime.now(UTC)
             round_row.status = RoundStatus.running
             await session.commit()
-            for pool in existing_pools:
-                await session.refresh(pool)
+            await session.refresh(pool)
 
-        all_pool_entries: dict[UUID, list[PolicyPoolEntry]] = {}
-        prev_pool_entries: list[PolicyPoolEntry] | None = None
+        [pool] = existing_pools
         execution_backend = round_row.execution_backend
-        parsed_round_config = V2RoundConfig.model_validate(round_row.round_config)
 
-        for pool_id in [pool.id for pool in existing_pools]:
-            pool = (await session.execute(select(PolicyPool).where(PolicyPool.id == pool_id))).scalar_one()
-            if pool.status == PoolStatus.completed:
-                entries = await _load_pool_entries(session, pool.id)
-                all_pool_entries[pool.id] = entries
-                prev_pool_entries = entries
-                continue
+        pool = (await session.execute(select(PolicyPool).where(PolicyPool.id == pool.id))).scalar_one()
+        if pool.status == PoolStatus.failed:
+            _mark_round_failed(round_row, f"PolicyPool {pool.id} failed: {pool.error}")
+            await session.commit()
+            return
 
-            if pool.status == PoolStatus.failed:
-                _mark_round_failed(round_row, f"PolicyPool {pool.id} failed: {pool.error}")
-                await session.commit()
-                return
-
+        if pool.status != PoolStatus.completed:
             await _execute_pool(
                 session=session,
                 execution_backend=execution_backend,
                 pool=pool,
                 league_memberships=league_memberships,
                 division=division,
-                prev_pool_entries=prev_pool_entries,
                 commissioner=commissioner,
                 round_config=parsed_round_config,
             )
@@ -949,39 +987,30 @@ async def _execute_round(round_id: UUID) -> None:
                 await session.commit()
                 return
 
-            entries = await _load_pool_entries(session, pool.id)
-            all_pool_entries[pool.id] = entries
-            prev_pool_entries = entries
+        entries = await _load_pool_entries(session, pool.id)
+        episode_results = await _load_pool_episode_results(session, pool=pool, entries=entries)
 
         round_row = (await session.execute(select(Round).where(Round.id == round_id))).scalar_one()
-        existing_pools = list(
-            (
-                await session.execute(
-                    select(PolicyPool).where(PolicyPool.round_id == round_id).order_by(PolicyPool.pool_index)
-                )
-            )
-            .scalars()
-            .all()
-        )
-        for pool in existing_pools:
-            fresh_entries = await _load_pool_entries(session, pool.id)
-            all_pool_entries[pool.id] = fresh_entries
 
-        finalization = commissioner.finalize_round(
+        complete = commissioner.complete_round(
             round_row=round_row,
-            pools=existing_pools,
-            all_pool_entries=all_pool_entries,
+            pool=pool,
+            entries=entries,
+            episode_results=episode_results,
         )
         before_rankings = await load_division_leaderboard_snapshot(session, division_id=division_id)
 
-        for result in finalization.results:
+        player_id_by_policy_version_id = {entry.policy_version_id: entry.player_id for entry in entries}
+        rankings = complete.results[0].rankings if complete.results else []
+
+        for ranking in rankings:
             session.add(
                 RoundResult(
                     round_id=round_id,
-                    policy_version_id=result.policy_version_id,
-                    rank=result.rank,
-                    score=result.score,
-                    result_metadata=result.result_metadata,
+                    policy_version_id=ranking.policy_version_id,
+                    rank=ranking.rank,
+                    score=ranking.score,
+                    result_metadata=dict(ranking.result_metadata),
                 )
             )
 
@@ -992,10 +1021,10 @@ async def _execute_round(round_id: UUID) -> None:
                 rank=r.rank,
                 score=r.score,
             )
-            for r in finalization.results
+            for r in rankings
         ]
 
-        round_row.round_display = finalization.round_display
+        round_row.round_display = complete.round_display
         round_row.status = RoundStatus.completed
         round_row.completed_at = datetime.now(UTC)
         await session.flush()
@@ -1005,11 +1034,10 @@ async def _execute_round(round_id: UUID) -> None:
         league = (await session.execute(select(League).where(League.id == league_id))).scalar_one()
         division = (await session.execute(select(Division).where(Division.id == division_id))).scalar_one()
         scoring_player_ids = set()
-        for result in finalization.results:
-            assert result.player_id is not None, (
-                f"Round result for policy {result.policy_version_id} is missing player_id"
-            )
-            scoring_player_ids.add(result.player_id)
+        for ranking in rankings:
+            player_id = player_id_by_policy_version_id.get(ranking.policy_version_id)
+            assert player_id is not None, f"Round result for policy {ranking.policy_version_id} is missing player_id"
+            scoring_player_ids.add(player_id)
         await record_round_completed_event(
             session,
             round_row=round_row,
@@ -1073,6 +1101,11 @@ async def _execute_round(round_id: UUID) -> None:
 
         result = commissioner.on_round_completed(ctx)
 
+        assert not complete.graduation_changes, (
+            "complete_round returned graduation_changes; no commissioner currently emits these and the "
+            "pipeline doesn't translate them yet — wire up the translation before introducing a producer."
+        )
+
         valid_division_ids = {d.id for d in all_divisions}
         batch = PipelineWriteBatch(
             commissioner_key=league.commissioner_key,
@@ -1089,22 +1122,20 @@ async def _execute_pool(
     pool: PolicyPool,
     league_memberships: list[LeaguePolicyMembership],
     division: Division,
-    prev_pool_entries: list[PolicyPoolEntry] | None,
     commissioner: Commissioner,
     round_config: V2RoundConfig | None = None,
 ) -> None:
     existing_entries = await _load_pool_entries(session, pool.id)
 
     if not existing_entries:
-        entry_plans = commissioner.populate_pool(
+        entry_plans = _plan_pool_entries(
             pool=pool,
-            prev_pool_entries=prev_pool_entries,
             league_memberships=league_memberships,
             division=division,
             round_config=round_config,
         )
         if not entry_plans:
-            _mark_pool_failed(pool, f"Pool {pool.id} populate_pool produced no entries")
+            _mark_pool_failed(pool, f"Pool {pool.id} has no entries to schedule")
             return
         for plan in entry_plans:
             entry = PolicyPoolEntry(
@@ -1113,7 +1144,7 @@ async def _execute_pool(
                 policy_version_id=plan.policy_version_id,
                 player_id=plan.player_id,
                 seed_order=plan.seed_order,
-                metadata_=None if plan.metadata is None else plan.metadata.model_dump(mode="json"),
+                metadata_=None,
             )
             session.add(entry)
             existing_entries.append(entry)
@@ -1142,16 +1173,9 @@ async def _execute_pool(
     existing_ep_requests = await _load_pool_episode_requests(session, pool.id)
 
     if not existing_ep_requests:
-        plans = commissioner.plan_episode_requests(
-            pool=pool,
-            entries=existing_entries,
-            num_agents=env_config.num_agents,
-        )
-        if not plans:
-            _mark_pool_failed(pool, f"Pool {pool.id} plan_episode_requests produced no requests")
-            return
-
-        for plan in plans:
+        if pool.pool_type == PLACEMENT_DRY_RUN_POOL_TYPE:
+            placement_config = SubmissionPlacementPoolConfig.model_validate(pool.config)
+            assert placement_config.assignments is not None, f"Placement pool {pool.id} is missing assignments"
             ep_request = EpisodeRequest(
                 pool_id=pool.id,
                 mod_id=pool.mod_id,
@@ -1159,13 +1183,51 @@ async def _execute_pool(
                 coworld_id=coworld_id,
                 game_config=copy.deepcopy(game_config),
                 requester_user_id="commissioner",
-                job_index=plan.job_index,
-                assignments=plan.assignments,
-                seed=plan.seed,
-                episode_tags=plan.episode_tags,
+                job_index=0,
+                assignments=placement_config.assignments,
+                seed=placement_config.seed,
+                episode_tags={
+                    "pool_id": str(pool.id),
+                    "purpose": "placement_dry_run",
+                    "league_submission_id": str(placement_config.league_submission_id),
+                },
             )
             session.add(ep_request)
             existing_ep_requests.append(ep_request)
+        else:
+            schedule = commissioner.schedule_episodes(
+                pool=pool,
+                entries=existing_entries,
+                num_agents=env_config.num_agents,
+            )
+            if not schedule.episodes:
+                _mark_pool_failed(pool, f"Pool {pool.id} schedule_episodes produced no requests")
+                return
+
+            entry_index_by_policy_version_id = {
+                entry.policy_version_id: idx for idx, entry in enumerate(existing_entries)
+            }
+            for job_index, episode in enumerate(schedule.episodes):
+                assert episode.seed is not None, (
+                    f"Pool {pool.id} schedule_episodes returned episode {episode.request_id} without a seed"
+                )
+                ep_request = EpisodeRequest(
+                    pool_id=pool.id,
+                    mod_id=pool.mod_id,
+                    env_config_id=pool.env_config_id,
+                    coworld_id=coworld_id,
+                    game_config=copy.deepcopy(game_config),
+                    requester_user_id="commissioner",
+                    job_index=job_index,
+                    assignments=[
+                        entry_index_by_policy_version_id[policy_version_id]
+                        for policy_version_id in episode.policy_version_ids
+                    ],
+                    seed=episode.seed,
+                    episode_tags=dict(episode.tags),
+                )
+                session.add(ep_request)
+                existing_ep_requests.append(ep_request)
 
         await session.flush()
 
@@ -1250,33 +1312,86 @@ async def _execute_pool(
     session.expire_all()
     fresh_ep_requests = await _load_pool_episode_requests(session, pool_internal_id)
     pool = (await session.execute(select(PolicyPool).where(PolicyPool.id == pool_internal_id))).scalar_one()
-    fresh_entries = await _load_pool_entries(session, pool_internal_id)
     await _sync_pool_completion(
         session=session,
         pool=pool,
-        entries=fresh_entries,
         ep_requests=fresh_ep_requests,
-        commissioner=commissioner,
     )
+
+
+MAX_EPISODE_RETRIES = 2
+EPISODE_RETRY_TAG = "retry_count"
+
+
+def _episode_retry_count(ep_request: EpisodeRequest) -> int:
+    return int(ep_request.episode_tags.get(EPISODE_RETRY_TAG, "0"))
+
+
+def _mark_episode_for_retry(ep_request: EpisodeRequest, retry_count: int) -> None:
+    ep_request.episode_tags = {**ep_request.episode_tags, EPISODE_RETRY_TAG: str(retry_count + 1)}
+    ep_request.job_request_id = None
 
 
 async def _sync_pool_completion(
     *,
     session: Any,
     pool: PolicyPool,
-    entries: list[PolicyPoolEntry],
     ep_requests: list[EpisodeRequest],
-    commissioner: Commissioner,
 ) -> None:
     all_completed = True
-    episode_results: list[EpisodeResult] = []
-    player_id_by_policy = {entry.policy_version_id: entry.player_id for entry in entries}
 
     for ep_request in ep_requests:
         if ep_request.job_request_id is None:
             all_completed = False
             continue
 
+        job_request = (
+            await session.execute(select(JobRequest).where(JobRequest.id == ep_request.job_request_id))
+        ).scalar_one()
+
+        if job_request.status == JobStatus.failed:
+            retry_count = _episode_retry_count(ep_request)
+            if pool.pool_type != PLACEMENT_DRY_RUN_POOL_TYPE and retry_count < MAX_EPISODE_RETRIES:
+                logger.warning(
+                    "Episode %s job %s failed (attempt %d/%d), retrying: %s",
+                    ep_request.id,
+                    job_request.id,
+                    retry_count + 1,
+                    MAX_EPISODE_RETRIES + 1,
+                    job_request.error,
+                )
+                _mark_episode_for_retry(ep_request, retry_count)
+                all_completed = False
+                continue
+            _mark_pool_failed(
+                pool,
+                f"Job {job_request.id} failed after {retry_count + 1} attempts: {job_request.error}",
+            )
+            return
+
+        if job_request.status != JobStatus.completed:
+            all_completed = False
+            continue
+
+    if not all_completed:
+        return
+
+    _mark_pool_completed(pool)
+
+
+async def _load_pool_episode_results(
+    session: Any, *, pool: PolicyPool, entries: list[PolicyPoolEntry]
+) -> list[EpisodeResult]:
+    """Reconstruct ``EpisodeResult``s for every completed episode in the pool."""
+    if pool.pool_type == PLACEMENT_DRY_RUN_POOL_TYPE:
+        return []
+    ep_requests = await _load_pool_episode_requests(session, pool.id)
+    player_id_by_policy = {entry.policy_version_id: entry.player_id for entry in entries}
+    results: list[EpisodeResult] = []
+    for ep_request in ep_requests:
+        assert ep_request.job_request_id is not None, (
+            f"Pool {pool.id} marked complete but EpisodeRequest {ep_request.id} has no job"
+        )
         job_request = (
             await session.execute(
                 select(JobRequest)
@@ -1288,27 +1403,14 @@ async def _sync_pool_completion(
                 .where(JobRequest.id == ep_request.job_request_id)
             )
         ).scalar_one()
-
-        if job_request.status == JobStatus.failed:
-            _mark_pool_failed(pool, f"Job {job_request.id} failed: {job_request.error}")
-            return
-
-        if job_request.status != JobStatus.completed:
-            all_completed = False
-            continue
-
-        if pool.pool_type == PLACEMENT_DRY_RUN_POOL_TYPE:
-            continue
-
         episode = (
             await session.execute(
                 select(Episode)
                 .join(EpisodeJob, EpisodeJob.episode_id == Episode.id)
                 .where(EpisodeJob.job_id == job_request.id)
             )
-        ).scalar_one_or_none()
-        assert episode is not None, f"Completed job {job_request.id} is missing an episode"
-        episode_results.append(
+        ).scalar_one()
+        results.append(
             _build_completed_episode_result(
                 ep_request=ep_request,
                 episode=episode,
@@ -1316,14 +1418,4 @@ async def _sync_pool_completion(
                 player_id_by_policy=player_id_by_policy,
             )
         )
-
-    if not all_completed:
-        return
-
-    finalization = commissioner.finalize_pool(
-        pool=pool,
-        entries=entries,
-        episode_results=episode_results,
-    )
-    _apply_pool_finalization(entries, finalization)
-    _mark_pool_completed(pool)
+    return results

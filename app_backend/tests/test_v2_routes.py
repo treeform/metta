@@ -1511,7 +1511,6 @@ def test_v2_seeded_among_them_daily_league_schedules_coworld_dispatch_jobs(
     assert round_detail["status"] == "running"
     assert len(round_detail["pools"]) == 1
     assert round_detail["pools"][0]["config"]["min_episodes_per_entrant"] == 32
-    assert round_detail["pools"][0]["config"]["top_k"] is None
 
     async def load_created_requests_and_jobs() -> list[tuple[EpisodeRequest, JobRequest]]:
         async with db_session(read_only=True) as session:
@@ -3396,7 +3395,6 @@ def test_v2_create_round_uses_league_defaults_when_config_omitted(
                 "default_execution_backend": "dispatch",
                 "minimum_champions": 8,
                 "stages": [
-                    {"label": "Play-ins", "num_episodes": 1, "top_k": 8},
                     {"label": "Final", "num_episodes": 5},
                 ],
             }
@@ -3416,8 +3414,7 @@ def test_v2_create_round_uses_league_defaults_when_config_omitted(
     assert "mod_id" not in created_round["round_config"]
     assert "env_config_id" not in created_round["round_config"]
     assert created_round["round_config"]["stages"] == [
-        {"label": "Play-ins", "num_episodes": 1, "min_episodes_per_entrant": None, "top_k": 8},
-        {"label": "Final", "num_episodes": 5, "min_episodes_per_entrant": None, "top_k": None},
+        {"label": "Final", "num_episodes": 5, "min_episodes_per_entrant": None},
     ]
 
 
@@ -4215,7 +4212,7 @@ def test_v2_round_runner_fails_round_when_pool_has_no_entries(
     assert detail_response.status_code == 200, detail_response.text
     round_detail = detail_response.json()
     assert round_detail["status"] == "failed"
-    assert "populate_pool produced no entries" in round_detail["error"]
+    assert "no entries to schedule" in round_detail["error"]
     assert len(round_detail["pools"]) == 1
     assert round_detail["pools"][0]["status"] == "failed"
 
@@ -4675,83 +4672,6 @@ def test_v2_mock_round_runner_recovers_after_recording_episode_before_completion
             assert len(episode_jobs) == 1
 
     asyncio.run(verify_mock_job_recovery())
-
-
-def test_v2_multi_stage_round_only_advances_non_eliminated_entries(
-    test_client: TestClient,
-    softmax_headers: dict[str, str],
-    seeded_v2_dependencies: dict[str, str],
-) -> None:
-    graph = _create_core_graph(
-        test_client,
-        softmax_headers,
-        seeded_v2_dependencies["env_config_id"],
-        league_public=True,
-        default_env_config=False,
-    )
-    extra_policies = [seeded_v2_dependencies["policy_version_id"]]
-    for owner_index in range(5):
-        policy = asyncio.run(_create_policy_version(f"v2-stage-user-{owner_index}"))
-        extra_policies.append(policy["policy_version_id"])
-
-    for policy_version_id in extra_policies:
-        membership_response = test_client.post(
-            "/v2/league-policy-memberships",
-            headers=softmax_headers,
-            json={
-                "league_id": graph["league_id"],
-                "division_id": graph["division_id"],
-                "policy_version_id": policy_version_id,
-                "is_champion": True,
-            },
-        )
-        assert membership_response.status_code == 200, membership_response.text
-
-    asyncio.run(
-        _set_league_commissioner_config(
-            graph["league_id"],
-            {
-                "default_env_config_id": seeded_v2_dependencies["env_config_id"],
-                "default_execution_backend": "mock",
-                "minimum_champions": 2,
-            },
-        )
-    )
-
-    round_response = test_client.post(
-        "/v2/rounds",
-        headers=softmax_headers,
-        json={
-            "division_id": graph["division_id"],
-            "execution_backend": "mock",
-            "round_config": {
-                "seed": 11,
-                "stages": [
-                    {"label": "Play-ins", "num_episodes": 1, "top_k": 4},
-                    {"label": "Finals", "num_episodes": 1},
-                ],
-            },
-        },
-    )
-    assert round_response.status_code == 200, round_response.text
-    round_id = round_response.json()["id"]
-
-    asyncio.run(run_round_runner_once())
-
-    detail_response = test_client.get(f"/v2/rounds/{round_id}", headers=softmax_headers)
-    assert detail_response.status_code == 200, detail_response.text
-    round_detail = detail_response.json()
-    assert round_detail["status"] == "completed"
-    assert len(round_detail["pools"]) == 2
-    assert len(round_detail["results"]) == 4
-
-    play_in_pool = test_client.get(f"/v2/pools/{round_detail['pools'][0]['id']}", headers=softmax_headers)
-    assert play_in_pool.status_code == 200, play_in_pool.text
-    assert sum(bool(entry["metadata"]["eliminated"]) for entry in play_in_pool.json()["entries"]) == 2
-
-    final_pool = test_client.get(f"/v2/pools/{round_detail['pools'][1]['id']}", headers=softmax_headers)
-    assert final_pool.status_code == 200, final_pool.text
-    assert len(final_pool.json()["entries"]) == 4
 
 
 def test_v2_dispatch_round_fails_before_submit_for_policy_without_s3_path(
