@@ -149,7 +149,7 @@ def dispatch_job(
     if job.job_type == JobType.episode:
         return create_episode_job(job, policy_s3_keys or {}, policy_version_ids or {})
     if job.job_type == JobType.coworld_episode:
-        return create_coworld_episode_job(job)
+        return create_coworld_episode_job(job, policy_version_ids or {})
     raise ValueError(f"Unknown job type: {job.job_type}")
 
 
@@ -255,7 +255,33 @@ def _policy_log_env_var(
     return _env_var("POLICY_LOG_URLS", json.dumps(urls))
 
 
-def create_coworld_episode_job(job: JobRequest) -> str:
+def _policy_secrets_env_var(
+    job_id: UUID,
+    policy_version_ids: dict[int, UUID],
+    bucket: str,
+    kms_key_id: str,
+    s3_client: Any,
+    presign_s3_client: Any,
+) -> client.V1EnvVar | None:
+    policy_secrets = _fetch_policy_secrets(policy_version_ids)
+    if not policy_secrets:
+        return None
+
+    bundle = {"policies": {str(pos): secrets for pos, secrets in policy_secrets.items()}}
+    bundle_key = job_policy_secrets_key(job_id)
+    s3_client.put_object(
+        Bucket=bucket,
+        Key=bundle_key,
+        Body=json.dumps(bundle).encode("utf-8"),
+        ContentType="application/json",
+        ServerSideEncryption="aws:kms",
+        SSEKMSKeyId=kms_key_id,
+    )
+    logger.info("Created policy secrets bundle for job %s", job_id)
+    return _env_var("POLICY_SECRETS_URI", presign_operation("get", bucket, bundle_key, 3600, presign_s3_client))
+
+
+def create_coworld_episode_job(job: JobRequest, policy_version_ids: dict[int, UUID] | None = None) -> str:
     cfg = get_dispatch_config()
     batch_v1 = get_k8s_client()
     job_name = f"job-{job.id.hex[:8]}"
@@ -274,6 +300,16 @@ def create_coworld_episode_job(job: JobRequest) -> str:
     s3_client = boto3.client("s3")
     _put_job_spec(s3_client, cfg.EVAL_S3_BUCKET, job.id, job_spec)
     env_vars = _presigned_artifact_env_vars(job.id, cfg.EVAL_S3_BUCKET, exp, presign_s3_client)
+    policy_secrets_env = None
+    if policy_version_ids and cfg.POLICY_SECRETS_BUCKET and cfg.POLICY_SECRETS_KMS_KEY_ID:
+        policy_secrets_env = _policy_secrets_env_var(
+            job.id,
+            policy_version_ids,
+            cfg.POLICY_SECRETS_BUCKET,
+            cfg.POLICY_SECRETS_KMS_KEY_ID,
+            s3_client,
+            presign_s3_client,
+        )
     policy_log_env = _policy_log_env_var(job.id, player_count, cfg.EVAL_S3_BUCKET, exp, presign_s3_client)
     if policy_log_env is not None:
         env_vars.append(policy_log_env)
@@ -322,6 +358,7 @@ def create_coworld_episode_job(job: JobRequest) -> str:
         command=["python", "-m", "coworld.runner.kubernetes_runner", "run"],
         env=[
             *env_vars,
+            *([policy_secrets_env] if policy_secrets_env is not None else []),
             _env_var("COWORLD_WORKDIR", _COWORLD_WORKDIR),
             _env_var("COWORLD_SERVICE_NAME", service_name),
             _env_var("JOB_ID", str(job.id)),
@@ -556,23 +593,17 @@ def create_episode_job(
     _put_job_spec(s3_client, cfg.EVAL_S3_BUCKET, job.id, job_spec)
     env_vars = _presigned_artifact_env_vars(job.id, cfg.EVAL_S3_BUCKET, exp, presign_s3_client)
 
-    # Fetch per-policy secrets and assemble a short-lived S3 bundle if any exist
     if policy_version_ids and cfg.POLICY_SECRETS_BUCKET and cfg.POLICY_SECRETS_KMS_KEY_ID:
-        policy_secrets = _fetch_policy_secrets(policy_version_ids)
-        if policy_secrets:
-            bundle = {"policies": {str(pos): secrets for pos, secrets in policy_secrets.items()}}
-            bundle_key = job_policy_secrets_key(job.id)
-            s3_client.put_object(
-                Bucket=cfg.POLICY_SECRETS_BUCKET,
-                Key=bundle_key,
-                Body=json.dumps(bundle).encode("utf-8"),
-                ContentType="application/json",
-                ServerSideEncryption="aws:kms",
-                SSEKMSKeyId=cfg.POLICY_SECRETS_KMS_KEY_ID,
-            )
-            secrets_url = presign_operation("get", cfg.POLICY_SECRETS_BUCKET, bundle_key, 3600, presign_s3_client)
-            env_vars.append(client.V1EnvVar(name="POLICY_SECRETS_URI", value=secrets_url))
-            logger.info("Created policy secrets bundle for job %s", job.id)
+        policy_secrets_env = _policy_secrets_env_var(
+            job.id,
+            policy_version_ids,
+            cfg.POLICY_SECRETS_BUCKET,
+            cfg.POLICY_SECRETS_KMS_KEY_ID,
+            s3_client,
+            presign_s3_client,
+        )
+        if policy_secrets_env is not None:
+            env_vars.append(policy_secrets_env)
 
     # Generate presigned URLs for per-agent policy logs
     assignments: list[int] = job_spec.get("assignments", [])

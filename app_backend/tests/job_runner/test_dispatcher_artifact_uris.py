@@ -213,6 +213,50 @@ def test_create_coworld_episode_job_preserves_game_player_metadata(monkeypatch, 
     assert "role" not in put_body["players"][0]
 
 
+def test_create_coworld_episode_job_passes_policy_secrets_to_worker(monkeypatch, mock_k8s_client):
+    monkeypatch.setenv("EVAL_S3_BUCKET", "observatory-private")
+    monkeypatch.setenv("POLICY_SECRETS_BUCKET", "observatory-secrets")
+    monkeypatch.setenv("POLICY_SECRETS_KMS_KEY_ID", "alias/policy-secrets")
+    monkeypatch.setenv("EPISODE_RUNNER_IMAGE", "episode-runner:latest")
+    get_dispatch_config.cache_clear()
+
+    s3_client = MagicMock()
+    secrets_client = MagicMock()
+    secrets_client.get_secret_value.return_value = {
+        "SecretString": json.dumps({"USE_BEDROCK": "true", "ANTHROPIC_API_KEY": "sk-ant-test"})
+    }
+
+    def boto3_client(service_name, *args, **kwargs):
+        if service_name == "secretsmanager":
+            return secrets_client
+        return s3_client
+
+    monkeypatch.setattr(dispatcher.boto3, "client", boto3_client)
+    monkeypatch.setattr(
+        dispatcher,
+        "presign_operation",
+        lambda operation, bucket, key, expiration, presign_client: f"presigned://{operation}/{bucket}/{key}",
+    )
+    job = _make_coworld_job_request()
+    policy_version_id = uuid4()
+
+    dispatcher.create_coworld_episode_job(job, policy_version_ids={0: policy_version_id})
+
+    body = mock_k8s_client.create_namespaced_job.call_args.kwargs["body"]
+    worker = body.spec.template.spec.containers[1]
+    worker_env = {env.name: env.value for env in worker.env}
+    secrets_key = f"job-secrets/{job.id}/bundle.json"
+    assert worker_env["POLICY_SECRETS_URI"] == f"presigned://get/observatory-secrets/{secrets_key}"
+
+    secret_put = next(call for call in s3_client.put_object.call_args_list if call.kwargs["Key"] == secrets_key)
+    assert secret_put.kwargs["Bucket"] == "observatory-secrets"
+    assert secret_put.kwargs["ServerSideEncryption"] == "aws:kms"
+    assert secret_put.kwargs["SSEKMSKeyId"] == "alias/policy-secrets"
+    assert json.loads(secret_put.kwargs["Body"].decode("utf-8")) == {
+        "policies": {"0": {"USE_BEDROCK": "true", "ANTHROPIC_API_KEY": "sk-ant-test"}}
+    }
+
+
 def test_create_coworld_replay_session_builds_replay_pod_and_service(monkeypatch):
     monkeypatch.setenv("STATS_SERVER_URI", "https://api.example.com")
     monkeypatch.setenv("COWORLD_COORDINATOR_IMAGE", "coworld-coordinator:latest")

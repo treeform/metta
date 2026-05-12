@@ -68,10 +68,25 @@ Coworld policies are Docker image policies:
 3. The client calls `/v2/container_images/upload/complete`; Observatory records the private ECR digest and mirrors the
    image to ECR Public when public mirroring is configured.
 4. The client calls `/stats/policies/docker-img/complete`; Observatory creates a `PolicyVersion` whose artifact source is
-   `container_image_id`.
+   `container_image_id`. The same request may include `policy_secret_env`, populated by `uv run coworld upload-policy
+   --secret-env KEY=VALUE` and `--use-bedrock`.
 
 Policy attributes may include Coworld runtime metadata such as `run` and `env`. Job hydration reads those attributes and
 turns the policy version into a player runnable for the episode.
+
+Policy secrets use the same storage and dispatch contract as classic Cogames policy uploads:
+
+1. `/stats/policies/docker-img/complete` validates `policy_secret_env`, pre-generates the `PolicyVersion` UUID, and
+   writes the secret dict to AWS Secrets Manager as `cogames/policy-secrets/<policy-version-id>`.
+2. Coworld job dispatch receives the ordered `JobPolicyVersion` rows, fetches any matching Secrets Manager entries, and
+   writes a short-lived encrypted bundle to `POLICY_SECRETS_BUCKET` at `job-secrets/<job-id>/bundle.json`.
+3. The dispatcher passes only a presigned `POLICY_SECRETS_URI` to the Coworld coordinator worker. The game container and
+   `coworld-init-config` do not receive that URI.
+4. `coworld.runner.kubernetes_runner` reads the bundle, merges each slot's secret env over the public player runnable
+   env, and injects the result into that slot's child player pod. A player pod receives only the secrets for its own
+   policy position. Slots with `USE_BEDROCK=true` run under the `episode-runner` service account so the tournament
+   Bedrock IRSA role is available to that player pod.
+5. The normal job event processor cleanup deletes the per-job S3 bundle after the job reaches a terminal state.
 
 ## League wiring
 

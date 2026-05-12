@@ -2570,6 +2570,10 @@ export interface components {
       env?: {
         [key: string]: string;
       } | null;
+      /** Policy Secret Env */
+      policy_secret_env?: {
+        [key: string]: string;
+      };
     };
     /**
      * CompletePolicySubmitRequest

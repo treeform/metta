@@ -1,6 +1,9 @@
 import json
+import logging
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,7 +16,7 @@ from metta.app_backend.job_runner import coworld_image_publisher
 from metta.app_backend.models.container_images import ContainerImage, ContainerImageStatus
 from metta.app_backend.models.players import Player
 from metta.app_backend.models.policies import PolicyVersion
-from metta.app_backend.routes import container_image_routes
+from metta.app_backend.routes import container_image_routes, stats_routes
 
 pytestmark = pytest.mark.asyncio
 
@@ -348,6 +351,105 @@ async def test_complete_docker_image_policy_creates_policy_version(
     assert policy_version.player_id == default_player.player_id
     assert default_player.is_default
     assert policy_version.attributes == {"kind": "docker-img"}
+
+
+async def test_complete_docker_image_policy_stores_policy_secrets(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    async with db_session() as session:
+        image = ContainerImage(
+            user_id="regular@example.com",
+            name="secret-paintbot",
+            version=1,
+            client_hash="sha256:client-hash",
+            ecr_repository="cogames/regular-example.com-3340bcead57d/secret-paintbot",
+            ecr_tag="v1",
+            image_digest="sha256:uploaded-image-digest",
+            status=ContainerImageStatus.READY,
+        )
+        session.add(image)
+        await session.commit()
+        await session.refresh(image)
+        image_id = str(image.container_image_id)
+
+    secrets_client = MagicMock()
+    with patch("boto3.client", return_value=secrets_client):
+        response = test_client.post(
+            "/stats/policies/docker-img/complete",
+            json={
+                "name": "secret-paintbot",
+                "container_image_id": image_id,
+                "policy_secret_env": {
+                    "USE_BEDROCK": "true",
+                    "ANTHROPIC_API_KEY": "sk-ant-test",
+                },
+            },
+            headers=regular_headers,
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    policy_version_id = body["id"]
+    secrets_client.create_secret.assert_called_once_with(
+        Name=f"cogames/policy-secrets/{policy_version_id}",
+        SecretString=json.dumps({"USE_BEDROCK": "true", "ANTHROPIC_API_KEY": "sk-ant-test"}),
+    )
+    async with db_session() as session:
+        policy_version = (
+            await session.execute(select(PolicyVersion).where(PolicyVersion.id == UUID(policy_version_id)))
+        ).scalar_one()
+    assert str(policy_version.id) == policy_version_id
+    assert policy_version.container_image_id == image_id
+
+
+async def test_complete_docker_image_policy_preserves_creation_failure_when_secret_cleanup_fails(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async with db_session() as session:
+        image = ContainerImage(
+            user_id="regular@example.com",
+            name="secret-paintbot",
+            version=1,
+            client_hash="sha256:client-hash",
+            ecr_repository="cogames/regular-example.com-3340bcead57d/secret-paintbot",
+            ecr_tag="v1",
+            image_digest="sha256:uploaded-image-digest",
+            status=ContainerImageStatus.READY,
+        )
+        session.add(image)
+        await session.commit()
+        await session.refresh(image)
+        image_id = str(image.container_image_id)
+
+    secrets_client = MagicMock()
+    secrets_client.delete_secret.side_effect = RuntimeError("delete failure")
+    with (
+        caplog.at_level(logging.WARNING, logger=stats_routes.logger.name),
+        patch("boto3.client", return_value=secrets_client),
+        patch(
+            "metta.app_backend.routes.stats_routes.policy_queries.create_policy_version",
+            new=AsyncMock(side_effect=RuntimeError("db failure")),
+        ),
+    ):
+        response = test_client.post(
+            "/stats/policies/docker-img/complete",
+            json={
+                "name": "secret-paintbot",
+                "container_image_id": image_id,
+                "policy_secret_env": {"ANTHROPIC_API_KEY": "sk-ant-test"},
+            },
+            headers=regular_headers,
+        )
+
+    assert response.status_code == 500
+    assert "db failure" in response.json()["detail"]
+    assert "delete failure" not in response.json()["detail"]
+    secrets_client.create_secret.assert_called_once()
+    secrets_client.delete_secret.assert_called_once()
+    assert "Failed to delete policy secrets" in caplog.text
 
 
 async def test_policy_version_model_rejects_s3_and_container_image_sources() -> None:

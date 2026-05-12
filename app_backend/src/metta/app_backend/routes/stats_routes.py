@@ -1,3 +1,5 @@
+import asyncio
+import json
 import logging
 import re
 import tempfile
@@ -240,6 +242,59 @@ _SECRET_VALUE_MAX_LEN = 4096
 _SECRETS_JSON_MAX_LEN = 65536
 
 
+def _policy_secret_name(policy_version_id: uuid.UUID) -> str:
+    return f"cogames/policy-secrets/{policy_version_id}"
+
+
+def _validate_policy_secret_env(v: dict[str, str]) -> dict[str, str]:
+    if len(v) > _SECRET_MAX_KEYS:
+        raise ValueError(f"policy_secret_env may contain at most {_SECRET_MAX_KEYS} keys")
+    for key, value in v.items():
+        if len(key) > _SECRET_KEY_MAX_LEN:
+            raise ValueError(f"Secret key too long (max {_SECRET_KEY_MAX_LEN} chars): {key!r}")
+        if not _SECRET_KEY_RE.match(key):
+            raise ValueError(
+                f"Secret key {key!r} is invalid: must match [A-Z_][A-Z0-9_]* "
+                "(uppercase letters, digits, underscores only)"
+            )
+        if key in _SECRET_KEY_DENYLIST:
+            raise ValueError(f"Secret key {key!r} is reserved and cannot be overridden")
+        if len(value) > _SECRET_VALUE_MAX_LEN:
+            raise ValueError(f"Secret value for {key!r} too long (max {_SECRET_VALUE_MAX_LEN} chars)")
+    return v
+
+
+async def _create_policy_secret_env(policy_version_id: uuid.UUID, policy_secret_env: dict[str, str]) -> None:
+    import boto3 as _boto3  # noqa: PLC0415
+
+    secret_value = json.dumps(policy_secret_env)
+    secret_value_len = len(secret_value)
+    if secret_value_len > _SECRETS_JSON_MAX_LEN:
+        raise HTTPException(
+            413,
+            f"Too many characters in 'policy_secret_env' ({secret_value_len}). "
+            f"Serialized length must not exceed {_SECRETS_JSON_MAX_LEN} characters.",
+        )
+
+    await asyncio.to_thread(
+        _boto3.client("secretsmanager").create_secret,
+        Name=_policy_secret_name(policy_version_id),
+        SecretString=secret_value,
+    )
+    logger.info("Created policy secrets for %s", policy_version_id)
+
+
+async def _delete_policy_secret_env(policy_version_id: uuid.UUID) -> None:
+    import boto3 as _boto3  # noqa: PLC0415
+
+    await asyncio.to_thread(
+        _boto3.client("secretsmanager").delete_secret,
+        SecretId=_policy_secret_name(policy_version_id),
+        ForceDeleteWithoutRecovery=True,
+    )
+    logger.info("Deleted policy secrets for %s after failure", policy_version_id)
+
+
 class CompletePolicySubmitRequest(BaseModel):
     """Request to complete a policy submission after uploading to S3."""
 
@@ -251,21 +306,7 @@ class CompletePolicySubmitRequest(BaseModel):
     @field_validator("policy_secret_env")
     @classmethod
     def validate_secret_env(cls, v: dict[str, str]) -> dict[str, str]:
-        if len(v) > _SECRET_MAX_KEYS:
-            raise ValueError(f"policy_secret_env may contain at most {_SECRET_MAX_KEYS} keys")
-        for key, value in v.items():
-            if len(key) > _SECRET_KEY_MAX_LEN:
-                raise ValueError(f"Secret key too long (max {_SECRET_KEY_MAX_LEN} chars): {key!r}")
-            if not _SECRET_KEY_RE.match(key):
-                raise ValueError(
-                    f"Secret key {key!r} is invalid: must match [A-Z_][A-Z0-9_]* "
-                    "(uppercase letters, digits, underscores only)"
-                )
-            if key in _SECRET_KEY_DENYLIST:
-                raise ValueError(f"Secret key {key!r} is reserved and cannot be overridden")
-            if len(value) > _SECRET_VALUE_MAX_LEN:
-                raise ValueError(f"Secret value for {key!r} too long (max {_SECRET_VALUE_MAX_LEN} chars)")
-        return v
+        return _validate_policy_secret_env(v)
 
     def __repr__(self) -> str:
         redacted = {k: "***" for k in self.policy_secret_env}
@@ -281,6 +322,12 @@ class CompleteDockerImagePolicyRequest(BaseModel):
     container_image_id: ContainerImageId
     run: list[str] | None = Field(default=None, min_length=1)
     env: dict[str, str] | None = None
+    policy_secret_env: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("policy_secret_env")
+    @classmethod
+    def validate_secret_env(cls, v: dict[str, str]) -> dict[str, str]:
+        return _validate_policy_secret_env(v)
 
 
 class EpisodeQueryRequest(BaseModel):
@@ -344,6 +391,7 @@ def create_stats_router() -> APIRouter:
         player_id: PlayerId | None,
         run: list[str] | None,
         env: dict[str, str] | None,
+        policy_version_id: uuid.UUID | None = None,
     ) -> PolicyVersionResponse:
         async with db_session():
             try:
@@ -356,6 +404,7 @@ def create_stats_router() -> APIRouter:
                 git_hash=None,
                 policy_spec={},
                 attributes={"kind": "docker-img"} | ({"run": run} if run else {}) | ({"env": env} if env else {}),
+                id=policy_version_id,
                 player_id=player_id,
                 container_image_id=container_image_id,
             )
@@ -477,31 +526,8 @@ def create_stats_router() -> APIRouter:
         # leaves no orphaned policy version and retries remain clean.
         pre_generated_id: uuid.UUID | None = None
         if request.policy_secret_env:
-            import asyncio  # noqa: PLC0415
-            import json as _json  # noqa: PLC0415
-
-            import boto3 as _boto3  # noqa: PLC0415
-
-            secret_value = _json.dumps(request.policy_secret_env)
-            secret_value_len = len(secret_value)
-
-            # Individual KEY=VALUE limits can overrun the overall limit enforced by AWS
-            # when there are e.g. 50 large secrets passed. We still want to allow a mix
-            # of small and large-ish secrets and simply check the AWS upper bound here.
-            if secret_value_len > _SECRETS_JSON_MAX_LEN:
-                raise HTTPException(
-                    413,
-                    f"Too many characters in 'policy_secret_env' ({secret_value_len}). "
-                    f"Serialized length must not exceed {_SECRETS_JSON_MAX_LEN} characters.",
-                )
-
             pre_generated_id = uuid.uuid4()
-            await asyncio.to_thread(
-                _boto3.client("secretsmanager").create_secret,
-                Name=f"cogames/policy-secrets/{pre_generated_id}",
-                SecretString=secret_value,
-            )
-            logger.info("Created policy secrets for %s", pre_generated_id)
+            await _create_policy_secret_env(pre_generated_id, request.policy_secret_env)
 
         try:
             player_id = None if not user.is_player else PlayerId.validate(user.subject_id)
@@ -515,17 +541,8 @@ def create_stats_router() -> APIRouter:
         except Exception:
             # If policy creation fails, delete any previously-created secrets so callers can safely retry.
             if pre_generated_id is not None:
-                import asyncio  # noqa: PLC0415, I001
-                import boto3 as _boto3  # noqa: PLC0415, I001
-
-                secret_id = f"cogames/policy-secrets/{pre_generated_id}"
                 try:
-                    await asyncio.to_thread(
-                        _boto3.client("secretsmanager").delete_secret,
-                        SecretId=secret_id,
-                        ForceDeleteWithoutRecovery=True,
-                    )
-                    logger.info("Deleted policy secrets for %s after failure", pre_generated_id)
+                    await _delete_policy_secret_env(pre_generated_id)
                 except Exception:
                     logger.warning(
                         "Failed to delete policy secrets for %s after failure", pre_generated_id, exc_info=True
@@ -590,14 +607,29 @@ def create_stats_router() -> APIRouter:
         else:
             async with db_session() as session:
                 player_id = (await get_or_create_default_player(session, user)).player_id
-        result = await _create_docker_image_policy_version(
-            name=request.name,
-            user_id=user.id,
-            container_image_id=request.container_image_id,
-            player_id=player_id,
-            run=request.run,
-            env=request.env,
-        )
+        policy_version_id = uuid.uuid4() if request.policy_secret_env else None
+        if policy_version_id is not None:
+            await _create_policy_secret_env(policy_version_id, request.policy_secret_env)
+
+        try:
+            result = await _create_docker_image_policy_version(
+                name=request.name,
+                user_id=user.id,
+                container_image_id=request.container_image_id,
+                player_id=player_id,
+                run=request.run,
+                env=request.env,
+                policy_version_id=policy_version_id,
+            )
+        except Exception:
+            if policy_version_id is not None:
+                try:
+                    await _delete_policy_secret_env(policy_version_id)
+                except Exception:
+                    logger.warning(
+                        "Failed to delete policy secrets for %s after failure", policy_version_id, exc_info=True
+                    )
+            raise
         return result
 
     @router.post("/episodes/bulk_upload/presigned-url")
