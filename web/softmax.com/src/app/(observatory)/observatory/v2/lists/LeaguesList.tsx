@@ -6,6 +6,11 @@ import type { DivisionPublic, GamePublic } from "@observatory/lib/api";
 
 import { GameFilterBar } from "../components/GameFilterBar";
 import { LeagueCard } from "../components/LeagueCard";
+import {
+  findGameOfWeekGame,
+  findGameOfWeekLeague,
+  GAME_OF_WEEK_LABEL,
+} from "../gameOfWeek";
 import { useGameColorMap, GAME_COLORS } from "../shared";
 import { useV2Explorer } from "../V2ExplorerContext";
 
@@ -16,10 +21,6 @@ type GameGroup = {
 };
 
 type League = ReturnType<typeof useV2Explorer>["data"]["leagues"][number];
-
-const PINNED_GAME_OF_THE_WEEK_COWORLD_ID =
-  "cow_a9e4f081-2524-49c9-9160-48a754fa249e";
-const PINNED_GAME_OF_THE_WEEK_NAME = "Among Them";
 
 function compareLeaguesNewestFirst(a: League, b: League) {
   const createdAtDiff =
@@ -53,31 +54,25 @@ export function LeaguesList() {
 
   const gameColorMap = useGameColorMap(data.games);
 
-  const pinnedGame = useMemo(() => {
-    return (
-      data.games.find(
-        (game) => game.coworld_id === PINNED_GAME_OF_THE_WEEK_COWORLD_ID,
-      ) ??
-      data.games.find(
-        (game) =>
-          game.name.toLowerCase() ===
-          PINNED_GAME_OF_THE_WEEK_NAME.toLowerCase(),
-      ) ??
-      null
-    );
-  }, [data.games]);
+  const pinnedLeague = useMemo(
+    () => findGameOfWeekLeague(data.leagues),
+    [data.leagues],
+  );
+
+  const pinnedGame = useMemo(
+    () => findGameOfWeekGame(data.games, pinnedLeague),
+    [data.games, pinnedLeague],
+  );
 
   const pinnedLeagues = useMemo(() => {
-    if (!pinnedGame) return [];
-    return data.leagues
-      .filter((league) => league.game.id === pinnedGame.id)
-      .sort(compareLeaguesNewestFirst);
-  }, [data.leagues, pinnedGame]);
+    if (!pinnedLeague) return [];
+    return [pinnedLeague];
+  }, [pinnedLeague]);
 
   const grouped = useMemo<GameGroup[]>(() => {
     const leagues = data.leagues
       .filter((l) => !selectedGameId || l.game.id === selectedGameId)
-      .filter((l) => selectedGameId || l.game.id !== pinnedGame?.id)
+      .filter((l) => selectedGameId || l.id !== pinnedLeague?.id)
       .sort(compareLeaguesNewestFirst);
 
     const groups: GameGroup[] = [];
@@ -96,7 +91,7 @@ export function LeaguesList() {
       }
     }
     return groups;
-  }, [data.leagues, data.games, selectedGameId, pinnedGame, gameColorMap]);
+  }, [data.leagues, data.games, selectedGameId, pinnedLeague, gameColorMap]);
   const showingPinnedGame =
     !selectedGameId && !!pinnedGame && pinnedLeagues.length > 0;
 
@@ -181,7 +176,7 @@ function PinnedGameOfTheWeek({
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
         <div>
           <div className="eyebrow text-[var(--accent-strong)]">
-            Game of the week
+            {GAME_OF_WEEK_LABEL}
           </div>
           <h2 className="mt-1 text-[26px] leading-tight font-[var(--font-serif)] text-[var(--ink)]">
             {game.name}

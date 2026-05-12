@@ -7,6 +7,7 @@ import type { DetailView, TabKey } from "./types";
 function parseHashValue(hashValue: string): {
   tab: TabKey;
   detail: DetailView | null;
+  gameOfWeek: boolean;
 } {
   const hash = hashValue.replace(/^#/, "");
   const params = new URLSearchParams(hash);
@@ -17,12 +18,12 @@ function parseHashValue(hashValue: string): {
     const [type, id] = detailStr.split(":");
     if (type && id) detail = { type: type as DetailView["type"], id };
   }
-  return { tab, detail };
+  return { tab, detail, gameOfWeek: params.get("game_of_week") === "1" };
 }
 
 function readHashState() {
   if (typeof window === "undefined") {
-    return { tab: "you" as TabKey, detail: null };
+    return { tab: "you" as TabKey, detail: null, gameOfWeek: false };
   }
   return parseHashValue(window.location.hash);
 }
@@ -32,39 +33,49 @@ export function useV2ExplorerHashState() {
   const [detailView, setDetailView] = useState<DetailView | null>(
     () => readHashState().detail,
   );
+  const [gameOfWeekRequested, setGameOfWeekRequested] = useState(
+    () => readHashState().gameOfWeek,
+  );
 
   const parseHash = useCallback(
     (): {
       tab: TabKey;
       detail: DetailView | null;
+      gameOfWeek: boolean;
     } => readHashState(),
     [],
   );
 
-  const syncHash = useCallback((tab: TabKey, detail: DetailView | null) => {
-    const parts = [`tab=${tab}`];
-    if (detail) parts.push(`detail=${detail.type}:${detail.id}`);
-    const newHash = parts.join("&");
-    if (window.location.hash !== `#${newHash}`) {
-      window.location.hash = newHash;
-    }
-  }, []);
+  const syncHash = useCallback(
+    (tab: TabKey, detail: DetailView | null, gameOfWeek: boolean) => {
+      const parts = [`tab=${tab}`];
+      if (detail) parts.push(`detail=${detail.type}:${detail.id}`);
+      if (gameOfWeek) parts.push("game_of_week=1");
+      const newHash = parts.join("&");
+      if (window.location.hash !== `#${newHash}`) {
+        window.location.hash = newHash;
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
-    const { tab, detail } = parseHash();
+    const { tab, detail, gameOfWeek } = parseHash();
     setActiveTab(tab);
     setDetailView(detail);
+    setGameOfWeekRequested(gameOfWeek);
   }, [parseHash]);
 
   useEffect(() => {
-    syncHash(activeTab, detailView);
-  }, [activeTab, detailView, syncHash]);
+    syncHash(activeTab, detailView, gameOfWeekRequested);
+  }, [activeTab, detailView, gameOfWeekRequested, syncHash]);
 
   useEffect(() => {
     function onHashChange() {
-      const { tab, detail } = parseHash();
+      const { tab, detail, gameOfWeek } = parseHash();
       setActiveTab(tab);
       setDetailView(detail);
+      setGameOfWeekRequested(gameOfWeek);
     }
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
@@ -75,5 +86,7 @@ export function useV2ExplorerHashState() {
     setActiveTab,
     detailView,
     setDetailView,
+    gameOfWeekRequested,
+    setGameOfWeekRequested,
   };
 }

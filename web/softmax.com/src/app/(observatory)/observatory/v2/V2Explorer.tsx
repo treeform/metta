@@ -38,6 +38,7 @@ import {
 } from "./V2ExplorerContext";
 import { type DataGroup, useV2ExplorerData } from "./useV2ExplorerData";
 import { useV2ExplorerHashState } from "./useV2ExplorerHashState";
+import { findGameOfWeekLeague, GAME_OF_WEEK_LABEL } from "./gameOfWeek";
 import "./v2.css";
 
 const SELECTED_PLAYER_STORAGE_KEY = "observatory:v2:selected-player-id";
@@ -326,8 +327,14 @@ const DETAILS_BY_TYPE: Record<DetailView["type"], DetailConfig> =
 
 export function V2Explorer() {
   const { isSoftmaxTeamMember } = use(AppContext);
-  const { activeTab, setActiveTab, detailView, setDetailView } =
-    useV2ExplorerHashState();
+  const {
+    activeTab,
+    setActiveTab,
+    detailView,
+    setDetailView,
+    gameOfWeekRequested,
+    setGameOfWeekRequested,
+  } = useV2ExplorerHashState();
   const requestedTabConfig = TABS_BY_KEY[activeTab];
   const requestedTabAllowed =
     !!requestedTabConfig &&
@@ -370,6 +377,12 @@ export function V2Explorer() {
     () => players.find((p) => p.id === selectedPlayerId) ?? null,
     [players, selectedPlayerId],
   );
+  const gameOfWeekLeague = useMemo(
+    () => (data ? findGameOfWeekLeague(data.leagues) : null),
+    [data],
+  );
+  const gameOfWeekActive =
+    detailView?.type === "league" && detailView.id === gameOfWeekLeague?.id;
 
   useEffect(() => {
     if (!myState.data) return;
@@ -407,6 +420,24 @@ export function V2Explorer() {
     setActiveTab(PUBLIC_DEFAULT_TAB);
     resetExpandedRounds();
   }, [requestedTabAllowed, resetExpandedRounds, setActiveTab]);
+
+  useEffect(() => {
+    if (!gameOfWeekRequested || !data) return;
+    setActiveTab("leagues");
+    setDetailView(
+      gameOfWeekLeague ? { type: "league", id: gameOfWeekLeague.id } : null,
+    );
+    setGameOfWeekRequested(false);
+    resetExpandedRounds();
+  }, [
+    data,
+    gameOfWeekLeague,
+    gameOfWeekRequested,
+    resetExpandedRounds,
+    setActiveTab,
+    setDetailView,
+    setGameOfWeekRequested,
+  ]);
 
   function navBadge(countKey: keyof V2ExplorerData | undefined): number | null {
     if (!countKey || !data) return null;
@@ -574,6 +605,42 @@ export function V2Explorer() {
     });
   }
 
+  function openGameOfWeek() {
+    setActiveTab("leagues");
+    setDetailView(
+      gameOfWeekLeague ? { type: "league", id: gameOfWeekLeague.id } : null,
+    );
+    setGameOfWeekRequested(!gameOfWeekLeague);
+    resetExpandedRounds();
+  }
+
+  function renderGameOfWeekNavItem() {
+    return (
+      <button
+        type="button"
+        onClick={openGameOfWeek}
+        className={clsx(
+          "navitem flex w-full items-center gap-2.5 rounded-[3px] px-3 py-1.5 text-left text-[12.5px] transition-colors",
+          gameOfWeekActive
+            ? "navitem-active font-semibold text-[var(--fg)]"
+            : "text-[var(--fg-muted)]",
+        )}
+      >
+        <span
+          className={clsx(
+            "flex w-4 justify-center",
+            gameOfWeekActive
+              ? "text-[var(--accent-strong)]"
+              : "text-[var(--fg-subtle)]",
+          )}
+        >
+          <NavIcon name="leagues" />
+        </span>
+        <span className="flex-1">{GAME_OF_WEEK_LABEL}</span>
+      </button>
+    );
+  }
+
   return (
     <div className="observatory-v2 flex h-[calc(100dvh-2.75rem-1px)] bg-[var(--bg)] text-[var(--fg)]">
       {playerSelectorPortalTarget
@@ -584,6 +651,7 @@ export function V2Explorer() {
         : null}
       <aside className="hidden w-[208px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)] md:flex">
         <div className="flex flex-1 flex-col gap-[2px] overflow-y-auto px-2 py-2">
+          {renderGameOfWeekNavItem()}
           {renderNavGroup("top")}
         </div>
         {isSoftmaxTeamMember ? (

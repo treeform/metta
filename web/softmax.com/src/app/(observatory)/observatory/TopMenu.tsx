@@ -958,9 +958,9 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
 
     const primaryLinks: MenuLinkItem[] = [
       {
-        href: observatoryV2Route(),
+        href: observatoryV2Route({ gameOfWeek: true }),
         isActive: isV2Active,
-        label: "Tournament",
+        label: "Game of the week",
         icon: <TrophyIcon />,
       },
       {

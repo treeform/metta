@@ -449,6 +449,152 @@ const LEAGUES_ORDER_RESPONSES = new Map<string, unknown>([
   ["/api/observatory/v2/leagues", ORDERED_LEAGUES],
 ]);
 
+const AMONG_THEM_GAME = {
+  id: "game-among-them",
+  name: "Among Them",
+  slug: "among-them",
+  coworld_id: "cow_a9e4f081-2524-49c9-9160-48a754fa249e",
+  coworld_name: "among-them",
+  description: "Suspicion under pressure.",
+  owner_user_id: "user-1",
+  notes: null,
+  created_at: "2026-04-09T00:00:00Z",
+};
+
+const AMONG_THEM_DAILY_LEAGUE = {
+  id: "league-among-them-daily",
+  name: "Among Them Daily",
+  slug: "among-them-daily",
+  game: AMONG_THEM_GAME,
+  mod: null,
+  description: null,
+  commissioner_key: "coworld_self_play",
+  commissioner_config: null,
+  rules: null,
+  public: true,
+  hidden: false,
+  notes: null,
+  created_at: "2026-04-09T00:00:00Z",
+};
+
+const AMONG_THEM_FRESH_LEAGUE = {
+  id: "league-among-them-fresh",
+  name: "Among Them Fresh",
+  slug: "among-them-fresh",
+  game: AMONG_THEM_GAME,
+  mod: null,
+  description: null,
+  commissioner_key: "coworld_self_play",
+  commissioner_config: null,
+  rules: null,
+  public: true,
+  hidden: false,
+  notes: null,
+  created_at: "2026-04-12T00:00:00Z",
+};
+
+const GAME_OF_WEEK_RESPONSES = new Map<string, unknown>([
+  ...FETCH_RESPONSES,
+  ["/api/observatory/v2/games", [AMONG_THEM_GAME]],
+  [
+    "/api/observatory/v2/leagues",
+    [AMONG_THEM_FRESH_LEAGUE, AMONG_THEM_DAILY_LEAGUE],
+  ],
+  [
+    "/api/observatory/v2/divisions",
+    [
+      {
+        id: "division-among-them-daily",
+        name: "Daily",
+        level: 1,
+        description: null,
+        commissioner_description: null,
+        league: {
+          id: AMONG_THEM_DAILY_LEAGUE.id,
+          name: AMONG_THEM_DAILY_LEAGUE.name,
+        },
+      },
+    ],
+  ],
+  [
+    "/api/observatory/v2/league-submissions?league_id=league-among-them-daily&limit=200",
+    [],
+  ],
+  [
+    "/api/observatory/v2/league-policy-memberships?league_id=league-among-them-daily&limit=200",
+    [],
+  ],
+]);
+
+const DIVISION_REPLAY_RESPONSES = new Map<string, unknown>([
+  ...DIVISION_DETAIL_RESPONSES,
+  [
+    "/api/observatory/v2/rounds?division_id=division-1&limit=200&offset=0",
+    { entries: [makeRound(7)], total_count: 1, limit: 200, offset: 0 },
+  ],
+  [
+    "/api/observatory/v2/rounds/round-7",
+    {
+      ...makeRound(7),
+      pools: [
+        {
+          id: "pool-1",
+          round_id: "round-7",
+          pool_index: 0,
+          label: "Pool 1",
+          pool_type: "episode",
+          mod: null,
+          env_config: null,
+          coworld_id: "cow_123",
+          config: {},
+          status: "completed",
+          error: null,
+          started_at: "2026-04-09T00:00:00Z",
+          completed_at: "2026-04-09T00:00:00Z",
+          created_at: "2026-04-09T00:00:00Z",
+        },
+      ],
+      results: [
+        {
+          id: "result-1",
+          rank: 1,
+          score: 0.9876,
+          result_metadata: null,
+          policy_version: { id: "policy-1", label: "winner:v1" },
+          player: { id: "player-1", name: "Winner" },
+          created_at: "2026-04-09T00:00:00Z",
+        },
+      ],
+    },
+  ],
+  [
+    "/api/observatory/v2/episode-requests?pool_id=pool-1&limit=1000",
+    [
+      {
+        id: "episode-request-1",
+        requester_user_id: "debug_user_id",
+        pool_id: "pool-1",
+        mod_id: null,
+        mod_name: null,
+        env_config_id: "env-coworld",
+        env_config_name: "coworld_among_them_daily",
+        coworld_id: "cow_123",
+        seed: 42,
+        assignments: [0],
+        max_steps: 100,
+        status: "completed",
+        policy_version_ids: [],
+        participants: [],
+        job_id: "job-123",
+        episode_id: "episode-123",
+        replay_url: "s3://bucket/round-7.replay",
+        scores: [],
+        created_at: "2026-04-09T00:00:00Z",
+      },
+    ],
+  ],
+]);
+
 const YOU_AVAILABLE_LEAGUES_RESPONSES = new Map<string, unknown>([
   ...FETCH_RESPONSES,
   [
@@ -615,6 +761,7 @@ describe("V2Explorer", () => {
       )
       .filter((label) => label && label !== "Refresh data");
     expect(navLabels).toEqual([
+      "Game of the week",
       "You",
       "Leagues",
       "XP Requests",
@@ -659,6 +806,24 @@ describe("V2Explorer", () => {
     expect(
       within(aside).queryByRole("button", { name: /Refresh data/ }),
     ).toBeNull();
+  });
+
+  it("opens the among them daily league from the game of the week shortcut", async () => {
+    stubLocalStorage();
+    stubFetch(GAME_OF_WEEK_RESPONSES);
+    window.location.hash = "#tab=leagues&game_of_week=1";
+
+    renderExplorer(false);
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: "Among Them Daily" }),
+      ).toBeTruthy(),
+    );
+    expect(window.location.hash).toBe(
+      "#tab=leagues&detail=league:league-among-them-daily",
+    );
+    expect(screen.queryByText("Among Them Fresh")).toBeNull();
   });
 
   it("shows uploads and links to a public Coworld detail view", async () => {
@@ -1017,6 +1182,23 @@ describe("V2Explorer", () => {
       expect(screen.getAllByText("Submit to League").length).toBeGreaterThan(0),
     );
     expect(screen.getByText("Browse")).toBeTruthy();
+  });
+
+  it("shows a direct replay link for the selected division round", async () => {
+    stubLocalStorage();
+    stubFetch(DIVISION_REPLAY_RESPONSES);
+
+    renderExplorer(false);
+
+    window.location.hash = "#tab=leagues&detail=division:division-1";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+
+    const replay = await screen.findByRole("link", { name: "Watch replay" });
+    expect(replay.getAttribute("href")).toBe(
+      "/observatory/coworld-replays/cow_123?replay_uri=s3%3A%2F%2Fbucket%2Fround-7.replay",
+    );
+    expect(screen.getByText("Winner")).toBeTruthy();
+    expect(screen.getByText("1 replay-ready / 1 total")).toBeTruthy();
   });
 
   it("shows the full league detail breadcrumb trail", async () => {

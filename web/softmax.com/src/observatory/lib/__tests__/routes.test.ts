@@ -33,4 +33,10 @@ describe("observatoryV2Route", () => {
   it("builds the v2 route", () => {
     expect(observatoryV2Route()).toBe("/observatory/v2");
   });
+
+  it("builds the game of the week route", () => {
+    expect(observatoryV2Route({ gameOfWeek: true })).toBe(
+      "/observatory/v2#tab=leagues&game_of_week=1",
+    );
+  });
 });

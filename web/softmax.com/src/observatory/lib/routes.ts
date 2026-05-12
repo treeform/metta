@@ -88,8 +88,10 @@ export function universeRoute() {
   return "/observatory/universe";
 }
 
-export function observatoryV2Route() {
-  return "/observatory/v2";
+export function observatoryV2Route(params?: { gameOfWeek?: boolean }) {
+  return params?.gameOfWeek
+    ? "/observatory/v2#tab=leagues&game_of_week=1"
+    : "/observatory/v2";
 }
 
 export function coworldPlayRoute() {

@@ -222,8 +222,12 @@ describe("TopMenu", () => {
     expect(screen.queryByText("Freeplay")).toBeNull();
     expect(
       screen
-        .getAllByRole("link", { name: "Tournament" })
-        .every((link) => link.getAttribute("href") === "/observatory/v2"),
+        .getAllByRole("link", { name: "Game of the week" })
+        .every(
+          (link) =>
+            link.getAttribute("href") ===
+            "/observatory/v2#tab=leagues&game_of_week=1",
+        ),
     ).toBe(true);
   });
 
@@ -264,20 +268,20 @@ describe("TopMenu", () => {
     expect(screen.getByText("Get help on Discord")).toBeTruthy();
   });
 
-  it("shows the Tournament menu entry for team members and marks it active", () => {
+  it("shows the game of the week menu entry for team members and marks it active", () => {
     renderTopMenu({ pathname: "/observatory/v2" });
 
     fireEvent.click(
       screen.getByRole("button", { name: "Open navigation menu" }),
     );
 
-    const v2Links = screen.getAllByText("Tournament");
+    const v2Links = screen.getAllByText("Game of the week");
     expect(v2Links.length).toBeGreaterThan(0);
     expect(
       screen
-        .getAllByRole("link", { name: "Tournament" })[0]
+        .getAllByRole("link", { name: "Game of the week" })[0]
         .getAttribute("href"),
-    ).toBe("/observatory/v2");
+    ).toBe("/observatory/v2#tab=leagues&game_of_week=1");
   });
 
   it("uses an account icon trigger and shows the current email in the menu", () => {
@@ -346,7 +350,7 @@ describe("TopMenu", () => {
     expect(
       within(overlay).getByRole("button", { name: "Close navigation menu" }),
     ).toBeTruthy();
-    expect(within(overlay).getByText("Tournament")).toBeTruthy();
+    expect(within(overlay).getByText("Game of the week")).toBeTruthy();
     expect(within(overlay).getByText("SQL Query")).toBeTruthy();
     expect(within(overlay).getByText("All Policies")).toBeTruthy();
     expect(within(overlay).getByText("Account")).toBeTruthy();

@@ -19,7 +19,7 @@ import { Tooltip } from "@observatory/components/Tooltip";
 
 import { DetailHeader } from "../components/DetailHeader";
 import { DivisionLeaderboard } from "../components/DivisionLeaderboard";
-import { EpisodeCard } from "../components/EpisodeCard";
+import { EpisodeCard, episodeReplayHref } from "../components/EpisodeCard";
 import {
   Chip,
   SkeletonRows,
@@ -528,6 +528,11 @@ function DivisionRoundInspector({
 
   const ranked = [...detail.results].sort((a, b) => a.rank - b.rank);
   const episodeCount = episodes?.length ?? 0;
+  const replayLinks =
+    episodes
+      ?.map(episodeReplayHref)
+      .filter((href): href is string => href !== null) ?? [];
+  const firstReplayHref = replayLinks[0] ?? null;
 
   return (
     <section className="card overflow-hidden">
@@ -544,13 +549,25 @@ function DivisionRoundInspector({
               </Chip>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => onOpenRound(detail.id)}
-            className="rounded-[3px] border border-[var(--border)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ink)] hover:bg-[var(--surface-alt)]"
-          >
-            Open round
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {firstReplayHref ? (
+              <a
+                href={firstReplayHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-[3px] border border-[var(--border-strong)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ink)] hover:bg-[var(--surface-alt)]"
+              >
+                Watch replay
+              </a>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => onOpenRound(detail.id)}
+              className="rounded-[3px] border border-[var(--border)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ink)] hover:bg-[var(--surface-alt)]"
+            >
+              Open round
+            </button>
+          </div>
         </div>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-[var(--fg-muted)]">
           {detail.completed_at ? (
@@ -566,6 +583,11 @@ function DivisionRoundInspector({
           <span>
             {episodeCount} episode{episodeCount === 1 ? "" : "s"}
           </span>
+          {replayLinks.length > 0 ? (
+            <span>
+              {replayLinks.length} replay{replayLinks.length === 1 ? "" : "s"}
+            </span>
+          ) : null}
         </div>
       </div>
 
@@ -611,10 +633,12 @@ function DivisionRoundInspector({
 
       <div className="border-t border-[var(--border)] px-4 py-3">
         <div className="mb-1 flex items-baseline justify-between gap-2">
-          <div className="eyebrow text-[var(--fg-muted)]">Episodes</div>
+          <div className="eyebrow text-[var(--fg-muted)]">
+            Replays & Episodes
+          </div>
           {episodes ? (
             <span className="text-[11px] text-[var(--fg-muted)]">
-              {episodes.length} total
+              {replayLinks.length} replay-ready / {episodes.length} total
             </span>
           ) : null}
         </div>
