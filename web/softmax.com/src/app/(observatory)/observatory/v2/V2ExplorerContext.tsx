@@ -27,6 +27,9 @@ export type V2ExplorerContextValue = {
   selectedPlayerId: string | null;
   setSelectedPlayerId: Dispatch<SetStateAction<string | null>>;
   refreshData: () => Promise<void>;
+  roundsHasMore: boolean;
+  loadingMoreRounds: boolean;
+  loadMoreRounds: () => Promise<V2ExplorerData["rounds"]>;
   setActiveTab: (tab: TabKey) => void;
   setDetailView: (detail: DetailView | null) => void;
   expandedRoundIds: Set<string>;

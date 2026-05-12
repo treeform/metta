@@ -338,11 +338,20 @@ export function V2Explorer() {
       : PUBLIC_DEFAULT_TAB_CONFIG;
   const detail = detailView ? DETAILS_BY_TYPE[detailView.type] : null;
   const effectiveTab = detail ? detail.tab : activeTabConfig.key;
-  const { data, loading, refreshing, error, refreshData, loadedGroups } =
-    useV2ExplorerData({
-      activeTab: effectiveTab,
-      detailType: detailView?.type ?? null,
-    });
+  const {
+    data,
+    loading,
+    refreshing,
+    error,
+    refreshData,
+    loadedGroups,
+    roundsHasMore,
+    loadingMoreRounds,
+    loadMoreRounds,
+  } = useV2ExplorerData({
+    activeTab: effectiveTab,
+    detailType: detailView?.type ?? null,
+  });
   const myState = useMyOverview();
   const {
     expandedIds: expandedRoundIds,
@@ -430,6 +439,9 @@ export function V2Explorer() {
       setDetailView,
       expandedRoundIds,
       setExpandedRoundIds,
+      roundsHasMore,
+      loadingMoreRounds,
+      loadMoreRounds,
     };
 
     const TabComponent = activeTabConfig.component;

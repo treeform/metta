@@ -75,7 +75,14 @@ export const EMPTY_EXPLORER_DATA: V2ExplorerData = {
   episodeRequests: [],
 };
 
-type ExplorerDataPatch = Partial<V2ExplorerData>;
+const ROUNDS_FETCH_LIMIT = 200;
+
+type ExplorerDataPatch = Partial<V2ExplorerData> & {
+  roundsPage?: {
+    nextOffset: number;
+    totalCount: number;
+  };
+};
 
 function groupsFor(
   activeTab: TabKey,
@@ -118,8 +125,16 @@ async function loadDataGroup(group: DataGroup): Promise<ExplorerDataPatch> {
       return { events };
     }
     case "rounds": {
-      const rounds = await apiGet<RoundListPublic>("/v2/rounds?limit=200");
-      return { rounds: rounds.entries };
+      const rounds = await apiGet<RoundListPublic>(
+        `/v2/rounds?limit=${ROUNDS_FETCH_LIMIT}`,
+      );
+      return {
+        rounds: rounds.entries,
+        roundsPage: {
+          nextOffset: rounds.offset + rounds.entries.length,
+          totalCount: rounds.total_count,
+        },
+      };
     }
     case "episodes": {
       const [pools, episodeRequests] = await Promise.all([
@@ -141,7 +156,10 @@ function mergeData(
   base: V2ExplorerData | null,
   patches: ExplorerDataPatch[],
 ): V2ExplorerData {
-  return Object.assign({}, base ?? EMPTY_EXPLORER_DATA, ...patches);
+  const dataPatches = patches.map(
+    ({ roundsPage: _roundsPage, ...patch }) => patch,
+  );
+  return Object.assign({}, base ?? EMPTY_EXPLORER_DATA, ...dataPatches);
 }
 
 export function useV2ExplorerData({
@@ -156,8 +174,12 @@ export function useV2ExplorerData({
   const [data, setData] = useState<V2ExplorerData | null>(null);
   const [loading, setLoading] = useState(!skip);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadingMoreRounds, setLoadingMoreRounds] = useState(false);
+  const [roundsHasMore, setRoundsHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const loadedGroupsRef = useRef<Set<DataGroup>>(new Set());
+  const roundsOffset = useRef(0);
+  const loadingMoreRoundsRef = useRef(false);
   const requiredGroups = useMemo(
     () => groupsFor(activeTab, detailType),
     [activeTab, detailType],
@@ -168,6 +190,13 @@ export function useV2ExplorerData({
   const loadGroups = useCallback(
     async (groups: DataGroup[], replace: boolean) => {
       const patches = await Promise.all(groups.map(loadDataGroup));
+      for (const patch of patches) {
+        if (!patch.roundsPage) continue;
+        roundsOffset.current = patch.roundsPage.nextOffset;
+        setRoundsHasMore(
+          patch.roundsPage.nextOffset < patch.roundsPage.totalCount,
+        );
+      }
       setData((current) => mergeData(replace ? null : current, patches));
       loadedGroupsRef.current = replace
         ? new Set(groups)
@@ -176,6 +205,37 @@ export function useV2ExplorerData({
     [],
   );
 
+  const loadMoreRounds = useCallback(async (): Promise<
+    V2ExplorerData["rounds"]
+  > => {
+    if (loadingMoreRoundsRef.current || !roundsHasMore) {
+      return [];
+    }
+
+    loadingMoreRoundsRef.current = true;
+    setLoadingMoreRounds(true);
+    try {
+      const roundsResponse = await apiGet<RoundListPublic>(
+        `/v2/rounds?limit=${ROUNDS_FETCH_LIMIT}&offset=${roundsOffset.current}`,
+      );
+      const nextOffset = roundsResponse.offset + roundsResponse.entries.length;
+      const hasMore = nextOffset < roundsResponse.total_count;
+      roundsOffset.current = nextOffset;
+      setRoundsHasMore(hasMore);
+      setData((current) => {
+        if (!current) return current;
+        return {
+          ...current,
+          rounds: [...current.rounds, ...roundsResponse.entries],
+        };
+      });
+      return roundsResponse.entries;
+    } finally {
+      loadingMoreRoundsRef.current = false;
+      setLoadingMoreRounds(false);
+    }
+  }, [roundsHasMore]);
+
   const refreshData = useCallback(async () => {
     if (skip) return;
     const groups = requiredGroupsRef.current;
@@ -183,6 +243,8 @@ export function useV2ExplorerData({
       setRefreshing(true);
       setError(null);
       clearInFlightGets();
+      roundsOffset.current = 0;
+      setRoundsHasMore(false);
       await loadGroups(groups, true);
     } catch (loadError) {
       setError(
@@ -214,6 +276,13 @@ export function useV2ExplorerData({
         setError(null);
         const patches = await Promise.all(missingGroups.map(loadDataGroup));
         if (cancelled) return;
+        for (const patch of patches) {
+          if (!patch.roundsPage) continue;
+          roundsOffset.current = patch.roundsPage.nextOffset;
+          setRoundsHasMore(
+            patch.roundsPage.nextOffset < patch.roundsPage.totalCount,
+          );
+        }
         setData((current) => mergeData(current, patches));
         loadedGroupsRef.current = new Set([
           ...loadedGroupsRef.current,
@@ -246,5 +315,8 @@ export function useV2ExplorerData({
     setError,
     refreshData,
     loadedGroups: loadedGroupsRef.current,
+    roundsHasMore,
+    loadingMoreRounds,
+    loadMoreRounds,
   };
 }

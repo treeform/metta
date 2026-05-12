@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { use, useMemo, useState } from "react";
+import { use, useEffect, useMemo, useState } from "react";
 
 import type { RoundPublic } from "@observatory/lib/api";
 import { AppContext } from "@observatory-app/AppContext";
@@ -26,6 +26,7 @@ const FILTERS: { key: RoundFilter; label: string }[] = [
   { key: "completed", label: "Completed" },
   { key: "failed", label: "Failed" },
 ];
+const ROUNDS_PAGE_SIZE = 50;
 
 export function RoundsTable({
   rounds,
@@ -115,14 +116,31 @@ export function RoundsTable({
 
 export function RoundsList() {
   const { isSoftmaxTeamMember } = use(AppContext);
-  const { data, refreshData, setDetailView } = useV2Explorer();
+  const {
+    data,
+    refreshData,
+    setDetailView,
+    roundsHasMore,
+    loadingMoreRounds,
+    loadMoreRounds,
+  } = useV2Explorer();
   const [filter, setFilter] = useState<RoundFilter>("all");
   const [createOpen, setCreateOpen] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(ROUNDS_PAGE_SIZE);
 
   const filtered = useMemo(() => {
     if (filter === "all") return data.rounds;
     return data.rounds.filter((r) => r.status === filter);
   }, [data.rounds, filter]);
+  const visibleRounds = filtered.slice(0, visibleCount);
+  const canRevealLoadedRounds = visibleCount < filtered.length;
+  const canLoadMoreRounds = canRevealLoadedRounds || roundsHasMore;
+  const matchesFilter = (round: RoundPublic) =>
+    filter === "all" || round.status === filter;
+
+  useEffect(() => {
+    setVisibleCount(ROUNDS_PAGE_SIZE);
+  }, [filter]);
 
   return (
     <div className="space-y-4">
@@ -168,9 +186,33 @@ export function RoundsList() {
       ) : null}
 
       <RoundsTable
-        rounds={filtered}
+        rounds={visibleRounds}
         onOpenRound={(r) => setDetailView({ type: "round", id: r.id })}
       />
+
+      {canLoadMoreRounds && (
+        <div className="flex justify-center pt-2">
+          <Btn
+            tone="secondary"
+            size="sm"
+            onClick={() => {
+              if (canRevealLoadedRounds) {
+                setVisibleCount((n) => n + ROUNDS_PAGE_SIZE);
+                return;
+              }
+              void (async () => {
+                const entries = await loadMoreRounds();
+                if (entries.some(matchesFilter)) {
+                  setVisibleCount((n) => n + ROUNDS_PAGE_SIZE);
+                }
+              })();
+            }}
+            disabled={loadingMoreRounds}
+          >
+            {loadingMoreRounds ? "Loading rounds..." : "Load more rounds"}
+          </Btn>
+        </div>
+      )}
     </div>
   );
 }

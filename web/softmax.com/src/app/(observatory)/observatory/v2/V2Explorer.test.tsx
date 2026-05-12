@@ -14,6 +14,7 @@ import { AppContext } from "@observatory-app/AppContext";
 
 import { clearInFlightGets } from "./inflightRequests";
 import { V2Explorer } from "./V2Explorer";
+import { useV2ExplorerData } from "./useV2ExplorerData";
 
 const FETCH_RESPONSES = new Map<string, unknown>([
   ["/api/observatory/v2/schema?include_counts=true", { tables: [] }],
@@ -384,6 +385,65 @@ const COWORLD_EPISODE_RESPONSES = new Map<string, unknown>([
   ["/api/observatory/v2/episode-requests?limit=200", [COWORLD_EPISODE_REQUEST]],
 ]);
 
+function makeRound(roundNumber: number, status = "completed") {
+  return {
+    id: `round-${roundNumber}`,
+    round_number: roundNumber,
+    commissioner_key: "round_robin",
+    execution_backend: "dispatch",
+    round_config: {},
+    round_display: null,
+    status,
+    error: null,
+    started_at: "2026-04-09T00:00:00Z",
+    completed_at: "2026-04-09T00:00:00Z",
+    division: {
+      id: "division-1",
+      name: "Bronze",
+      level: 1,
+      description: null,
+      commissioner_description: null,
+      league: { id: "league-1", name: "Public League" },
+    },
+    created_at: "2026-04-09T00:00:00Z",
+  };
+}
+
+function roundListResponse(
+  entries: ReturnType<typeof makeRound>[],
+  totalCount: number,
+  offset = 0,
+) {
+  return { entries, total_count: totalCount, limit: 200, offset };
+}
+
+const MANY_ROUNDS = Array.from({ length: 200 }, (_, i) => makeRound(i + 1));
+const MANY_COMPLETED_ROUNDS_NEXT_PAGE = Array.from({ length: 200 }, (_, i) =>
+  makeRound(i + 201),
+);
+
+const MANY_ROUNDS_RESPONSES = new Map<string, unknown>([
+  ...FETCH_RESPONSES,
+  ["/api/observatory/v2/rounds?limit=200", roundListResponse(MANY_ROUNDS, 201)],
+  [
+    "/api/observatory/v2/rounds?limit=200&offset=200",
+    roundListResponse([makeRound(201)], 201, 200),
+  ],
+]);
+
+const FILTERED_ROUNDS_RESPONSES = new Map<string, unknown>([
+  ...FETCH_RESPONSES,
+  ["/api/observatory/v2/rounds?limit=200", roundListResponse(MANY_ROUNDS, 401)],
+  [
+    "/api/observatory/v2/rounds?limit=200&offset=200",
+    roundListResponse(MANY_COMPLETED_ROUNDS_NEXT_PAGE, 401, 200),
+  ],
+  [
+    "/api/observatory/v2/rounds?limit=200&offset=400",
+    roundListResponse([makeRound(401, "failed")], 401, 400),
+  ],
+]);
+
 const LEAGUES_ORDER_RESPONSES = new Map<string, unknown>([
   ...FETCH_RESPONSES,
   ["/api/observatory/v2/leagues", ORDERED_LEAGUES],
@@ -470,6 +530,17 @@ function stubFetch(responses = FETCH_RESPONSES) {
   return fetchMock;
 }
 
+function expectRoundFetches(
+  fetchMock: ReturnType<typeof stubFetch>,
+  urls: string[],
+) {
+  expect(
+    fetchMock.mock.calls
+      .map(([input]) => String(input))
+      .filter((url) => url.startsWith("/api/observatory/v2/rounds?")),
+  ).toEqual(urls);
+}
+
 function renderExplorer(isSoftmaxTeamMember = true, repo = {} as never) {
   return render(
     <AppContext.Provider
@@ -487,6 +558,22 @@ function renderExplorer(isSoftmaxTeamMember = true, repo = {} as never) {
     >
       <V2Explorer />
     </AppContext.Provider>,
+  );
+}
+
+function RoundsDataProbe() {
+  const state = useV2ExplorerData({ activeTab: "rounds", detailType: null });
+  return (
+    <button
+      type="button"
+      disabled={!state.roundsHasMore}
+      onClick={() => {
+        void state.loadMoreRounds();
+        void state.loadMoreRounds();
+      }}
+    >
+      {state.roundsHasMore ? "Double load" : "Loading"}
+    </button>
   );
 }
 
@@ -787,6 +874,83 @@ describe("V2Explorer", () => {
     await screen.findByText("No active standings yet.");
     expect(screen.queryByText("Available leagues")).toBeNull();
     expect(screen.queryByText(/Nominate/i)).toBeNull();
+  });
+
+  it("fetches older round pages after revealing the loaded Rounds page", async () => {
+    stubLocalStorage();
+    const fetchMock = stubFetch(MANY_ROUNDS_RESPONSES);
+    window.location.hash = "#tab=rounds";
+
+    renderExplorer();
+
+    await screen.findByText("#50");
+    expect(screen.queryByText("#51")).toBeNull();
+    expectRoundFetches(fetchMock, ["/api/observatory/v2/rounds?limit=200"]);
+
+    fireEvent.click(screen.getByRole("button", { name: /Load more rounds/ }));
+
+    expect(screen.getByText("#51")).toBeTruthy();
+    expectRoundFetches(fetchMock, ["/api/observatory/v2/rounds?limit=200"]);
+
+    fireEvent.click(screen.getByRole("button", { name: /Load more rounds/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Load more rounds/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Load more rounds/ }));
+
+    await screen.findByText("#201");
+    expectRoundFetches(fetchMock, [
+      "/api/observatory/v2/rounds?limit=200",
+      "/api/observatory/v2/rounds?limit=200&offset=200",
+    ]);
+  });
+
+  it("does not issue overlapping older round page requests", async () => {
+    const fetchMock = stubFetch(MANY_ROUNDS_RESPONSES);
+
+    render(<RoundsDataProbe />);
+
+    const loadButton = await screen.findByRole("button", {
+      name: "Double load",
+    });
+    fireEvent.click(loadButton);
+
+    await waitFor(() => {
+      expectRoundFetches(fetchMock, [
+        "/api/observatory/v2/rounds?limit=200",
+        "/api/observatory/v2/rounds?limit=200&offset=200",
+      ]);
+    });
+  });
+
+  it("fetches only one older page per filtered Load More click", async () => {
+    stubLocalStorage();
+    const fetchMock = stubFetch(FILTERED_ROUNDS_RESPONSES);
+    window.location.hash = "#tab=rounds";
+
+    renderExplorer();
+
+    await screen.findByText("#50");
+    fireEvent.click(screen.getByRole("button", { name: "Failed" }));
+    expect(screen.queryByText("#401")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Load more rounds/ }));
+
+    await waitFor(() =>
+      expectRoundFetches(fetchMock, [
+        "/api/observatory/v2/rounds?limit=200",
+        "/api/observatory/v2/rounds?limit=200&offset=200",
+      ]),
+    );
+    expect(screen.queryByText("#401")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Load more rounds/ }));
+
+    await screen.findByText("#401");
+    expect(screen.queryByText("#201")).toBeNull();
+    expectRoundFetches(fetchMock, [
+      "/api/observatory/v2/rounds?limit=200",
+      "/api/observatory/v2/rounds?limit=200&offset=200",
+      "/api/observatory/v2/rounds?limit=200&offset=400",
+    ]);
   });
 
   it("shows a league submission prompt on game detail", async () => {
