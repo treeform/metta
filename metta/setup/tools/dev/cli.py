@@ -330,8 +330,10 @@ def up(
 
     if login_server == "local":
         env["LOGIN_SERVICE_URL"] = LOCAL_LOGIN_SERVICE_URL
+        env["COGAMES_LOGIN_URL"] = f"{LOCAL_LOGIN_SERVICE_URL}/api"
     else:
         env["LOGIN_SERVICE_URL"] = PROD_LOGIN_SERVICE_URL
+        env["COGAMES_LOGIN_URL"] = f"{PROD_LOGIN_SERVICE_URL}/api"
     info(f"Using login server: {env['LOGIN_SERVICE_URL']}")
 
     cmd = ["process-compose", "-f", str(compose_file), "-p", str(PROCESS_COMPOSE_PORT)]

@@ -7,8 +7,6 @@ import { TrackedButton } from "@/components/analytics/TrackedButton";
 import { ANALYTICS_EVENTS } from "@/lib/analytics/events";
 import { ANALYTICS_SOURCES } from "@/lib/analytics/sources";
 
-const DEFAULT_COGAMES_LOGIN_SERVER = "https://softmax.com/api";
-
 type Props = {
   callback: string | null;
   loginServer: string;
@@ -36,13 +34,11 @@ export function CliLoginCompleteClient({
     return url.toString();
   }, [callback, token]);
 
-  const command = useMemo(
-    () =>
-      loginServer === DEFAULT_COGAMES_LOGIN_SERVER
-        ? `softmax set-token '${token}'`
-        : `softmax set-token '${token}' --login-server '${loginServer}'`,
-    [loginServer, token],
-  );
+  const command = useMemo(() => {
+    const isDefault = loginServer === "https://softmax.com/api";
+    const serverFlag = isDefault ? "" : ` --server '${loginServer}'`;
+    return `softmax set-token${serverFlag} '${token}'`;
+  }, [loginServer, token]);
 
   useEffect(() => {
     if (!callbackUrl) {
