@@ -21,15 +21,14 @@ locals {
     }
 
     # Prod space
-    efs = {
-      name         = "shared-efs"
-      description  = "Tailscale configuration."
-      project_root = "devops/tf/shared-efs"
+    mettabox = {
+      name         = "mettabox"
+      description  = "Tailscale mettabox device keys and auth."
+      project_root = "devops/tf/mettabox"
       labels       = ["infrastructure-aws"]
-      tf_version   = "1.9.1"
+      tf_version   = "1.11.6"
       space_id     = spacelift_space.prod.id
       local_preview = true
-      sensitive_outputs_upload = true
     }
     s3-public = {
       name         = "s3-public"
