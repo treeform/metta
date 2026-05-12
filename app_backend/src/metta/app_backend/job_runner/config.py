@@ -60,6 +60,7 @@ class JobDispatchConfig(BaseSettings):
     COWORLD_IMAGE_PUBLISHER_POLL_SECONDS: float = 30.0
     COWORLD_IMAGE_PUBLISHER_BATCH_SIZE: int = 5
     COWORLD_COORDINATOR_IMAGE: str | None = None
+    COWORLD_PLAY_PROXY_IMAGE: str = "public.ecr.aws/docker/library/python:3.12-slim"
     COWORLD_WORKLOAD_TYPE: str = "coworld-jobs"
     COWORLD_PLAY_SESSION_TTL_SECONDS: int = 6 * 60 * 60
     COWORLD_REPLAY_POOL_REPLICAS: int = 1

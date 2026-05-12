@@ -1,3 +1,4 @@
+import base64
 import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -10,7 +11,7 @@ from metta.app_backend.job_runner.config import get_dispatch_config
 from metta.app_backend.v2.models import PlaySessionId
 
 
-def test_create_coworld_play_session_builds_game_only_job_and_service(monkeypatch) -> None:
+def test_create_coworld_play_session_builds_game_proxy_job_and_service(monkeypatch) -> None:
     monkeypatch.setenv("COWORLD_PLAY_SESSION_TTL_SECONDS", "123")
     get_dispatch_config.cache_clear()
     core_v1 = MagicMock()
@@ -34,7 +35,7 @@ def test_create_coworld_play_session_builds_game_only_job_and_service(monkeypatc
     assert "job-id" not in job.metadata.labels
     assert job.spec.active_deadline_seconds == 123
     pod_spec = job.spec.template.spec
-    assert [container.name for container in pod_spec.containers] == ["game"]
+    assert [container.name for container in pod_spec.containers] == ["game", "proxy"]
     game = pod_spec.containers[0]
     assert game.image == "paintarena:latest"
     assert game.command == ["python"]
@@ -43,14 +44,27 @@ def test_create_coworld_play_session_builds_game_only_job_and_service(monkeypatc
     assert game_env["COGAME_CONFIG_URI"] == "file:///coworld/config/config.json"
     assert game_env["COGAME_RESULTS_URI"] == "file:///coworld/out/results.json"
     assert game_env["COGAME_SAVE_REPLAY_URI"] == "file:///coworld/out/replay.json"
+    proxy = pod_spec.containers[1]
+    assert proxy.image == "public.ecr.aws/docker/library/python:3.12-slim"
+    assert proxy.args == ["/coworld/config/coworld_play_proxy.py"]
+    proxy_env = {env.name: env.value for env in proxy.env}
+    assert proxy_env == {
+        "COWORLD_PROXY_LISTEN_PORT": "8081",
+        "COWORLD_PROXY_TARGET_HOST": "127.0.0.1",
+        "COWORLD_PROXY_TARGET_PORT": "8080",
+    }
+    assert proxy.readiness_probe.http_get.path == "/healthz"
+    assert proxy.readiness_probe.http_get.port == 8081
 
     config_map = core_v1.create_namespaced_config_map.call_args.kwargs["body"]
     assert config_map.metadata.name == resource_name
     assert json.loads(config_map.data["config.json"]) == {"tokens": ["token-0", "token-1"]}
+    assert "coworld_play_proxy.py" in config_map.data
     service = core_v1.create_namespaced_service.call_args.kwargs["body"]
     assert service.metadata.name == resource_name
     assert service.spec.selector["coworld-play-session"] == resource_name
     assert service.spec.ports[0].port == 8080
+    assert service.spec.ports[0].target_port == 8081
 
 
 def test_coworld_play_proxy_target_points_at_service_proxy(monkeypatch) -> None:
@@ -62,10 +76,18 @@ def test_coworld_play_proxy_target_points_at_service_proxy(monkeypatch) -> None:
         lambda: ("https://cluster.example.com", "/tmp/ca.crt", {"Authorization": "Bearer token"}),
     )
 
-    target, ca_path, headers = coworld_play.coworld_play_proxy_target("coworld-play-resource", "clients/player", "ws")
+    target, ca_path, headers = coworld_play.coworld_play_proxy_target(
+        "coworld-play-resource", "clients/player", "ws", "slot=0&token=token-0"
+    )
 
-    assert target == (
-        "wss://cluster.example.com/api/v1/namespaces/games/services/coworld-play-resource:8080/proxy/clients/player"
+    prefix = "wss://cluster.example.com/api/v1/namespaces/games/services/coworld-play-resource:8080/proxy/"
+    assert target.startswith(prefix)
+    assert "?" not in target
+    encoded_path = target.removeprefix(prefix)
+    assert encoded_path.startswith("__coworld_proxy/")
+    encoded = encoded_path.removeprefix("__coworld_proxy/")
+    assert base64.urlsafe_b64decode(f"{encoded}{'=' * (-len(encoded) % 4)}").decode() == (
+        "/clients/player?slot=0&token=token-0"
     )
     assert ca_path == "/tmp/ca.crt"
     assert headers == {"Authorization": "Bearer token"}

@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import logging
 import time
+from base64 import urlsafe_b64encode
+from importlib.resources import files
 from typing import Literal, cast
 from urllib.parse import quote
 
@@ -26,6 +28,8 @@ from metta.app_backend.v2.models import PlaySessionId
 
 logger = logging.getLogger(__name__)
 COWORLD_PLAY_APP_LABEL = "coworld-hosted-play"
+COWORLD_PLAY_PROXY_PORT = 8081
+ENCODED_PATH_PREFIX = "__coworld_proxy"
 CoworldPlayRuntimeStatus = Literal["starting", "ready", "ended"]
 
 
@@ -54,7 +58,7 @@ def coworld_play_proxy_ws_url(play_session_id: PlaySessionId, path: str) -> str:
 
 
 def coworld_play_proxy_target(
-    resource_name: str, path: str, protocol: Literal["http", "ws"]
+    resource_name: str, path: str, protocol: Literal["http", "ws"], query: str = ""
 ) -> tuple[str, str | None, dict[str, str]]:
     cluster_url, ca_path, headers = get_coworld_replay_proxy_request_config()
     if protocol == "ws":
@@ -63,13 +67,21 @@ def coworld_play_proxy_target(
         elif cluster_url.startswith("http://"):
             cluster_url = f"ws://{cluster_url.removeprefix('http://')}"
     service = quote(f"{resource_name}:8080", safe=":")
-    service_path = quote(path.lstrip("/"), safe="/")
+    service_path = _encoded_proxy_path(path, query)
     cfg = get_dispatch_config()
     return (
         f"{cluster_url}/api/v1/namespaces/{cfg.JOB_NAMESPACE}/services/{service}/proxy/{service_path}",
         ca_path,
         headers,
     )
+
+
+def _encoded_proxy_path(path: str, query: str) -> str:
+    target_path = f"/{path.lstrip('/')}"
+    if query:
+        target_path = f"{target_path}?{query}"
+    encoded = urlsafe_b64encode(target_path.encode()).decode().rstrip("=")
+    return f"{ENCODED_PATH_PREFIX}/{encoded}"
 
 
 def coworld_play_runtime_status(resource_name: str) -> CoworldPlayRuntimeStatus:
@@ -151,6 +163,28 @@ def create_coworld_play_session(
             client.V1VolumeMount(name="coworld-output", mount_path=f"{CONTAINER_WORKDIR}/out"),
         ],
     )
+    proxy = client.V1Container(
+        name="proxy",
+        image=cfg.COWORLD_PLAY_PROXY_IMAGE,
+        image_pull_policy="IfNotPresent",
+        command=["python"],
+        args=[f"{CONTAINER_WORKDIR}/config/coworld_play_proxy.py"],
+        env=[
+            _env_var("COWORLD_PROXY_LISTEN_PORT", str(COWORLD_PLAY_PROXY_PORT)),
+            _env_var("COWORLD_PROXY_TARGET_HOST", "127.0.0.1"),
+            _env_var("COWORLD_PROXY_TARGET_PORT", "8080"),
+        ],
+        ports=[client.V1ContainerPort(container_port=COWORLD_PLAY_PROXY_PORT, name="proxy")],
+        readiness_probe=client.V1Probe(
+            http_get=client.V1HTTPGetAction(path="/healthz", port=COWORLD_PLAY_PROXY_PORT),
+            period_seconds=1,
+            failure_threshold=3,
+        ),
+        volume_mounts=[
+            client.V1VolumeMount(name="coworld-config", mount_path=f"{CONTAINER_WORKDIR}/config", read_only=True),
+        ],
+    )
+
     job = client.V1Job(
         metadata=client.V1ObjectMeta(name=name, namespace=cfg.JOB_NAMESPACE, labels=labels),
         spec=client.V1JobSpec(
@@ -171,7 +205,7 @@ def create_coworld_play_session(
                     ],
                     tolerations=_workload_tolerations(cfg.COWORLD_WORKLOAD_TYPE),
                     node_selector=_workload_node_selector(cfg.COWORLD_WORKLOAD_TYPE),
-                    containers=[game],
+                    containers=[game, proxy],
                 ),
             ),
         ),
@@ -192,7 +226,12 @@ def create_coworld_play_session(
             labels=labels,
             owner_references=owner_references,
         ),
-        data={"config.json": json.dumps(game_config, indent=2)},
+        data={
+            "config.json": json.dumps(game_config, indent=2),
+            "coworld_play_proxy.py": files("metta.app_backend.job_runner")
+            .joinpath("coworld_play_proxy.py")
+            .read_text(),
+        },
     )
     service = client.V1Service(
         metadata=client.V1ObjectMeta(
@@ -203,7 +242,7 @@ def create_coworld_play_session(
         ),
         spec=client.V1ServiceSpec(
             selector=labels,
-            ports=[client.V1ServicePort(name="http", port=8080, target_port=8080)],
+            ports=[client.V1ServicePort(name="http", port=8080, target_port=COWORLD_PLAY_PROXY_PORT)],
         ),
     )
     _create_or_keep_resource(core_v1.create_namespaced_config_map, namespace=cfg.JOB_NAMESPACE, body=config_map)

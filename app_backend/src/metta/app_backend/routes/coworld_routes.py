@@ -711,10 +711,8 @@ def create_coworld_router() -> APIRouter:
             )
 
         target_url, ca_path, headers = await asyncio.to_thread(
-            coworld_play_proxy_target, play_session.resource_name, path, "http"
+            coworld_play_proxy_target, play_session.resource_name, path, "http", request.url.query
         )
-        if request.url.query:
-            target_url = f"{target_url}?{request.url.query}"
 
         async with httpx.AsyncClient(verify=ca_path or True) as client:
             upstream = await client.get(target_url, headers=headers)
@@ -733,10 +731,8 @@ def create_coworld_router() -> APIRouter:
             return
 
         target_url, ca_path, headers = await asyncio.to_thread(
-            coworld_play_proxy_target, play_session.resource_name, path, "ws"
+            coworld_play_proxy_target, play_session.resource_name, path, "ws", websocket.url.query
         )
-        if websocket.url.query:
-            target_url = f"{target_url}?{websocket.url.query}"
         ssl_context = ssl.create_default_context(cafile=ca_path) if target_url.startswith("wss://") else None
 
         async with websockets.connect(target_url, additional_headers=headers, ssl=ssl_context) as upstream:

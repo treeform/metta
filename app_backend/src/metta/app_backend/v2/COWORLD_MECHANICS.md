@@ -214,10 +214,12 @@ Allowed proxied paths are intentionally narrow:
 - `player`
 - `clients/global` and `global` only when `allow_spectators=true`
 
-The proxy builds a Kubernetes API Service proxy target of the form
-`/api/v1/namespaces/<JOB_NAMESPACE>/services/<service-name>:8080/proxy/<path>`. HTTP requests are forwarded with
-`httpx`; WebSocket requests are tunneled with `websockets.connect`. Both paths wait for the Service endpoint before
-forwarding so browser requests do not surface the Kubernetes API server's "no endpoints available" response.
+The play Job includes a small proxy sidecar. The public backend encodes the requested game path and query into the
+Kubernetes API Service proxy path, and the sidecar decodes it before forwarding to the game container on localhost. This
+keeps player websocket query params such as `slot` and `token` intact even though the Kubernetes API websocket proxy does
+not forward query strings. HTTP requests are forwarded with `httpx`; WebSocket requests are tunneled with
+`websockets.connect`. Both paths wait for the Service endpoint before forwarding so browser requests do not surface the
+Kubernetes API server's "no endpoints available" response.
 
 Hosted play sessions are not scored league matches. The backend does not create `JobRequest` rows, `JobPolicyVersion`
 rows, child player pods, or `Episode` rows for this path. The game container may write results and replay files inside

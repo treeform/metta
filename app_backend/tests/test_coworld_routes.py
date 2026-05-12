@@ -888,8 +888,8 @@ async def test_coworld_play_proxy_forwards_http_to_play_service(
         await session.commit()
     captured: dict[str, object] = {}
 
-    def _proxy_target(resource_name: str, path: str, protocol: str):
-        captured["target"] = (resource_name, path, protocol)
+    def _proxy_target(resource_name: str, path: str, protocol: str, query: str = ""):
+        captured["target"] = (resource_name, path, protocol, query)
         return f"https://cluster.example.com/proxy/{path}", "/tmp/ca.crt", {"Authorization": "Bearer token"}
 
     class FakeAsyncClient:
@@ -918,10 +918,10 @@ async def test_coworld_play_proxy_forwards_http_to_play_service(
     assert response.status_code == 200
     assert response.text == "<html>ok</html>"
     assert response.headers["content-type"] == "text/html"
-    assert captured["target"] == ("coworld-play-resource", "clients/player", "http")
+    assert captured["target"] == ("coworld-play-resource", "clients/player", "http", "slot=0&token=token-0")
     assert captured["verify"] == "/tmp/ca.crt"
     assert captured["request"] == (
-        "https://cluster.example.com/proxy/clients/player?slot=0&token=token-0",
+        "https://cluster.example.com/proxy/clients/player",
         {"Authorization": "Bearer token"},
     )
 
