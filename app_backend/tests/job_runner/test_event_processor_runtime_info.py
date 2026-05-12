@@ -205,6 +205,57 @@ def test_succeeded_event_records_replay_uri_after_copy() -> None:
     assert finalize.call_args.kwargs["replay_uri"] == replay_uri
 
 
+def test_succeeded_coworld_event_uses_bitworld_replay_copy_for_among_them() -> None:
+    job_id = uuid4()
+    replay_uri = f"https://softmax-public.s3.us-east-1.amazonaws.com/bitworld/among_them/replays/{job_id}.rep"
+    job = JobRequest(
+        id=job_id,
+        job={
+            "manifest": {
+                "game": {"name": "among_them"},
+                "policies": [{"name": "a", "uri": "metta://policy/a"}],
+            }
+        },
+        status=JobStatus.running,
+        job_type=JobType.coworld_episode,
+        user_id="test-user",
+    )
+    results = {
+        "episodes": [
+            {
+                "rankings": [],
+                "stats": {},
+                "replay_uri": "s3://eval-bucket/jobs/replay.json.z",
+            }
+        ]
+    }
+
+    core_v1 = MagicMock()
+    batch_v1 = MagicMock()
+
+    with (
+        patch("metta.app_backend.job_runner.event_processor._fetch_job_if_actionable", return_value=job),
+        patch(
+            "metta.app_backend.job_runner.event_processor._read_json_results_with_retry",
+            return_value=(results, None),
+        ),
+        patch(
+            "metta.app_backend.job_runner.event_processor._build_result_metadata",
+            return_value={"runner_image": RUNNER_IMAGE},
+        ),
+        patch("metta.app_backend.job_runner.event_processor.copy_replay_to_public", return_value=replay_uri) as copy,
+        patch("metta.app_backend.job_runner.event_processor.finalize_successful_coworld_episode_job") as finalize,
+        patch("metta.app_backend.job_runner.event_processor._get_db_engine", return_value=MagicMock()),
+        patch("metta.app_backend.job_runner.event_processor.capture_pod_logs"),
+        patch("metta.app_backend.job_runner.event_processor._delete_k8s_job"),
+    ):
+        _process_event(core_v1, batch_v1, _succeeded_event(job_id))
+
+    copy.assert_called_once_with(job_id, game_engine="bitworld")
+    finalize.assert_called_once()
+    assert finalize.call_args.kwargs["replay_uri"] == replay_uri
+
+
 def test_succeeded_event_does_not_validate_stale_env_config_for_replay_copy() -> None:
     job_id = uuid4()
     replay_uri = f"s3://softmax-public/replays/{job_id}.json.z"

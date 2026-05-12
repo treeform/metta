@@ -35,6 +35,16 @@ describe("bitWorldReplayViewerUrl", () => {
       "https://softmax-public.s3.us-east-1.amazonaws.com/bitworld/among_them/1/replay_viewer.html?replay=https%3A%2F%2Fsoftmax-public.s3.us-east-1.amazonaws.com%2Fbitworld%2Famong_them%2Freplays%2Fjob.rep",
     );
   });
+
+  it("converts generic public replay objects to the BitWorld replay artifact URL", () => {
+    const replayUrl =
+      "https://softmax-public.s3.amazonaws.com/replays/job.json.z";
+    const viewerUrl = bitWorldReplayViewerUrl(replayUrl);
+
+    expect(viewerUrl).toBe(
+      "https://softmax-public.s3.us-east-1.amazonaws.com/bitworld/among_them/1/replay_viewer.html?replay=https%3A%2F%2Fsoftmax-public.s3.us-east-1.amazonaws.com%2Fbitworld%2Famong_them%2Freplays%2Fjob.rep",
+    );
+  });
 });
 
 describe("ReplayViewer", () => {

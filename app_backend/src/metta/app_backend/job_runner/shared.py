@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import logging
 import threading
 import time
@@ -15,11 +16,13 @@ from kubernetes import client
 from metta.app_backend.job_runner.config import get_dispatch_config
 from metta.app_backend.job_runner.job_artifacts import JobArtifact
 from metta.common.util.constants import SOFTMAX_S3_BUCKET
+from mettagrid.bitworld import validate_bitworld_replay_bytes
 
 logger = logging.getLogger(__name__)
 
 SOFTMAX_PUBLIC_S3_REGIONAL_BASE_URL = f"https://{SOFTMAX_S3_BUCKET}.s3.us-east-1.amazonaws.com"
 BITWORLD_AMONG_THEM_REPLAY_PREFIX = "bitworld/among_them/replays"
+GZIP_MAGIC = b"\x1f\x8b"
 
 _s3_client: BaseClient | None = None
 _s3_client_lock = threading.Lock()
@@ -48,6 +51,25 @@ def _public_replay_destination(job_id: UUID, game_engine: str) -> tuple[str, str
     return dest_key, dest_uri
 
 
+def _put_bitworld_replay(
+    s3: BaseClient,
+    *,
+    source_bucket: str,
+    source_key: str,
+    dest_key: str,
+) -> None:
+    replay_body = s3.get_object(Bucket=source_bucket, Key=source_key)["Body"].read()
+    if replay_body.startswith(GZIP_MAGIC):
+        replay_body = gzip.decompress(replay_body)
+    validate_bitworld_replay_bytes(replay_body)
+    s3.put_object(
+        Bucket=SOFTMAX_S3_BUCKET,
+        Key=dest_key,
+        Body=replay_body,
+        ContentType="application/octet-stream",
+    )
+
+
 def copy_replay_to_public(job_id: UUID, *, game_engine: str = "mettagrid") -> str | None:
     cfg = get_dispatch_config()
     if not cfg.EVAL_S3_BUCKET:
@@ -74,12 +96,20 @@ def copy_replay_to_public(job_id: UUID, *, game_engine: str = "mettagrid") -> st
     dest_key, dest_uri = _public_replay_destination(job_id, game_engine)
 
     try:
-        s3.copy_object(
-            Bucket=SOFTMAX_S3_BUCKET,
-            Key=dest_key,
-            CopySource={"Bucket": cfg.EVAL_S3_BUCKET, "Key": source_key},
-            MetadataDirective="COPY",
-        )
+        if game_engine == "bitworld":
+            _put_bitworld_replay(
+                s3,
+                source_bucket=cfg.EVAL_S3_BUCKET,
+                source_key=source_key,
+                dest_key=dest_key,
+            )
+        else:
+            s3.copy_object(
+                Bucket=SOFTMAX_S3_BUCKET,
+                Key=dest_key,
+                CopySource={"Bucket": cfg.EVAL_S3_BUCKET, "Key": source_key},
+                MetadataDirective="COPY",
+            )
         logger.info(f"Copied replay to {dest_uri} for job {job_id}")
         return dest_uri
     except Exception as e:

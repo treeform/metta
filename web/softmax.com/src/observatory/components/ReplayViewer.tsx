@@ -12,6 +12,10 @@ const BITWORLD_AMONG_THEM_VIEWER_URL =
 const SOFTMAX_PUBLIC_S3_GLOBAL_URL = "https://softmax-public.s3.amazonaws.com/";
 const SOFTMAX_PUBLIC_S3_REGIONAL_URL =
   "https://softmax-public.s3.us-east-1.amazonaws.com/";
+const SOFTMAX_PUBLIC_S3_URI = "s3://softmax-public/";
+const BITWORLD_AMONG_THEM_REPLAY_PATH = "bitworld/among_them/replays/";
+const GENERIC_PUBLIC_REPLAY_PATTERN =
+  /^(?:s3:\/\/softmax-public\/|https:\/\/softmax-public\.s3(?:\.us-east-1)?\.amazonaws\.com\/)replays\/([^/?#]+)\.json\.z$/;
 
 export function normalizeReplayUrl(
   replayUrl: string | null | undefined,
@@ -30,11 +34,18 @@ export function bitWorldReplayViewerUrl(
   if (replayUrl.startsWith(BITWORLD_AMONG_THEM_VIEWER_URL)) {
     return replayUrl;
   }
-  const regionalReplayUrl = replayUrl.replace(
-    SOFTMAX_PUBLIC_S3_GLOBAL_URL,
-    SOFTMAX_PUBLIC_S3_REGIONAL_URL,
-  );
+  const regionalReplayUrl = bitWorldReplayUrl(replayUrl);
   return `${BITWORLD_AMONG_THEM_VIEWER_URL}?replay=${encodeURIComponent(regionalReplayUrl)}`;
+}
+
+export function bitWorldReplayUrl(replayUrl: string): string {
+  const genericReplayMatch = replayUrl.match(GENERIC_PUBLIC_REPLAY_PATTERN);
+  if (genericReplayMatch) {
+    return `${SOFTMAX_PUBLIC_S3_REGIONAL_URL}${BITWORLD_AMONG_THEM_REPLAY_PATH}${genericReplayMatch[1]}.rep`;
+  }
+  return replayUrl
+    .replace(SOFTMAX_PUBLIC_S3_URI, SOFTMAX_PUBLIC_S3_REGIONAL_URL)
+    .replace(SOFTMAX_PUBLIC_S3_GLOBAL_URL, SOFTMAX_PUBLIC_S3_REGIONAL_URL);
 }
 
 type ReplayViewerKind = "mettascope" | "bitworld" | "coworld";

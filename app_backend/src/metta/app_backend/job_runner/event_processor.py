@@ -24,7 +24,7 @@ from botocore.exceptions import ClientError
 from kubernetes import client
 from kubernetes.client.rest import ApiException  # type: ignore[attr-defined]
 from kubernetes.config.kube_config import load_kube_config
-from pydantic import BaseModel, model_validator
+from pydantic import AliasChoices, AliasPath, BaseModel, Field
 from sqlalchemy import Engine, func
 from sqlmodel import Session, create_engine, select
 
@@ -72,20 +72,20 @@ _background_executor: ThreadPoolExecutor | None = None
 
 
 class _ReplayCopyJobPayload(BaseModel):
-    model_config = {"extra": "ignore"}
+    game_engine: str = Field(
+        default="mettagrid",
+        validation_alias=AliasChoices(AliasPath("env", "game_engine"), "game_engine"),
+    )
 
-    game_engine: str = "mettagrid"
 
-    @model_validator(mode="before")
-    @classmethod
-    def _extract_game_engine(cls, data: Any) -> Any:
-        if not isinstance(data, dict):
-            return data
-        if "env" in data and isinstance(data["env"], dict) and "game_engine" in data["env"]:
-            return {"game_engine": data["env"]["game_engine"]}
-        if "game_engine" in data:
-            return {"game_engine": data["game_engine"]}
-        return {}
+class _CoworldReplayCopyJobPayload(BaseModel):
+    game_name: str = Field(validation_alias=AliasPath("manifest", "game", "name"))
+
+    @property
+    def game_engine(self) -> str:
+        if self.game_name == "among_them":
+            return "bitworld"
+        return "coworld"
 
 
 def _get_background_executor() -> ThreadPoolExecutor:
@@ -785,7 +785,8 @@ def _handle_pod_succeeded(
                 dispatched_at=job_request.dispatched_at,
                 running_at=job_request.running_at,
             )
-            replay_uri = copy_replay_to_public(ctx.job_id, game_engine="coworld")
+            copy_payload = _CoworldReplayCopyJobPayload.model_validate(job_request.job)
+            replay_uri = copy_replay_to_public(ctx.job_id, game_engine=copy_payload.game_engine)
             finalize_successful_coworld_episode_job(
                 ctx.job_id,
                 results,
