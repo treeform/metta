@@ -174,11 +174,10 @@ export function useSocialInteractions(
       setComments((prev) => [...prev, optimistic]);
       setCounts((c) => ({ ...c, comments: c.comments + 1 }));
 
-      apiPost<{ id: string; created_at: string }>(
+      apiPost<{ id: string; author_name: string; created_at: string }>(
         `/v2/posts/${encodeURIComponent(postId)}/comments`,
         {
           player_id: playerId,
-          author_name: userName,
           body,
           parent_id: parentId ?? null,
         },
@@ -187,7 +186,12 @@ export function useSocialInteractions(
           setComments((prev) =>
             prev.map((c) =>
               c.id === optimistic.id
-                ? { ...c, id: resp.id, created_at: resp.created_at }
+                ? {
+                    ...c,
+                    id: resp.id,
+                    author_name: resp.author_name,
+                    created_at: resp.created_at,
+                  }
                 : c,
             ),
           );

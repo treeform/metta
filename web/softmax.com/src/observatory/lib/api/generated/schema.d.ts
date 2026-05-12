@@ -2275,8 +2275,6 @@ export interface components {
     AddCommentRequest: {
       /** Player Id */
       player_id: string;
-      /** Author Name */
-      author_name: string;
       /** Body */
       body: string;
       /** Parent Id */

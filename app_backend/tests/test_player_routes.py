@@ -456,6 +456,28 @@ def test_patch_player_renames(
     assert response.json()["name"] == "beta"
 
 
+def test_player_routes_reject_long_names(
+    test_client: TestClient,
+    regular_headers: dict[str, str],
+) -> None:
+    long_name = "x" * 256
+
+    create_response = test_client.post(
+        "/players",
+        headers=regular_headers,
+        json={"name": long_name},
+    )
+    assert create_response.status_code == 422, create_response.text
+
+    player = _create_player(test_client, regular_headers, "alpha")
+    rename_response = test_client.patch(
+        f"/players/{player['id']}",
+        headers=regular_headers,
+        json={"name": long_name},
+    )
+    assert rename_response.status_code == 422, rename_response.text
+
+
 def test_patch_player_rejects_empty_name(
     test_client: TestClient,
     regular_headers: dict[str, str],

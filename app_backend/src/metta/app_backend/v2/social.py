@@ -129,6 +129,5 @@ class PostSocialState(BaseModel):
 class AddCommentRequest(BaseModel):
     model_config = {"extra": "forbid"}
     player_id: PlayerId
-    author_name: str = PydanticField(min_length=1, max_length=255)
     body: str = PydanticField(min_length=1, max_length=2000)
     parent_id: str | None = None

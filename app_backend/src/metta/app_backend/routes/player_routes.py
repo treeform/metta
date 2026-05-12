@@ -54,11 +54,11 @@ class PlayerResponse(Ownable):
 
 
 class PlayerCreateRequest(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=255)
 
 
 class PlayerRenameRequest(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=255)
 
 
 class PlayerCredentialDeleteResponse(BaseModel):

@@ -294,6 +294,30 @@ def _login_player_headers(test_client: TestClient, softmax_headers: dict[str, st
     return _player_headers(login_response.json()["token"])
 
 
+def test_post_comments_use_server_resolved_author_name(
+    test_client: TestClient, regular_headers: dict[str, str]
+) -> None:
+    player_name = "p" * 255
+    player_id = asyncio.run(_create_player("regular@example.com", player_name))["player_id"]
+
+    response = test_client.post(
+        "/v2/posts/post-example/comments",
+        headers=regular_headers,
+        json={"player_id": player_id, "body": "hello"},
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["author_name"] == player_name
+
+    spoofed = test_client.post(
+        "/v2/posts/post-example/comments",
+        headers=regular_headers,
+        json={"player_id": player_id, "author_name": "Spoofed", "body": "hello"},
+    )
+
+    assert spoofed.status_code == 422, spoofed.text
+
+
 async def _set_league_public(league_id: str, public: bool) -> None:
     async with db_session() as session:
         league = (await session.execute(select(League).where(League.league_id == league_id))).scalar_one()
@@ -301,9 +325,9 @@ async def _set_league_public(league_id: str, public: bool) -> None:
         await session.commit()
 
 
-async def _create_player(owner_user_id: str) -> dict[str, str]:
+async def _create_player(owner_user_id: str, name: str | None = None) -> dict[str, str]:
     async with db_session() as session:
-        player = Player(owner_user_id=owner_user_id, name=f"v2-player-{uuid4().hex[:8]}")
+        player = Player(owner_user_id=owner_user_id, name=name or f"v2-player-{uuid4().hex[:8]}")
         session.add(player)
         await session.flush()
         player_public_id = PlayerId.validate(f"{PlayerId.prefix}{player.id}")

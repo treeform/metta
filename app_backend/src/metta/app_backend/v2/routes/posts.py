@@ -281,7 +281,7 @@ async def remove_bookmark(post_id: str, player_id: PlayerId, user: AuthContext =
 @router.post("/posts/{post_id}/comments", response_model=PostCommentPublic, status_code=201)
 @timed_http_handler
 async def add_comment(post_id: str, request: AddCommentRequest, user: AuthContext = USER_AUTH) -> PostCommentPublic:
-    await _resolve_player(request.player_id, user)
+    player = await _resolve_player(request.player_id, user)
     async with db_session() as session:
         parent_uuid = None
         if request.parent_id:
@@ -299,7 +299,7 @@ async def add_comment(post_id: str, request: AddCommentRequest, user: AuthContex
         comment = PostComment(
             post_id=post_id,
             author_id=request.player_id,
-            author_name=request.author_name,
+            author_name=player.name,
             body=request.body,
             parent_id=parent_uuid,
         )
@@ -310,7 +310,7 @@ async def add_comment(post_id: str, request: AddCommentRequest, user: AuthContex
         id=comment.comment_id,
         parent_id=request.parent_id,
         author_id=comment.author_id,
-        author_name=request.author_name,
+        author_name=player.name,
         body=comment.body,
         created_at=comment.created_at,
         deleted_at=comment.removed_at,
