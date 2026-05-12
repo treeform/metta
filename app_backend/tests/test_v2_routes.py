@@ -629,10 +629,10 @@ async def _create_mettagrid_env_config(num_agents: int = 4) -> str:
         return str(env_config.id)
 
 
-def _among_them_coworld_manifest() -> dict[str, Any]:
+def _among_them_coworld_manifest(player_count: int = 8) -> dict[str, Any]:
     game_config = {
         "seed": 679961,
-        "minPlayers": 8,
+        "minPlayers": player_count,
         "imposterCount": 2,
         "autoImposterCount": False,
         "tasksPerPlayer": 8,
@@ -649,8 +649,8 @@ def _among_them_coworld_manifest() -> dict[str, Any]:
     properties = {
         "tokens": {
             "type": "array",
-            "minItems": 8,
-            "maxItems": 8,
+            "minItems": player_count,
+            "maxItems": player_count,
             "items": {"type": "string", "minLength": 1},
         },
         "seed": {"type": "integer"},
@@ -702,24 +702,24 @@ def _among_them_coworld_manifest() -> dict[str, Any]:
                 "id": "default",
                 "name": "Default",
                 "game_config": game_config,
-                "description": "Eight-player Among Them tournament episode.",
+                "description": f"{player_count}-player Among Them tournament episode.",
             },
         ],
         "certification": {
             "game_config": game_config,
-            "players": [{"player_id": "baseline"} for _ in range(8)],
+            "players": [{"player_id": "baseline"} for _ in range(player_count)],
         },
     }
 
 
-async def _insert_among_them_seed_coworld() -> str:
+async def _insert_among_them_seed_coworld(player_count: int = 8) -> str:
     async with db_session() as session:
         coworld = Coworld(
             user_id="debug_user_id",
             name="among_them",
             version="0.1.0",
             canonical=True,
-            manifest=_among_them_coworld_manifest(),
+            manifest=_among_them_coworld_manifest(player_count=player_count),
             manifest_hash=f"sha256:{uuid4().hex}",
             size_bytes=1000,
         )
@@ -1283,8 +1283,9 @@ async def test_v2_seed_paintarena_uses_manifest_variants(stats_repo: str) -> Non
 
 @pytest.mark.asyncio
 async def test_v2_seed_replaces_legacy_among_them_daily_league_with_coworld(stats_repo: str) -> None:  # type: ignore[unused-arg]
+    player_count = 8
     await seed_v2()
-    coworld_id = await _insert_among_them_seed_coworld()
+    coworld_id = await _insert_among_them_seed_coworld(player_count=player_count)
     legacy_policy = await _create_policy_version("legacy-among-them-user")
 
     async with db_session() as session:
@@ -1309,7 +1310,7 @@ async def test_v2_seed_replaces_legacy_among_them_daily_league_with_coworld(stat
             "game_name": "among_them",
             "label": "bitworld_among_them",
             "seed": 0,
-            "num_players": 8,
+            "num_players": player_count,
             "server_config": {"imposterCount": 2},
         }
         bitworld_env_config = MettagridEnvConfig(
@@ -1318,7 +1319,7 @@ async def test_v2_seed_replaces_legacy_among_them_daily_league_with_coworld(stat
             game_engine="bitworld",
             name="bitworld_among_them_8p_2imposters",
             compat_version=get_compat_version(),
-            num_agents=8,
+            num_agents=player_count,
         )
         session.add(bitworld_env_config)
         await session.flush()
@@ -1335,7 +1336,7 @@ async def test_v2_seed_replaces_legacy_among_them_daily_league_with_coworld(stat
                 "default_mod_id": str(mod.mod_id),
                 "default_env_config_id": str(bitworld_env_config.id),
                 "default_execution_backend": "dispatch",
-                "minimum_champions": 8,
+                "minimum_champions": player_count,
             },
             rules={"division_leaderboard": {"score": "old_score"}},
         )
@@ -1385,21 +1386,21 @@ async def test_v2_seed_replaces_legacy_among_them_daily_league_with_coworld(stat
     assert league.mod_id is None
     assert league.public is True
     assert league.hidden is False
-    assert league.commissioner_key == "auto"
+    assert league.commissioner_key == "among_them"
     assert membership is not None
     assert membership.is_active is False
     assert membership.end_time is not None
     assert league.commissioner_config == {
         "default_execution_backend": "dispatch",
-        "minimum_champions": 5,
-        "schedule_interval_minutes": 30,
+        "minimum_champions": player_count,
+        "schedule_interval_minutes": 10,
         "stages": [
-            {"label": "Round", "num_episodes": 1, "min_episodes_per_entrant": 1},
+            {"label": "Role-balanced round", "num_episodes": 32, "min_episodes_per_entrant": 32},
         ],
     }
     assert league.rules == {
         "division_leaderboard": {
-            "score": "mean_round_score",
+            "score": "among_them_role_win_rate",
             "rounds": "completed_round_appearances",
             "window_rounds": DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW,
         }
@@ -1416,7 +1417,33 @@ async def test_v2_seed_replaces_legacy_among_them_daily_league_with_coworld(stat
         "game_config": _among_them_coworld_manifest()["variants"][0]["game_config"],
     }
     assert coworld_env_config.game_engine == "coworld"
-    assert coworld_env_config.num_agents == 8
+    assert coworld_env_config.num_agents == player_count
+
+
+@pytest.mark.asyncio
+async def test_v2_seeded_among_them_uses_manifest_token_count(stats_repo: str) -> None:  # type: ignore[unused-arg]
+    player_count = 6
+    await seed_v2()
+    await _insert_among_them_seed_coworld(player_count=player_count)
+    await reconcile_seed_coworld_leagues()
+
+    async with db_session() as session:
+        league = (await session.execute(select(League).where(League.slug == "among-them-daily"))).scalar_one()
+        runtime_config = await canonical_coworld_runtime_config(session, "among_them")
+        coworld_env_config = await session.get(MettagridEnvConfig, runtime_config.env_config_id)
+        assert coworld_env_config is not None
+        await session.commit()
+
+    assert league.commissioner_config == {
+        "default_execution_backend": "dispatch",
+        "minimum_champions": player_count,
+        "schedule_interval_minutes": 10,
+        "stages": [
+            {"label": "Role-balanced round", "num_episodes": 32, "min_episodes_per_entrant": 32},
+        ],
+    }
+    assert runtime_config.num_agents == player_count
+    assert coworld_env_config.num_agents == player_count
 
 
 def test_v2_seeded_among_them_daily_league_schedules_coworld_dispatch_jobs(
@@ -1425,7 +1452,9 @@ def test_v2_seeded_among_them_daily_league_schedules_coworld_dispatch_jobs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _install_fake_episode_submitter(monkeypatch)
-    coworld_id = asyncio.run(_insert_among_them_seed_coworld())
+    manifest = _among_them_coworld_manifest()
+    player_count = manifest["game"]["config_schema"]["properties"]["tokens"]["minItems"]
+    coworld_id = asyncio.run(_insert_among_them_seed_coworld(player_count=player_count))
     asyncio.run(seed_v2())
     asyncio.run(reconcile_seed_coworld_leagues())
 
@@ -1453,7 +1482,7 @@ def test_v2_seeded_among_them_daily_league_schedules_coworld_dispatch_jobs(
     graph = asyncio.run(load_seeded_graph())
     policy_version_ids = [
         asyncio.run(_create_container_image_policy_version(f"among-them-user-{owner_index}"))["policy_version_id"]
-        for owner_index in range(5)
+        for owner_index in range(player_count)
     ]
 
     for policy_version_id in policy_version_ids:
@@ -1481,7 +1510,7 @@ def test_v2_seeded_among_them_daily_league_schedules_coworld_dispatch_jobs(
     round_detail = detail.json()
     assert round_detail["status"] == "running"
     assert len(round_detail["pools"]) == 1
-    assert round_detail["pools"][0]["config"]["min_episodes_per_entrant"] == 1
+    assert round_detail["pools"][0]["config"]["min_episodes_per_entrant"] == 32
     assert round_detail["pools"][0]["config"]["top_k"] is None
 
     async def load_created_requests_and_jobs() -> list[tuple[EpisodeRequest, JobRequest]]:
@@ -1512,7 +1541,7 @@ def test_v2_seeded_among_them_daily_league_schedules_coworld_dispatch_jobs(
                 .scalars()
                 .all()
             )
-            assert len(ep_requests) == 1
+            assert len(ep_requests) == 32
             assert all(ep_request.job_request_id is not None for ep_request in ep_requests)
             job_ids = [ep_request.job_request_id for ep_request in ep_requests]
             jobs = (await session.execute(select(JobRequest).where(JobRequest.id.in_(job_ids)))).scalars().all()
@@ -1521,12 +1550,12 @@ def test_v2_seeded_among_them_daily_league_schedules_coworld_dispatch_jobs(
 
     for ep_request, job in asyncio.run(load_created_requests_and_jobs()):
         assert ep_request.job_index is not None
-        expected_assignments = [(position + ep_request.job_index) % 5 for position in range(8)]
+        expected_assignments = [(position + ep_request.job_index) % player_count for position in range(player_count)]
         assert job.status == JobStatus.dispatched
         assert job.job_type == JobType.coworld_episode
         assert job.idempotency_key == episode_request_idempotency_key(ep_request.id)
         assert job.job["coworld_id"] == coworld_id
-        assert job.job["game_config"] == _among_them_coworld_manifest()["variants"][0]["game_config"]
+        assert job.job["game_config"] == manifest["variants"][0]["game_config"]
         assert job.job["policy_version_ids"] == [policy_version_ids[index] for index in expected_assignments]
         assert job.job["episode_tags"] == {"pool_id": str(ep_request.pool_id)}
         assert "policy_uris" not in job.job

@@ -2888,6 +2888,8 @@ export interface components {
       round_structure: string;
       /** Leaderboard Rules */
       leaderboard_rules: string;
+      /** Scoring Mechanics */
+      scoring_mechanics?: string | null;
     };
     /** DivisionLadderEntryPublic */
     DivisionLadderEntryPublic: {

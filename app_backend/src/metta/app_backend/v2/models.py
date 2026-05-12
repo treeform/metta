@@ -486,6 +486,7 @@ class DivisionCommissionerDescriptionPublic(BaseModel):
     next_round: str | None = None
     round_structure: str
     leaderboard_rules: str
+    scoring_mechanics: str | None = None
 
 
 class DivisionPublic(_DivisionBase):

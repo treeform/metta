@@ -21,17 +21,23 @@ from metta.app_backend.models.policies import Policy, PolicyVersion
 from metta.app_backend.models.tournament import MettagridEnvConfig
 from metta.app_backend.v2 import episode_requests as episode_requests_module
 from metta.app_backend.v2.commissioners import (
+    AMONG_THEM_SCORING_MECHANICS,
+    AmongThemCommissioner,
+    AmongThemPoolEntryMetadata,
     Commissioner,
     DivisionChange,
     DivisionDescriptionContext,
     DivisionSnapshot,
+    EpisodeResult,
     LeagueSnapshot,
     MembershipSnapshot,
     NoOpRoundCompletedMixin,
     OnRoundCompletedContext,
     OnRoundCompletedResult,
     PercentileGraduationMixin,
+    PoolConfig,
     RandomSchedulingMixin,
+    RoundPolicyScore,
     RoundResultSnapshot,
     RoundSnapshot,
     ScheduleContext,
@@ -46,6 +52,9 @@ from metta.app_backend.v2.models import (
     Coworld,
     Division,
     League,
+    PolicyPool,
+    PolicyPoolEntry,
+    Round,
 )
 from metta.app_backend.v2.pipeline import run_round_runner_once, run_submission_processor_once
 from metta.common.compat_version import get_compat_version
@@ -641,6 +650,177 @@ def test_assignment_offset_keeps_wide_pool_coverage_stride() -> None:
         [6, 7, 8, 9, 0, 1, 2, 3],
         [4, 5, 6, 7, 8, 9, 0, 1],
     ]
+
+
+def test_among_them_commissioner_rotates_wide_pool_through_every_seat() -> None:
+    pool = PolicyPool(
+        label="Role-balanced round",
+        pool_type="arena",
+        env_config_id=uuid4(),
+        config=PoolConfig(seed=17, num_episodes=1, min_episodes_per_entrant=8).model_dump(mode="json"),
+    )
+    entries = [
+        PolicyPoolEntry(pool_id=pool.id, policy_version_id=uuid4(), seed_order=seed_order) for seed_order in range(16)
+    ]
+
+    plans = AmongThemCommissioner().plan_episode_requests(pool=pool, entries=entries, num_agents=8)
+
+    assert len(plans) == 16
+    assert plans[0].assignments == [0, 1, 2, 3, 4, 5, 6, 7]
+    assert plans[1].assignments == [1, 2, 3, 4, 5, 6, 7, 8]
+    assert plans[-1].assignments == [15, 0, 1, 2, 3, 4, 5, 6]
+
+    seats_by_entry = {entry.seed_order: Counter() for entry in entries}
+    for plan in plans:
+        for seat, entry_index in enumerate(plan.assignments):
+            seats_by_entry[entry_index][seat] += 1
+
+    assert all(seat_counts == Counter(range(8)) for seat_counts in seats_by_entry.values())
+
+
+def test_among_them_commissioner_scores_role_win_rates_and_emits_tables() -> None:
+    pool = PolicyPool(
+        label="Role-balanced round",
+        pool_type="arena",
+        config=PoolConfig(seed=17, num_episodes=2).model_dump(mode="json"),
+    )
+    entries = [
+        PolicyPoolEntry(pool_id=pool.id, policy_version_id=uuid4(), seed_order=seed_order) for seed_order in range(8)
+    ]
+    policy_version_ids = [entry.policy_version_id for entry in entries]
+    episode_results = [
+        EpisodeResult(
+            episode_request_id=uuid4(),
+            scores=[
+                RoundPolicyScore(policy_version_id=policy_version_id, score=score)
+                for policy_version_id, score in zip(
+                    policy_version_ids,
+                    [100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 0.0, 0.0],
+                    strict=True,
+                )
+            ],
+            game_results={
+                "win": [True, True, True, True, True, True, False, False],
+                "crew": [1, 1, 1, 1, 1, 1, 0, 0],
+                "imposter": [0, 0, 0, 0, 0, 0, 1, 1],
+            },
+        ),
+        EpisodeResult(
+            episode_request_id=uuid4(),
+            scores=[
+                RoundPolicyScore(policy_version_id=policy_version_id, score=score)
+                for policy_version_id, score in zip(
+                    policy_version_ids,
+                    [100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                    strict=True,
+                )
+            ],
+            game_results={
+                "win": [True, True, False, False, False, False, False, False],
+                "crew": [0, 0, 1, 1, 1, 1, 1, 1],
+                "imposter": [1, 1, 0, 0, 0, 0, 0, 0],
+            },
+        ),
+    ]
+
+    commissioner = AmongThemCommissioner()
+    pool_finalization = commissioner.finalize_pool(pool=pool, entries=entries, episode_results=episode_results)
+    for entry in entries:
+        entry.metadata_ = pool_finalization.entry_metadata_updates[entry.id].model_dump(mode="json")
+
+    round_finalization = commissioner.finalize_round(
+        round_row=Round(division_id=uuid4(), round_number=1, commissioner_key="among_them", round_config={}),
+        pools=[pool],
+        all_pool_entries={pool.id: entries},
+    )
+
+    assert round_finalization.results[0].policy_version_id == policy_version_ids[0]
+    assert round_finalization.results[0].score == pytest.approx(100 * (2 / 3 + 2 / 3))
+    assert round_finalization.results[-1].policy_version_id in {policy_version_ids[6], policy_version_ids[7]}
+    assert round_finalization.results[-1].score == pytest.approx(100 * (1 / 3 + 1 / 3))
+    assert round_finalization.results[0].result_metadata == {
+        "seed_order": 0,
+        "score_kind": "among_them_role_win_rate",
+        "appearances": 2,
+        "crew_games": 1,
+        "crew_wins": 1,
+        "crew_win_rate": 100.0,
+        "imposter_games": 1,
+        "imposter_wins": 1,
+        "imposter_win_rate": 100.0,
+    }
+    assert round_finalization.round_display is not None
+    assert [table["id"] for table in round_finalization.round_display["tables"]] == [
+        "role_win_rates",
+        "role_exposure",
+    ]
+
+
+def test_among_them_commissioner_counts_draws_as_role_losses() -> None:
+    pool = PolicyPool(
+        label="Role-balanced round",
+        pool_type="arena",
+        config=PoolConfig(seed=17, num_episodes=1).model_dump(mode="json"),
+    )
+    entries = [
+        PolicyPoolEntry(pool_id=pool.id, policy_version_id=uuid4(), seed_order=seed_order) for seed_order in range(8)
+    ]
+    policy_version_ids = [entry.policy_version_id for entry in entries]
+    episode_result = EpisodeResult(
+        episode_request_id=uuid4(),
+        scores=[
+            RoundPolicyScore(policy_version_id=policy_version_id, score=score)
+            for policy_version_id, score in zip(
+                policy_version_ids,
+                [8.0, 8.0, 7.0, 6.0, 8.0, 8.0, 60.0, 30.0],
+                strict=True,
+            )
+        ],
+        game_results={
+            "win": [False, False, False, False, False, False, False, False],
+            "crew": [1, 1, 1, 1, 1, 1, 0, 0],
+            "imposter": [0, 0, 0, 0, 0, 0, 1, 1],
+        },
+    )
+
+    pool_finalization = AmongThemCommissioner().finalize_pool(
+        pool=pool,
+        entries=entries,
+        episode_results=[episode_result],
+    )
+
+    crew_metadata = pool_finalization.entry_metadata_updates[entries[0].id]
+    imposter_metadata = pool_finalization.entry_metadata_updates[entries[6].id]
+    assert isinstance(crew_metadata, AmongThemPoolEntryMetadata)
+    assert isinstance(imposter_metadata, AmongThemPoolEntryMetadata)
+    assert crew_metadata.crew_games == 1
+    assert crew_metadata.crew_wins == 0
+    assert imposter_metadata.imposter_games == 1
+    assert imposter_metadata.imposter_wins == 0
+
+
+def test_among_them_commissioner_describes_cadence_and_scoring() -> None:
+    division_id = uuid4()
+    description = AmongThemCommissioner().describe_division(
+        DivisionDescriptionContext(
+            league=_make_league_snapshot(
+                commissioner_key="among_them",
+                commissioner_config={"minimum_champions": 8},
+            ),
+            division=_make_division_snapshot("Daily", 1, id=division_id),
+            active_memberships=[_make_membership_snapshot(division_id, uuid4(), is_champion=True) for _ in range(8)],
+            recent_rounds=[],
+        )
+    )
+
+    assert description.round_schedule == (
+        "Rounds start every ten minutes at :00, :10, :20, :30, :40, and :50 "
+        "if there are at least eight champions in the division."
+    )
+    assert description.leaderboard_rules == (
+        "Division rankings track each player's best role-balanced Among Them score per round across the last 48 rounds."
+    )
+    assert description.scoring_mechanics == AMONG_THEM_SCORING_MECHANICS
 
 
 def _make_league_snapshot(**kwargs) -> LeagueSnapshot:

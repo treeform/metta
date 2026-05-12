@@ -100,6 +100,8 @@ Policy secrets use the same storage and dispatch contract as classic Cogames pol
 Coworlds become v2 games through seed data:
 
 - `v2/seed.py` loads uploaded Coworld rows, validates the manifest config contracts, and derives player count.
+- Player count is inferred from the fixed `tokens` array length declared in `game.config_schema`. Variant
+  `game_config` values omit `tokens`; the runner injects generated tokens at execution time.
 - Each Coworld name maps to at most one v2 game; leagues hang off that game.
 - Runtime materializes the latest Coworld's first manifest variant into an idempotent v2 env config containing
   `coworld_id` and concrete `game_config`.
@@ -111,7 +113,7 @@ env configs, episode requests, and round results.
 
 Coworld match execution starts when v2 pipeline code creates episode requests for a round:
 
-1. A commissioner schedules a round by selecting policy version entries and assignments.
+1. A commissioner schedules a round by selecting ordered per-slot policy version entries.
 2. The pipeline resolves the league game's Coworld name to the latest upload and first manifest variant.
 3. The pipeline expands the round into episode requests, storing `coworld_id` and `game_config` inline on each request.
 4. `v2/episode_requests.py` emits `JobType.coworld_episode` jobs with `coworld_id`, `game_config`, and the ordered
@@ -299,7 +301,7 @@ developer machine instead of creating a hosted Kubernetes replay session.
 
 Commissioners are game-engine agnostic. They schedule and finalize rounds over v2 policy memberships:
 
-- Scheduling chooses entrants, assignments, and round shape.
+- Scheduling chooses entrants, per-slot policy order, and round shape.
 - Coworld-specific behavior enters when the pipeline resolves the league game's Coworld name for pool and episode
   execution.
 - Finalization receives normalized episode results and writes round rankings/scores.
@@ -307,3 +309,7 @@ Commissioners are game-engine agnostic. They schedule and finalize rounds over v
 
 Current v2 commissioner implementations live in `v2/commissioners.py`. They compose scheduling and round-completion
 mixins such as random scheduling, percentile graduation, win-streak graduation, and top-k playoff scheduling.
+
+AmongThem currently has a game-specific commissioner adapter while the generic WebSocket-driven commissioner runtime is
+still landing. See `AMONGTHEM_COMMISSIONER.md` for the adapter goals, protocol-shaped interface, scoring rules, and
+migration path to the container commissioner runtime.

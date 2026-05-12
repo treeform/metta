@@ -78,6 +78,7 @@ class GameSeedSpec(SeedBase):
 
 SEEDED_COWORLD_NAMES = frozenset({"among_them", "cogs_vs_clips", "paintarena"})
 MIN_SEEDED_COWORLD_CHAMPIONS = 5
+AMONG_THEM_SEEDED_APPEARANCES_PER_ENTRANT = 32
 _ENV_CONFIG_SLUG_RE = re.compile(r"[^a-z0-9_]+")
 
 BASE_SEED_GAME_SPECS: tuple[GameSeedSpec, ...] = ()
@@ -110,9 +111,33 @@ def _coworld_slug(name: str) -> str:
     return slug
 
 
+def _coworld_minimum_champions(coworld: CoworldSeedInfo) -> int:
+    if coworld.name == "among_them":
+        return coworld.player_count
+    return min(MIN_SEEDED_COWORLD_CHAMPIONS, coworld.player_count)
+
+
 def _coworld_game_spec(coworld: CoworldSeedInfo) -> GameSeedSpec:
     coworld_slug = _coworld_slug(coworld.name)
     display_name = _coworld_display_name(coworld.manifest.game.name)
+    is_among_them = coworld.name == "among_them"
+    minimum_champions = _coworld_minimum_champions(coworld)
+    commissioner_key = "among_them" if is_among_them else "auto"
+    stages = (
+        [
+            {
+                "label": "Role-balanced round",
+                "num_episodes": AMONG_THEM_SEEDED_APPEARANCES_PER_ENTRANT,
+                "min_episodes_per_entrant": AMONG_THEM_SEEDED_APPEARANCES_PER_ENTRANT,
+            }
+        ]
+        if is_among_them
+        else [
+            {"label": "Round", "num_episodes": 1, "min_episodes_per_entrant": 1},
+        ]
+    )
+    score_rule = "among_them_role_win_rate" if is_among_them else "mean_round_score"
+    schedule_interval_minutes = 10 if is_among_them else 30
     return GameSeedSpec(
         slug=coworld_slug,
         name=display_name,
@@ -124,19 +149,17 @@ def _coworld_game_spec(coworld: CoworldSeedInfo) -> GameSeedSpec:
                 slug=f"{coworld_slug}-daily",
                 name=f"{display_name} Daily",
                 description=f"Daily {display_name} Coworld league backed by EpisodeRequests.",
-                commissioner_key="auto",
+                commissioner_key=commissioner_key,
                 public=True,
                 commissioner_config={
                     "default_execution_backend": "dispatch",
-                    "minimum_champions": min(MIN_SEEDED_COWORLD_CHAMPIONS, coworld.player_count),
-                    "schedule_interval_minutes": 30,
-                    "stages": [
-                        {"label": "Round", "num_episodes": 1, "min_episodes_per_entrant": 1},
-                    ],
+                    "minimum_champions": minimum_champions,
+                    "schedule_interval_minutes": schedule_interval_minutes,
+                    "stages": stages,
                 },
                 rules={
                     "division_leaderboard": {
-                        "score": "mean_round_score",
+                        "score": score_rule,
                         "rounds": "completed_round_appearances",
                         "window_rounds": DIVISION_LEADERBOARD_COMPLETED_ROUND_WINDOW,
                     }

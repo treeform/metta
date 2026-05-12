@@ -510,6 +510,8 @@ def _apply_pool_finalization(entries: list[PolicyPoolEntry], finalization: PoolF
 class StoredCoworldEpisodeResults(BaseModel):
     scores: list[float]
 
+    model_config = {"extra": "allow"}
+
 
 class StoredCoworldEpisodeAttributes(BaseModel):
     results: StoredCoworldEpisodeResults
@@ -539,6 +541,7 @@ def _build_completed_episode_result(
                 )
                 for policy_link in sorted(job_request.policy_versions, key=lambda item: item.position)
             ],
+            game_results=attributes.coworld.results.model_dump(mode="json"),
         )
 
     job_payload = StoredEpisodeJobPayload.model_validate(job_request.job)

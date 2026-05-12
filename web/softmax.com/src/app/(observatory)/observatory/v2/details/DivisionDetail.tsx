@@ -71,6 +71,25 @@ const COMMISSIONER_ICONS: Record<string, React.ReactNode> = {
       <path d="M6 20v-4" />
     </svg>
   ),
+  scoring_mechanics: (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="4" y="3" width="16" height="18" rx="2" />
+      <path d="M8 7h8" />
+      <path d="M8 11h2" />
+      <path d="M14 11h2" />
+      <path d="M8 15h2" />
+      <path d="M14 15h2" />
+    </svg>
+  ),
   round_structure: (
     <svg
       width="16"
@@ -441,7 +460,13 @@ function DivisionScheduleNotes({
   nextRoundText: string | null;
 }) {
   const keys: (keyof CommissionerDescription)[] = commissionerDescription
-    ? ["next_round", "round_schedule", "round_structure", "leaderboard_rules"]
+    ? [
+        "next_round",
+        "round_schedule",
+        "round_structure",
+        "leaderboard_rules",
+        "scoring_mechanics",
+      ]
     : ["next_round"];
 
   return (
@@ -741,6 +766,7 @@ function DivisionMyPerformance({
         next_round?: string | null;
         round_structure: string;
         leaderboard_rules: string;
+        scoring_mechanics?: string | null;
       }
     | null
     | undefined;
