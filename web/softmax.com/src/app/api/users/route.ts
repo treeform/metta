@@ -25,6 +25,10 @@ function safeCompare(a: string, b: string): boolean {
 }
 
 export async function GET(request: NextRequest) {
+  console.warn(
+    `DEPRECATED: /api/users called (User-Agent: ${request.headers.get("User-Agent") ?? "unknown"})`,
+  );
+
   try {
     const authSecret = request.headers.get("X-Auth-Secret");
     const expectedSecret = process.env.OBSERVATORY_AUTH_SECRET;

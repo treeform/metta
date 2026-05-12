@@ -7,6 +7,7 @@ from typing import Union
 
 import httpx
 
+# DEPRECATED: This endpoint is being removed. Do not build new integrations against it.
 SOFTMAX_VALIDATE_URL = "https://softmax.com/api/validate"
 
 _token_cache: dict[str, AuthenticatedUser] = {}

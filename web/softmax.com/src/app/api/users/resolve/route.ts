@@ -30,6 +30,10 @@ function safeCompare(a: string, b: string): boolean {
 }
 
 export async function POST(request: NextRequest) {
+  console.warn(
+    `DEPRECATED: /api/users/resolve called (User-Agent: ${request.headers.get("User-Agent") ?? "unknown"})`,
+  );
+
   try {
     // Validate auth secret
     const authSecret = request.headers.get("X-Auth-Secret");

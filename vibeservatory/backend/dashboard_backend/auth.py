@@ -2,12 +2,11 @@
 
 from typing import Annotated, Optional
 
-import httpx
 from fastapi import Depends, HTTPException, Request, status
 from pydantic import BaseModel
 
-from metta.app_backend.models.credentials import CredentialTokenPrefix
-from metta.app_backend.queries.credential_queries import get_user_credential_user
+from metta.app_backend.auth import AuthSubjectType
+from metta.app_backend.auth import validate_token as _validate_backend_token
 from vibeservatory.backend.dashboard_backend.config import settings
 
 
@@ -50,52 +49,15 @@ async def validate_token_via_login_service(token: str) -> Optional[User]:
             is_softmax_team_member=True,
         )
 
-    if any(token.startswith(prefix.value) for prefix in CredentialTokenPrefix):
-        try:
-            credential_user = await get_user_credential_user(token)
-            if not credential_user:
-                return None
-            return User(
-                id=credential_user.id,
-                email=credential_user.email,
-                is_softmax_team_member=credential_user.is_softmax_team_member,
-            )
-        except Exception:
-            return None
+    principal = await _validate_backend_token(token)
+    if principal is None or principal.subject_type != AuthSubjectType.USER:
+        return None
 
-    try:
-        async with httpx.AsyncClient() as client:
-            response = await client.get(
-                f"{settings.DASHBOARD_LOGIN_SERVICE_URL}/api/validate",
-                headers={"Authorization": f"Bearer {token}"},
-                timeout=5.0,
-            )
-
-            if response.status_code == 200:
-                data = response.json()
-                if data.get("valid"):
-                    user_info = data.get("user", {})
-                    return User(
-                        id=user_info.get("id"),
-                        email=user_info.get("email"),
-                        is_softmax_team_member=user_info.get("isSoftmaxTeamMember", False),
-                    )
-                return None
-
-            if response.status_code >= 500:
-                raise HTTPException(
-                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail="Login service unavailable",
-                )
-
-            return None
-    except HTTPException:
-        raise
-    except httpx.TransportError as e:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Login service unreachable: {type(e).__name__}",
-        ) from e
+    return User(
+        id=principal.id,
+        email=principal.email or "",
+        is_softmax_team_member=principal.is_softmax_team_member,
+    )
 
 
 async def get_user_from_token(request: Request) -> Optional[User]:

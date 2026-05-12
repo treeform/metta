@@ -21,6 +21,10 @@ function typedResponse(
 }
 
 export async function GET(request: NextRequest) {
+  console.warn(
+    `DEPRECATED: /api/validate called (User-Agent: ${request.headers.get("User-Agent") ?? "unknown"})`,
+  );
+
   try {
     // TODO(old machine-token path): remove X-Auth-Token support once callers migrate
     const authToken =
