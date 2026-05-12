@@ -14,7 +14,11 @@ from sqlalchemy import text
 from sqlmodel import col, select
 
 from metta.app_backend.auth import AuthContext, can_access_team_routes, no_auth, require_auth
-from metta.app_backend.coworld.manifest_images import resolve_coworld_manifest, validate_stored_coworld_manifest_images
+from metta.app_backend.coworld.manifest_images import (
+    resolve_coworld_manifest,
+    resolve_coworld_manifest_for_display,
+    validate_stored_coworld_manifest_images,
+)
 from metta.app_backend.database import db_session
 from metta.app_backend.job_runner.dispatcher import (
     coworld_replay_proxy_target,
@@ -136,7 +140,7 @@ def create_coworld_router() -> APIRouter:
             id=coworld.coworld_id,
             name=coworld.name,
             version=coworld.version,
-            manifest=await resolve_coworld_manifest(coworld, "public"),
+            manifest=await resolve_coworld_manifest_for_display(coworld),
             manifest_hash=coworld.manifest_hash,
             size_bytes=coworld.size_bytes,
         )

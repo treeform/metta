@@ -129,3 +129,25 @@ async def resolve_coworld_manifest(
     resolved = _replace_container_image_ids(copy.deepcopy(coworld.manifest), replacements)
     CoworldManifest.model_validate(resolved)
     return resolved
+
+
+async def resolve_coworld_manifest_for_display(coworld: Coworld) -> CoworldResolvedManifest:
+    """Resolve a manifest for read-only display: substitute public image URIs where available,
+    and leave unresolved container_image_ids in place so callers can still render the page."""
+    CoworldManifest.model_validate(coworld.manifest)
+    image_ids = manifest_container_image_ids(coworld.manifest)
+    if not image_ids:
+        return copy.deepcopy(coworld.manifest)
+
+    images_by_id = await _load_manifest_images(coworld.user_id, image_ids)
+    replacements: dict[ContainerImageId, str] = {}
+    for image_id in image_ids:
+        image = images_by_id.get(image_id)
+        if image is not None and image.public_image_uri is not None:
+            replacements[image_id] = image.public_image_uri
+        else:
+            replacements[image_id] = str(image_id)
+
+    resolved = _replace_container_image_ids(copy.deepcopy(coworld.manifest), replacements)
+    CoworldManifest.model_validate(resolved)
+    return resolved

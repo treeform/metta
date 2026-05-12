@@ -117,7 +117,7 @@ async def test_coworld_manifest_download_rewrites_softmax_images_to_public_uris(
     assert manifest["player"][0]["image"] == "public.ecr.aws/softmax/cogames/user/player@sha256:public-player"
 
 
-async def test_coworld_manifest_download_reports_known_images_without_public_uri(
+async def test_coworld_manifest_download_leaves_images_without_public_uri_unresolved(
     test_client: TestClient,
     regular_headers: dict[str, str],
 ) -> None:
@@ -156,8 +156,13 @@ async def test_coworld_manifest_download_reports_known_images_without_public_uri
 
     response = test_client.get(f"/v2/coworlds/{coworld_id}")
 
-    assert response.status_code == 409
-    assert "public image(s) are not ready" in response.json()["detail"]
+    assert response.status_code == 200
+    manifest = response.json()["manifest"]
+    assert manifest["game"]["runnable"]["image"] == str(game_image.container_image_id)
+    assert manifest["game"]["runnable"]["env"]["HELPER_IMAGE"] == (
+        "public.ecr.aws/softmax/cogames/user/player@sha256:public-player"
+    )
+    assert manifest["player"][0]["image"] == "public.ecr.aws/softmax/cogames/user/player@sha256:public-player"
 
 
 async def test_coworld_upload_rejects_image_ids_not_owned_by_user(
