@@ -1,6 +1,6 @@
 # Softmax Database Consolidation
 
-> **Status:** Draft **Author:** Eckhardt Scheffer **Created:** 2026-04-29 **Updated:** 2026-05-07
+> **Status:** Implemented **Author:** Eckhardt Scheffer **Created:** 2026-04-29 **Updated:** 2026-05-10
 
 ## Summary
 
@@ -35,12 +35,12 @@ deploy time.
 
 ## Goals
 
-- [ ] softmax.com Prisma connects to the metta database in all environments (production, preview, local dev).
-- [ ] All data from softmax-com exists in the metta database after deploy.
-- [ ] Local dev (`metta dev up`) provisions a single database.
-- [ ] Alembic autogenerate ignores Prisma-managed tables.
-- [ ] Old softmax-com RDS remains available for rollback (decommissioned in a follow-up).
-- [ ] No downtime during cutover.
+- [x] softmax.com Prisma connects to the metta database in all environments (production, preview, local dev).
+- [x] All data from softmax-com exists in the metta database after deploy.
+- [x] Local dev (`metta dev up`) provisions a single database.
+- [x] Alembic autogenerate ignores Prisma-managed tables.
+- [x] Old softmax-com RDS remains available for rollback (decommissioned in a follow-up).
+- [x] No downtime during cutover.
 
 ## Non-Goals
 
@@ -335,12 +335,12 @@ surface naming conflicts, FK issues, and migration ordering problems.
 
 ### Verification Criteria
 
-- [ ] `prisma migrate deploy` succeeds against the metta database.
-- [ ] Data migration job logs matching row counts between source and target.
-- [ ] softmax.com login/signup works end-to-end.
-- [ ] Observatory API works without regressions.
-- [ ] `alembic revision --autogenerate` produces an empty migration (no Prisma tables detected).
-- [ ] `metta dev up` starts with a single database and both Prisma + Alembic migrations run cleanly.
+- [x] `prisma migrate deploy` succeeds against the metta database.
+- [x] Data migration job logs matching row counts between source and target.
+- [x] softmax.com login/signup works end-to-end.
+- [x] Observatory API works without regressions.
+- [x] `alembic revision --autogenerate` produces an empty migration (no Prisma tables detected).
+- [x] `metta dev up` starts with a single database and both Prisma + Alembic migrations run cleanly.
 
 ---
 

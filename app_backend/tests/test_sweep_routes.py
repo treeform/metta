@@ -114,7 +114,7 @@ def test_create_sweep_with_machine_token(mock_test_client: TestClient):
     with (
         patch("metta.app_backend.queries.sweep_queries.get_sweep_by_name", new_callable=AsyncMock) as mock_get,
         patch("metta.app_backend.queries.sweep_queries.create_sweep", new_callable=AsyncMock) as mock_create,
-        patch("metta.app_backend.auth.validate_token_via_login_service", mock_validate),
+        patch("metta.app_backend.auth.validate_token", mock_validate),
     ):
         mock_get.return_value = None
         mock_create.return_value = test_sweep_id
@@ -132,7 +132,7 @@ def test_create_sweep_with_machine_token(mock_test_client: TestClient):
         assert response.status_code == 200
         assert response.json() == {"created": True, "sweep_id": str(test_sweep_id)}
 
-        mock_validate.assert_called_once_with("machine_token_123", from_validate_route=False)
+        mock_validate.assert_called_once_with("machine_token_123")
 
         mock_create.assert_called_once_with(
             name="test_sweep",

@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     DISCORD_BOT_TOKEN: str | None = None
     DISCORD_ANNOUNCEMENTS_WEBHOOK_URL: str | None = None
     LOGIN_SERVICE_URL: str = "https://softmax.com"
+    SITE_URL: str = "https://softmax.com"
     RUN_MIGRATIONS: bool = Field(default=False, description="Run migrations on startup")
     SMART_PLUGS_ENABLED: bool = Field(default=False, description="Enable smart plug control routes")
     SMART_PLUGS_ALLOW_WRITE: bool = Field(default=False, description="Allow on/off actions for smart plugs")

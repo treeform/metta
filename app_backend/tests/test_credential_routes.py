@@ -110,7 +110,9 @@ class TestCredentialRoutes:
         softmax_headers: dict[str, str],
         monkeypatch: pytest.MonkeyPatch,
     ):
-        async def fake_load_user_id(user_id: str, *, include_sensitive: bool = True) -> UserRow | None:
+        async def fake_load_user_id(
+            user_id: str, *, include_sensitive: bool = True, for_auth: bool = False
+        ) -> UserRow | None:
             assert user_id == "debug_user_id"
             assert include_sensitive is True
             return UserRow(
@@ -197,7 +199,9 @@ class TestCredentialRoutes:
         monkeypatch: pytest.MonkeyPatch,
         softmax_headers: dict[str, str],
     ):
-        async def fake_load_user_id(user_id: str, *, include_sensitive: bool = True) -> UserRow | None:
+        async def fake_load_user_id(
+            user_id: str, *, include_sensitive: bool = True, for_auth: bool = False
+        ) -> UserRow | None:
             assert user_id == "debug_user_id"
             assert include_sensitive is True
             return UserRow(

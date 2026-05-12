@@ -1,6 +1,5 @@
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
-import httpx
 import pytest
 
 from metta.app_backend.auth import AuthContext
@@ -9,34 +8,32 @@ from metta.app_backend.user_data import Ownable, UserRow, _user_info_cache, fill
 
 @pytest.fixture(autouse=True)
 def _clear_cache():
-    """Clear the module-level user info cache between tests."""
     _user_info_cache.clear()
 
 
-RESOLVE_USERS = {
-    "u1": {"id": "u1", "name": "Alice", "email": "alice@softmax.com", "isSoftmaxTeamMember": True},
-    "u2": {"id": "u2", "name": "Bob", "email": "bob@example.com", "isSoftmaxTeamMember": False},
-}
-LIST_USERS = {"users": list(RESOLVE_USERS.values())}
+ALICE = UserRow(id="u1", name="Alice", email="alice@softmax.com", is_softmax_team_member=True)
+BOB = UserRow(id="u2", name="Bob", email="bob@example.com", is_softmax_team_member=False)
 
 SOFTMAX_USER = AuthContext(id="u1", email="admin@softmax.com", is_softmax_team_member=True)
 REGULAR_USER = AuthContext(id="u2", email="user@example.com", is_softmax_team_member=False)
 
 
 @pytest.fixture
-def mock_http():
-    """Patch httpx.AsyncClient and yield the mock client instance."""
-    with patch("metta.app_backend.user_data.httpx.AsyncClient") as MockClient:
-        client = AsyncMock()
-        client.post.return_value = httpx.Response(200, json={"users": RESOLVE_USERS})
-        client.get.return_value = httpx.Response(200, json=LIST_USERS)
-        MockClient.return_value.__aenter__ = AsyncMock(return_value=client)
-        MockClient.return_value.__aexit__ = AsyncMock(return_value=False)
-        yield client
+def mock_query():
+    """Patch _query_users to return test data without hitting the DB."""
+    data = {"u1": ALICE, "u2": BOB}
+
+    async def fake_query(user_ids=None, *, read_only=True):
+        if user_ids is None:
+            return dict(data)
+        return {uid: data[uid] for uid in user_ids if uid in data}
+
+    with patch("metta.app_backend.user_data._query_users", side_effect=fake_query) as mock:
+        yield mock
 
 
 @pytest.mark.asyncio
-async def test_softmax_user_sees_sensitive_fields(mock_http):
+async def test_softmax_user_sees_sensitive_fields(mock_query):
     entities = [Ownable(user_id="u1"), Ownable(user_id="u2")]
     await fill_user_data(entities, current_user=SOFTMAX_USER)
 
@@ -45,7 +42,7 @@ async def test_softmax_user_sees_sensitive_fields(mock_http):
 
 
 @pytest.mark.asyncio
-async def test_regular_user_hides_sensitive_fields(mock_http):
+async def test_regular_user_hides_sensitive_fields(mock_query):
     entities = [Ownable(user_id="u1")]
     await fill_user_data(entities, current_user=REGULAR_USER)
 
@@ -56,7 +53,7 @@ async def test_regular_user_hides_sensitive_fields(mock_http):
 
 
 @pytest.mark.asyncio
-async def test_no_current_user_hides_sensitive_fields(mock_http):
+async def test_no_current_user_hides_sensitive_fields(mock_query):
     entities = [Ownable(user_id="u1")]
     await fill_user_data(entities, current_user=None)
 
@@ -67,87 +64,39 @@ async def test_no_current_user_hides_sensitive_fields(mock_http):
 
 
 @pytest.mark.asyncio
-async def test_empty_entities():
-    """No HTTP call when entity list is empty."""
-    with patch("metta.app_backend.user_data.httpx.AsyncClient") as MockClient:
-        await fill_user_data([])
-        MockClient.assert_not_called()
+async def test_empty_entities(mock_query):
+    await fill_user_data([])
+    mock_query.assert_not_called()
 
 
 @pytest.mark.asyncio
-async def test_no_auth_secret():
-    """No HTTP call when OBSERVATORY_AUTH_SECRET is unset."""
-    entities = [Ownable(user_id="u1")]
-    with (
-        patch("metta.app_backend.user_data.settings") as mock_settings,
-        patch("metta.app_backend.user_data.httpx.AsyncClient") as MockClient,
-    ):
-        mock_settings.OBSERVATORY_AUTH_SECRET = None
-        mock_settings.LOGIN_SERVICE_URL = "https://softmax.com"
-        await fill_user_data(entities)
-        MockClient.assert_not_called()
-    assert entities[0].user is None
-
-
-@pytest.mark.asyncio
-async def test_non_200_response(mock_http):
-    """Non-200 response leaves user as None."""
-    mock_http.post.return_value = httpx.Response(500, json={})
-    entities = [Ownable(user_id="u1")]
-    await fill_user_data(entities, current_user=SOFTMAX_USER)
-    assert entities[0].user is None
-
-
-@pytest.mark.asyncio
-async def test_http_exception(mock_http):
-    """HTTP exception is caught; user stays None."""
-    mock_http.post.side_effect = httpx.ConnectError("connection refused")
-    entities = [Ownable(user_id="u1")]
-    await fill_user_data(entities, current_user=SOFTMAX_USER)
-    assert entities[0].user is None
-
-
-@pytest.mark.asyncio
-async def test_deduplicates_user_ids(mock_http):
-    """Duplicate user_ids are sent as unique set."""
-    entities = [Ownable(user_id="u1"), Ownable(user_id="u1"), Ownable(user_id="u1")]
-    await fill_user_data(entities, current_user=SOFTMAX_USER)
-
-    sent_ids = mock_http.post.call_args.kwargs.get("json", mock_http.post.call_args[1].get("json", {}))["userIds"]
-    assert sent_ids == ["u1"]
-    assert all(e.user is not None and e.user.name == "Alice" for e in entities)
-
-
-@pytest.mark.asyncio
-async def test_unknown_user_id(mock_http):
-    """User not in resolve response stays None."""
+async def test_unknown_user_id(mock_query):
     entities = [Ownable(user_id="unknown-id")]
     await fill_user_data(entities, current_user=SOFTMAX_USER)
     assert entities[0].user is None
 
 
 @pytest.mark.asyncio
-async def test_sends_correct_request(mock_http):
-    """Verify correct URL, headers, and payload."""
-    entities = [Ownable(user_id="u1")]
-    with patch("metta.app_backend.user_data.settings") as mock_settings:
-        mock_settings.OBSERVATORY_AUTH_SECRET = "my-secret"
-        mock_settings.LOGIN_SERVICE_URL = "https://softmax.com"
-        await fill_user_data(entities, current_user=SOFTMAX_USER)
-
-    mock_http.post.assert_called_once_with(
-        "https://softmax.com/api/users/resolve",
-        json={"userIds": ["u1"]},
-        headers={"X-Auth-Secret": "my-secret"},
-        timeout=5.0,
-    )
+async def test_deduplicates_user_ids(mock_query):
+    entities = [Ownable(user_id="u1"), Ownable(user_id="u1"), Ownable(user_id="u1")]
+    await fill_user_data(entities, current_user=SOFTMAX_USER)
+    assert all(e.user is not None and e.user.name == "Alice" for e in entities)
 
 
 @pytest.mark.asyncio
-async def test_load_all_users(mock_http):
-    users = await load_all_users()
+async def test_caching(mock_query):
+    entities = [Ownable(user_id="u1")]
+    await fill_user_data(entities, current_user=SOFTMAX_USER)
+    assert mock_query.call_count == 1
 
-    assert users == [
-        UserRow(id="u1", name="Alice", email="alice@softmax.com", is_softmax_team_member=True),
-        UserRow(id="u2", name="Bob", email="bob@example.com", is_softmax_team_member=False),
-    ]
+    entities2 = [Ownable(user_id="u1")]
+    await fill_user_data(entities2, current_user=SOFTMAX_USER)
+    assert mock_query.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_load_all_users(mock_query):
+    users = await load_all_users()
+    assert len(users) == 2
+    assert UserRow(id="u1", name="Alice", email="alice@softmax.com", is_softmax_team_member=True) in users
+    assert UserRow(id="u2", name="Bob", email="bob@example.com", is_softmax_team_member=False) in users

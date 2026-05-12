@@ -6,12 +6,14 @@ There are several ways to authenticate requests:
 1) `X-User-Id` and `X-Auth-Secret` header pair, where `X-Auth-Secret` is the secret static key that is shared between
 the backend and softmax.com login service. This is used for requests from softmax.com.
 
-2) `Authorization` header with Bearer token (Observatory credentials resolve locally; legacy machineTokens
-   fall back to remote validation via softmax.com /api/validate)
+2) `Authorization` header with Bearer token (Observatory credentials and legacy MachineTokens both
+   resolve locally via direct database queries)
 
 3) `X-Auth-Token` header (old machine-token path, remove once callers migrate to Authorization header)
 """
 
+import hashlib
+import logging
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -19,11 +21,11 @@ from enum import StrEnum
 from typing import Optional
 from uuid import UUID
 
-import httpx
 from fastapi import HTTPException, Request, status
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
+from sqlalchemy import update
 from sqlmodel import col, select
 
 from metta.app_backend.config import settings
@@ -34,9 +36,12 @@ from metta.app_backend.models.credentials import (
     CredentialScope,
 )
 from metta.app_backend.models.players import Player
+from metta.app_backend.models.prisma_readonly import PrismaMachineToken
 from metta.app_backend.models.user_settings import UserSettings
 from metta.app_backend.user_data import load_user_id
 from metta.common.otel.tracing import trace
+
+logger = logging.getLogger(__name__)
 
 
 class AuthSubjectType(StrEnum):
@@ -184,7 +189,7 @@ async def _local_credential_principal(token: str) -> AuthContext | None:
         if credential is None:
             return None
 
-        owner = await load_user_id(credential.owner_user_id, include_sensitive=True)
+        owner = await load_user_id(credential.owner_user_id, include_sensitive=True, for_auth=True)
         subject_type = AuthSubjectType(credential.subject_type)
         owner_email = "" if owner is None or owner.email is None else owner.email
         discord_id = None if owner is None else owner.discord_id
@@ -260,9 +265,7 @@ async def resolve_authenticated_principal(request: Request) -> Optional[AuthCont
         token = _token_from_request(request)
         if not token:
             return None
-        principal = await validate_token_via_login_service(
-            token, from_validate_route=request.headers.get("X-From-Validate-Route", "").strip().lower() == "true"
-        )
+        principal = await validate_token(token)
         if principal is None:
             return None
     return _apply_request_auth_overrides(request, principal)
@@ -412,10 +415,48 @@ async def _populate_softmax_admin(principal: AuthContext) -> AuthContext:
     return principal.model_copy(update={"is_softmax_admin": False if user_settings is None else user_settings.admin})
 
 
+async def _local_machine_token_principal(token: str) -> AuthContext | None:
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
+    now = datetime.now(UTC)
+
+    async with db_session(read_only=True) as session:
+        machine_token = (
+            await session.execute(
+                select(PrismaMachineToken).where(
+                    PrismaMachineToken.token_hash == token_hash,
+                    PrismaMachineToken.expiration_time > now,
+                )
+            )
+        ).scalar_one_or_none()
+        if machine_token is None:
+            return None
+
+    logger.info("Legacy MachineToken used (user_id=%s) — migrate to Observatory credentials", machine_token.user_id)
+
+    async with db_session() as session:
+        await session.execute(
+            update(PrismaMachineToken)
+            .where(PrismaMachineToken.id == machine_token.id)
+            .values({PrismaMachineToken.last_used_at: now})
+        )
+
+    owner = await load_user_id(machine_token.user_id, include_sensitive=True, for_auth=True)
+    owner_email = "" if owner is None or owner.email is None else owner.email
+    is_team = owner is not None and owner.is_softmax_team_member is True
+    discord_id = None if owner is None else owner.discord_id
+
+    return AuthContext(
+        id=machine_token.user_id,
+        email=owner_email,
+        subject_type=AuthSubjectType.USER,
+        subject_id=machine_token.user_id,
+        is_softmax_team_member=is_team,
+        discord_id=discord_id,
+    )
+
+
 @trace("auth.validate_token")
-async def validate_token_via_login_service(token: str, *, from_validate_route: bool = False) -> Optional[AuthContext]:
-    # TODO(old machine-token path): remove the remote /api/validate call once softmax.com
-    # no longer issues machineTokens and all tokens resolve locally via _local_credential_principal
+async def validate_token(token: str) -> Optional[AuthContext]:
     if settings.DEBUG_USER_EMAIL and token == settings.DEBUG_USER_EMAIL:
         return AuthContext(
             id=settings.DEBUG_USER_EMAIL,
@@ -430,42 +471,4 @@ async def validate_token_via_login_service(token: str, *, from_validate_route: b
     if local_principal is not None:
         return local_principal
 
-    if from_validate_route:
-        return None  # break the infinite loop
-
-    try:
-        async with httpx.AsyncClient() as client:
-            response = await client.get(
-                f"{settings.LOGIN_SERVICE_URL}/api/validate",
-                headers={"Authorization": f"Bearer {token}"},
-                timeout=5.0,
-            )
-
-            if response.status_code == 200:
-                data = response.json()
-                if data.get("valid"):
-                    user_info = data.get("user", {})
-                    return AuthContext(
-                        id=user_info.get("id"),
-                        email=user_info.get("email"),
-                        subject_type=AuthSubjectType.USER,
-                        subject_id=user_info.get("id"),
-                        is_softmax_team_member=user_info.get("isSoftmaxTeamMember", False),
-                        discord_id=user_info.get("discordId", None),
-                    )
-                return None
-
-            if response.status_code >= 500:
-                raise HTTPException(
-                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail="Login service unavailable",
-                )
-
-            return None  # 4xx from login service → token is bad
-    except HTTPException:
-        raise
-    except httpx.TransportError as e:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Login service unreachable: {type(e).__name__}",
-        ) from e
+    return await _local_machine_token_principal(token)

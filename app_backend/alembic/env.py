@@ -18,6 +18,7 @@ from metta.app_backend.models import (  # noqa: F401
     tournament,
     user_settings,
 )
+from metta.app_backend.models.prisma_readonly import PRISMA_TABLES
 from metta.app_backend.v2 import models as v2_models  # noqa: F401
 
 # this is the Alembic Config object, which provides
@@ -33,27 +34,11 @@ if config.config_file_name is not None:
 # for 'autogenerate' support
 target_metadata = SQLModel.metadata
 
+
 # SHARED DATABASE: Prisma (softmax.com) and Alembic (app_backend) run migrations
 # on the same PostgreSQL database into separate tables. Any new model/table added
-# to web/softmax.com/prisma/schema.prisma MUST be added to this exclusion set,
-# otherwise Alembic autogenerate will try to drop it.
-PRISMA_TABLES = {
-    "User",
-    "MachineToken",
-    "Account",
-    "Session",
-    "VerificationToken",
-    "Authenticator",
-    "ConsentRecord",
-    "GitHubTeamMember",
-    "FeedbackSession",
-    "FeedbackComment",
-    "FeedbackTextEdit",
-    "FeedbackTextComment",
-    "_prisma_migrations",
-}
-
-
+# to web/softmax.com/prisma/schema.prisma MUST be added to the PRISMA_TABLES set
+# in models/prisma_readonly.py, otherwise Alembic autogenerate will try to drop it.
 def include_name(name, type_, parent_names):
     if type_ == "table":
         return name not in PRISMA_TABLES

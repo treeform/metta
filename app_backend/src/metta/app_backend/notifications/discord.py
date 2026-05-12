@@ -74,7 +74,7 @@ async def announce_first_policy_submission(
     resolved_user = await load_user_id(user_id)
     display_name = resolved_user.name if resolved_user is not None and resolved_user.name else fallback_email or user_id
     email = resolved_user.email if resolved_user is not None and resolved_user.email else fallback_email
-    site_url = settings.LOGIN_SERVICE_URL.rstrip("/")
+    site_url = settings.SITE_URL.rstrip("/")
     policy_url = f"{site_url}/observatory/policies/versions/{policy_version_id}"
 
     fields = [

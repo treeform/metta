@@ -12,11 +12,13 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from psycopg import sql
+from sqlalchemy import create_engine
 from testcontainers.postgres import PostgresContainer
 
 from metta.app_backend import config as app_config
 from metta.app_backend.clients.stats_client import StatsClient
 from metta.app_backend.database import run_alembic_upgrade
+from metta.app_backend.models.prisma_readonly import prisma_metadata
 from metta.app_backend.server import create_app
 from metta.app_backend.test_support.client_adapter import (
     create_test_stats_client,
@@ -74,6 +76,12 @@ def template_db_uri(postgres_container: PostgresContainer) -> str:
     app_config.settings.STATS_DB_URI = template_uri
     app_config.settings.STATS_DB_READ_ONLY_URI = template_uri
     run_alembic_upgrade()
+
+    # Create Prisma-managed tables (normally created by `prisma migrate deploy`)
+    sync_url = template_uri.replace("postgresql://", "postgresql+psycopg://")
+    engine = create_engine(sync_url)
+    prisma_metadata.create_all(engine)
+    engine.dispose()
 
     return db_uri  # Return base URI for cloning operations
 

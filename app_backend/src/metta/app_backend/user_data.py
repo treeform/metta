@@ -5,11 +5,17 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, Optional
 
-import httpx
 from cachetools import TTLCache
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
+from sqlalchemy import select
 
 from metta.app_backend.config import settings
+from metta.app_backend.database import db_session
+from metta.app_backend.models.prisma_readonly import (
+    PrismaAccount,
+    PrismaGitHubTeamMember,
+    PrismaUser,
+)
 from metta.common.otel.tracing import trace
 
 if TYPE_CHECKING:
@@ -32,115 +38,129 @@ class Ownable(BaseModel):
     user: UserRow | None = None
 
 
-class LoginServiceUserInfo(BaseModel):
-    id: str
-    name: Optional[str] = None
-    email: Optional[str] = None
-    is_softmax_team_member: bool = Field(default=False, alias="isSoftmaxTeamMember")
-    discord_id: Optional[str] = Field(default=None, alias="discordId")
-    created_at: Optional[datetime] = Field(default=None, alias="createdAt")
+_user_info_cache: TTLCache[str, UserRow] = TTLCache(maxsize=4096, ttl=60)
 
 
-class ResolveUsersResponse(BaseModel):
-    users: dict[str, LoginServiceUserInfo]
+def _filter_sensitive(row: UserRow, *, include_sensitive: bool) -> UserRow:
+    if include_sensitive:
+        return row
+    return UserRow(id=row.id, name=row.name)
 
 
-class ListUsersResponse(BaseModel):
-    users: list[LoginServiceUserInfo]
+async def _query_users(user_ids: list[str] | None = None, *, read_only: bool = True) -> dict[str, UserRow]:
+    """Query Prisma User/Account/GitHubTeamMember tables directly."""
+    async with db_session(read_only=read_only) as session:
+        user_query = select(PrismaUser)
+        if user_ids is not None:
+            user_query = user_query.where(PrismaUser.id.in_(user_ids))
+        users = (await session.execute(user_query)).scalars().all()
 
+        if not users:
+            return {}
 
-# Per-user cache of login-service responses. Sensitive-field filtering happens
-# at read time so a single cache entry serves all callers.
-_user_info_cache: TTLCache[str, LoginServiceUserInfo] = TTLCache(maxsize=4096, ttl=300)
+        all_user_ids = [u.id for u in users]
 
+        accounts = (
+            (
+                await session.execute(
+                    select(PrismaAccount).where(
+                        PrismaAccount.user_id.in_(all_user_ids),
+                        PrismaAccount.provider.in_(["discord", "github"]),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
 
-def _user_row(info: LoginServiceUserInfo, *, include_sensitive: bool) -> UserRow:
-    return UserRow(
-        id=info.id,
-        name=info.name,
-        email=info.email if include_sensitive else None,
-        is_softmax_team_member=info.is_softmax_team_member if include_sensitive else None,
-        discord_id=info.discord_id if include_sensitive else None,
-        created_at=info.created_at if include_sensitive else None,
-    )
+        github_account_ids = [a.provider_account_id for a in accounts if a.provider == "github"]
+
+        team_member_ids: set[str] = set()
+        if github_account_ids:
+            team_members = (
+                (
+                    await session.execute(
+                        select(PrismaGitHubTeamMember.user_id).where(
+                            PrismaGitHubTeamMember.user_id.in_(github_account_ids)
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            team_member_ids = set(team_members)
+
+    discord_by_user: dict[str, str] = {}
+    github_by_user: dict[str, list[str]] = {}
+    for account in accounts:
+        if account.provider == "discord":
+            discord_by_user[account.user_id] = account.provider_account_id
+        elif account.provider == "github":
+            github_by_user.setdefault(account.user_id, []).append(account.provider_account_id)
+
+    result: dict[str, UserRow] = {}
+    for user in users:
+        user_github_ids = github_by_user.get(user.id, [])
+        is_team = any(gid in team_member_ids for gid in user_github_ids)
+        if settings.LOCAL_DEV:
+            is_team = True
+
+        row = UserRow(
+            id=user.id,
+            name=user.name,
+            email=user.email,
+            is_softmax_team_member=is_team,
+            discord_id=discord_by_user.get(user.id),
+            created_at=user.created_at,
+        )
+        result[user.id] = row
+
+    return result
 
 
 @trace("user_data.load_user_ids")
-async def load_user_ids(user_ids: list[str], *, include_sensitive: bool = True) -> dict[str, UserRow]:
-    """Resolve user IDs to UserRow objects via the softmax.com API.
-
-    Results are cached for 5 minutes per user. Degrades gracefully on failure.
-    """
-    if not user_ids or not settings.OBSERVATORY_AUTH_SECRET:
+async def load_user_ids(
+    user_ids: list[str], *, include_sensitive: bool = True, for_auth: bool = False
+) -> dict[str, UserRow]:
+    if not user_ids:
         return {}
 
-    # Snapshot cached entries so TTL expiry between the write and read
-    # phases can't silently drop users.
-    resolved: dict[str, LoginServiceUserInfo] = {}
+    resolved: dict[str, UserRow] = {}
     uncached_ids: list[str] = []
-    for uid in user_ids:
-        cached = _user_info_cache.get(uid)
-        if cached is None:
-            uncached_ids.append(uid)
-        else:
-            resolved[uid] = cached
+
+    if for_auth:
+        uncached_ids = user_ids
+    else:
+        for uid in user_ids:
+            cached = _user_info_cache.get(uid)
+            if cached is None:
+                uncached_ids.append(uid)
+            else:
+                resolved[uid] = cached
 
     if uncached_ids:
-        try:
-            async with httpx.AsyncClient() as client:
-                resp = await client.post(
-                    f"{settings.LOGIN_SERVICE_URL}/api/users/resolve",
-                    json={"userIds": uncached_ids},
-                    headers={"X-Auth-Secret": settings.OBSERVATORY_AUTH_SECRET},
-                    timeout=5.0,
-                )
+        fetched = await _query_users(uncached_ids, read_only=not for_auth)
+        for uid, row in fetched.items():
+            _user_info_cache[uid] = row
+            resolved[uid] = row
 
-            if resp.status_code != 200:
-                logger.warning("User resolve endpoint returned %d", resp.status_code)
-            else:
-                payload = ResolveUsersResponse.model_validate(resp.json())
-                for uid, info in payload.users.items():
-                    _user_info_cache[uid] = info
-                    resolved[uid] = info
-        except Exception:
-            logger.warning("Failed to resolve user data", exc_info=(not settings.LOCAL_DEV))
-
-    return {uid: _user_row(info, include_sensitive=include_sensitive) for uid, info in resolved.items()}
+    return {uid: _filter_sensitive(row, include_sensitive=include_sensitive) for uid, row in resolved.items()}
 
 
 @trace("user_data.load_all_users")
 async def load_all_users(*, include_sensitive: bool = True) -> list[UserRow]:
-    if not settings.OBSERVATORY_AUTH_SECRET:
-        raise RuntimeError("OBSERVATORY_AUTH_SECRET is not configured")
-
-    async with httpx.AsyncClient() as client:
-        resp = await client.get(
-            f"{settings.LOGIN_SERVICE_URL}/api/users",
-            headers={"X-Auth-Secret": settings.OBSERVATORY_AUTH_SECRET},
-            timeout=5.0,
-        )
-
-    if resp.status_code != 200:
-        raise RuntimeError(f"User list endpoint returned {resp.status_code}")
-
-    payload = ListUsersResponse.model_validate(resp.json())
-    return [_user_row(user, include_sensitive=include_sensitive) for user in payload.users]
+    fetched = await _query_users()
+    for uid, row in fetched.items():
+        _user_info_cache[uid] = row
+    return [_filter_sensitive(row, include_sensitive=include_sensitive) for row in fetched.values()]
 
 
-async def load_user_id(user_id: str, *, include_sensitive: bool = True) -> Optional[UserRow]:
-    """Resolve a single user ID. Returns None if resolution fails."""
-    result = await load_user_ids([user_id], include_sensitive=include_sensitive)
+async def load_user_id(user_id: str, *, include_sensitive: bool = True, for_auth: bool = False) -> Optional[UserRow]:
+    result = await load_user_ids([user_id], include_sensitive=include_sensitive, for_auth=for_auth)
     return result.get(user_id)
 
 
 async def fill_user_data(entities: Sequence[Ownable], *, current_user: Optional[AuthContext] = None) -> None:
-    """Batch-resolve user info for entities with user_id.
-
-    Calls the softmax.com /api/users/resolve endpoint to look up user data.
-    Results are cached for 5 minutes per user to avoid repeated cross-service calls.
-    Emails are only included when current_user is a softmax team member.
-    Degrades gracefully on failure — leaves entity.user as None.
-    """
     from metta.app_backend.auth import can_access_team_routes  # noqa: PLC0415
 
     user_ids = list({e.user_id for e in entities})
