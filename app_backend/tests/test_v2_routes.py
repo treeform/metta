@@ -638,12 +638,13 @@ def _stub_coworld_dispatch_artifacts(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 async def _insert_cogs_vs_clips_seed_coworld() -> str:
+    manifest = _cogs_vs_clips_coworld_manifest()
     async with db_session() as session:
         coworld = Coworld(
             user_id="debug_user_id",
             name="cogs_vs_clips",
-            version="0.2.0",
-            manifest=_cogs_vs_clips_coworld_manifest(),
+            version=manifest["game"]["version"],
+            manifest=manifest,
             manifest_hash=f"sha256:{uuid4().hex}",
             size_bytes=1000,
         )

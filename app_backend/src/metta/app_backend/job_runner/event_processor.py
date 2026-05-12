@@ -25,7 +25,7 @@ from kubernetes import client
 from kubernetes.client.rest import ApiException  # type: ignore[attr-defined]
 from kubernetes.config.kube_config import load_kube_config
 from pydantic import BaseModel, model_validator
-from sqlalchemy import func
+from sqlalchemy import Engine, func
 from sqlmodel import Session, create_engine, select
 
 from metta.app_backend.config import settings
@@ -1070,6 +1070,28 @@ def _get_job_info(pod: client.V1Pod) -> tuple[UUID, str] | None:
     return UUID(job_id_str), pod.metadata.name or "unknown"
 
 
+def _reconcile_completed_coworld_job_from_results(job: JobRequest, engine: Engine) -> bool:
+    if job.job_type != JobType.coworld_episode:
+        return False
+
+    cfg = get_dispatch_config()
+    results, _read_error = _read_json_results_with_retry(
+        job.id,
+        cfg.EVAL_S3_BUCKET,
+        JobArtifact.RESULTS.key(job.id),
+    )
+    if not results:
+        return False
+
+    finalize_successful_coworld_episode_job(
+        job.id,
+        results,
+        engine=engine,
+    )
+    _cleanup_policy_secrets_bundle(job.id)
+    return True
+
+
 @trace("tournament.job.reconcile")
 def _reconcile_stale_jobs(core_v1: client.CoreV1Api):
     """
@@ -1102,6 +1124,9 @@ def _reconcile_stale_jobs(core_v1: client.CoreV1Api):
     skipped_count = 0
     for job in running_jobs:
         if job.id not in active_job_ids:
+            if _reconcile_completed_coworld_job_from_results(job, engine):
+                completed_count += 1
+                continue
             if job.completed_at or job.result:
                 logger.info(f"Reconciliation: job {job.id} has results but status={job.status}, marking completed")
                 _update_job_status(job.id, JobStatus.completed)
