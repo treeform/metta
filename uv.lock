@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-05-04T17:02:05.247639Z"
+exclude-newer = "2026-05-05T21:26:14.934529Z"
 exclude-newer-span = "P1W"
 
 [manifest]
@@ -3011,36 +3011,18 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-amongcogs = [
-    { name = "cogames", extra = ["amongcogs"] },
-]
 bitworld = [
     { name = "cogames", extra = ["bitworld"] },
 ]
 cogsguard = [
     { name = "cogames", extra = ["cogsguard"] },
 ]
-diplomacog = [
-    { name = "cogames", extra = ["diplomacog"] },
-]
-hungercog = [
-    { name = "cogames", extra = ["hungercog"] },
-]
 mamba = [
     { name = "mamba-ssm" },
-]
-overcogged = [
-    { name = "cogames", extra = ["overcogged"] },
 ]
 public-envs = [
     { name = "overcooked-ai" },
     { name = "shimmy", extra = ["meltingpot"] },
-]
-tribalcog = [
-    { name = "cogames", extra = ["tribalcog"] },
-]
-werecog = [
-    { name = "cogames", extra = ["werecog"] },
 ]
 
 [package.dev-dependencies]
@@ -3113,15 +3095,9 @@ requires-dist = [
     { name = "boto3", specifier = ">=1.38.32" },
     { name = "cogamer", editable = "packages/cogamer" },
     { name = "cogamer-api", editable = "packages/cogamer-api" },
-    { name = "cogames", extras = ["amongcogs"], marker = "extra == 'amongcogs'", editable = "packages/cogames" },
     { name = "cogames", extras = ["bitworld"], marker = "extra == 'bitworld'", editable = "packages/cogames" },
     { name = "cogames", extras = ["cogsguard"], marker = "extra == 'cogsguard'", editable = "packages/cogames" },
-    { name = "cogames", extras = ["diplomacog"], marker = "extra == 'diplomacog'", editable = "packages/cogames" },
-    { name = "cogames", extras = ["hungercog"], marker = "extra == 'hungercog'", editable = "packages/cogames" },
     { name = "cogames", extras = ["neural", "cogsguard"], editable = "packages/cogames" },
-    { name = "cogames", extras = ["overcogged"], marker = "extra == 'overcogged'", editable = "packages/cogames" },
-    { name = "cogames", extras = ["tribalcog"], marker = "extra == 'tribalcog'", editable = "packages/cogames" },
-    { name = "cogames", extras = ["werecog"], marker = "extra == 'werecog'", editable = "packages/cogames" },
     { name = "cogames-agents", editable = "cogames-agents" },
     { name = "cogames-rl-researcher", editable = "cogames-rl-researcher" },
     { name = "colorama", specifier = ">=0.4.6" },
@@ -3197,7 +3173,7 @@ requires-dist = [
     { name = "wandb", specifier = ">=0.23.0" },
     { name = "wandb-core", specifier = ">=0.17.0b11" },
 ]
-provides-extras = ["diplomacog", "hungercog", "overcogged", "tribalcog", "amongcogs", "werecog", "cogsguard", "bitworld", "mamba", "public-envs"]
+provides-extras = ["cogsguard", "bitworld", "mamba", "public-envs"]
 
 [package.metadata.requires-dev]
 dev = [

@@ -95,12 +95,6 @@ readme = "README.md"
 license = "MIT"
 
 [project.optional-dependencies]
-diplomacog = ["cogames[diplomacog]"]
-hungercog = ["cogames[hungercog]"]
-overcogged = ["cogames[overcogged]"]
-tribalcog = ["cogames[tribalcog]"]
-amongcogs = ["cogames[amongcogs]"]
-werecog = ["cogames[werecog]"]
 cogsguard = ["cogames[cogsguard]"]
 bitworld = ["cogames[bitworld]"]
 mamba = ["mamba-ssm"]

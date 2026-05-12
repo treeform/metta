@@ -13,7 +13,7 @@ BITWORLD_SOURCE = {
 }
 BITWORLD_REF = "master"
 COGAMES_NON_STANDALONE_EXTRAS = {"bitworld", "neural", "test"}
-METTA_NON_STANDALONE_EXTRAS = {"bitworld", "mamba", "public-envs"}
+METTA_REEXPORTED_COGAMES_EXTRAS = {"cogsguard"}
 BITWORLD_MUMMY_SOURCE = "https://github.com/guzba/mummy.git"
 BITWORLD_MUMMY_REF = "31ea34f2f6f8aa880ac65bc136373dc06568fcd9"
 
@@ -61,20 +61,15 @@ def test_cogames_test_extra_excludes_standalone_games() -> None:
     assert standalone_test_dependencies == []
 
 
-def test_metta_reexports_each_standalone_game_via_cogames_extra() -> None:
+def test_metta_does_not_reexport_unused_standalone_games() -> None:
     pyproject = _load_pyproject(REPO_ROOT / "pyproject.toml")
     optional_dependencies = pyproject["project"]["optional-dependencies"]
     direct_dependencies = pyproject["project"]["dependencies"]
     uv_sources = pyproject["tool"]["uv"]["sources"]
-    expected_reexport_extras = {name: [f"cogames[{name}]"] for name in STANDALONE_GAMES}
-    actual_reexport_extras = {
-        name: dependencies
-        for name, dependencies in optional_dependencies.items()
-        if name not in METTA_NON_STANDALONE_EXTRAS
-    }
 
-    assert actual_reexport_extras == expected_reexport_extras
-    for install in STANDALONE_GAMES.values():
+    for name, install in STANDALONE_GAMES.items():
+        if name not in METTA_REEXPORTED_COGAMES_EXTRAS:
+            assert name not in optional_dependencies
         assert install.package_name not in direct_dependencies
         assert install.package_name not in uv_sources
 
