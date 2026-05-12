@@ -537,6 +537,16 @@ jobs:
               "--build_metadata=MERGE_BASE_BEHIND=${MERGE_BASE_BEHIND:-unknown}"
               "--build_metadata=MERGE_BASE_AGE=${MERGE_BASE_AGE:-unknown}"
             )
+            # Make invocations publicly viewable so PR-status links work
+            # without a BB account, attribute to the PR author rather than
+            # the `runner` user, and surface the GH Actions run for reverse
+            # lookup from a BB invocation page.
+            ARGS+=(
+              "--build_metadata=VISIBILITY=PUBLIC"
+              "--build_metadata=USER=${GITHUB_ACTOR:-unknown}"
+              "--build_metadata=GITHUB_RUN_ID=${GITHUB_RUN_ID:-unknown}"
+              "--build_metadata=GITHUB_RUN_ATTEMPT=${GITHUB_RUN_ATTEMPT:-unknown}"
+            )
           fi
           # Explicit target list. mettagrid lives under @mettagrid//... via
           # bzlmod local_path_override (see root MODULE.bazel) — it keeps its

@@ -1,6 +1,13 @@
 # Bazel configuration for metta monorepo
 # Adapted from packages/mettagrid/.bazelrc
 
+# blake3 is ~10x faster than sha256 for action key hashing. Changing this
+# function changes every cache key, so flipping it invalidates the existing
+# BuildBuddy cache — first few builds after this change will re-upload.
+#
+# Disabled while we investigate cache-hit rates
+#startup --digest_function=blake3
+
 # Common C++ build flags
 build --cxxopt=-std=c++20
 build --host_cxxopt=-std=c++20
@@ -153,15 +160,26 @@ build:ci --experimental_scale_timeouts=2.0
 build:remote --bes_results_url=https://app.buildbuddy.io/invocation/
 build:remote --bes_backend=grpcs://remote.buildbuddy.io
 build:remote --remote_cache=grpcs://remote.buildbuddy.io
-build:remote --remote_timeout=10m
-build:remote --remote_cache_compression
 build:remote --credential_helper=remote.buildbuddy.io=%workspace%/bazel/buildbuddy_credential_helper.sh
-# Don't download outputs for non-top-level actions from the remote cache.
-# For `bazel test`, top-level targets are the test targets themselves —
-# their test.log/test.xml come back, but we don't pull every intermediate
-# artifact (compiled .pyc, runfile manifests for transitive deps, etc.)
-# back over the wire just to discard it.
-build:remote --remote_download_outputs=toplevel
+
+# Remote cache tuning per BuildBuddy guidance. Applied as `common` so
+# `bazel query` and other commands behave consistently with `bazel build`/
+# `bazel test`, and so non-remote invocations get the same defaults
+# (these are no-ops when no remote cache is configured).
+common --remote_cache_compression
+common --remote_timeout=600
+# Only fetch outputs strictly needed by the running invocation. For
+# `bazel test`, test.log/test.xml still come back; we just don't pull
+# every intermediate artifact (compiled .pyc, runfile manifests for
+# transitive deps, etc.) back over the wire to discard it.
+common --remote_download_minimal
+# Per-build action execution log (zstd-compressed proto). Useful for
+# diagnosing cache misses via `bazel analyze-profile`-style tooling.
+# Written to the workspace root because bazel-out/ doesn't exist yet
+# when bazel opens this file on a fresh workspace (and CI checkouts
+# are always fresh). The `bazel-` prefix puts it under the existing
+# `**/bazel-*` gitignore pattern.
+common --execution_log_compact_file=bazel-exec-log.binpb
 # Network resilience — useful anywhere with a flaky link, not just CI.
 # These are timeout/retry knobs and do not feed action keys.
 build:remote --experimental_repository_downloader_retries=5
