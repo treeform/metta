@@ -572,6 +572,15 @@ jobs:
           )
           nix develop .#bazel --command bazel test "${ARGS[@]}" "${TARGETS[@]}"
 
+      - name: Upload bazel execution log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bazel-exec-log-${{ github.run_id }}-${{ github.run_attempt }}
+          path: bazel-exec-log.binpb
+          retention-days: 7
+          if-no-files-found: warn
+
   cogames-docsync:
     name: "CoGames Docs Sync"
     needs: setup-checks
