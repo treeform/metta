@@ -458,6 +458,14 @@ export function V2Explorer() {
     void refreshData();
   }
 
+  function onPlayerUpdated(player: PlayerResponse) {
+    if (selectedPlayerId === player.id) {
+      setSelectedPlayerId(player.id);
+    }
+    myState.refresh();
+    void refreshData();
+  }
+
   function renderPlayerControl(): ReactNode {
     if (myState.loading) {
       return (
@@ -485,7 +493,14 @@ export function V2Explorer() {
         players={players}
         selectedPlayer={selectedPlayer}
         onSelectPlayer={setSelectedPlayerId}
+        onOpenPlayer={(id) => {
+          setSelectedPlayerId(id);
+          setActiveTab("you");
+          setDetailView({ type: "player", id });
+          resetExpandedRounds();
+        }}
         onPlayerCreated={onPlayerCreated}
+        onPlayerUpdated={onPlayerUpdated}
         onDefaultChanged={(player) => {
           setSelectedPlayerId(player.id);
           myState.refresh();

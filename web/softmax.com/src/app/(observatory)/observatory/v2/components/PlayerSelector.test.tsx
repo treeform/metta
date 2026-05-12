@@ -35,6 +35,7 @@ describe("PlayerSelector", () => {
     } as unknown as PlayerResponse;
     const updatedTuring = { ...turing, is_default: true };
     const onDefaultChanged = vi.fn();
+    const onOpenPlayer = vi.fn();
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => {
@@ -50,6 +51,7 @@ describe("PlayerSelector", () => {
         players={[ada, turing]}
         selectedPlayer={ada}
         onSelectPlayer={vi.fn()}
+        onOpenPlayer={onOpenPlayer}
         onPlayerCreated={vi.fn()}
         onDefaultChanged={onDefaultChanged}
       />,
@@ -69,6 +71,54 @@ describe("PlayerSelector", () => {
     expect(fetch).toHaveBeenCalledWith(
       "/api/observatory/players/player_turing/default",
       expect.objectContaining({ method: "POST" }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "View profile" }));
+    expect(onOpenPlayer).toHaveBeenCalledWith("player_ada");
+    expect(screen.queryByRole("button", { name: /Add Player/i })).toBeNull();
+  });
+
+  it("renders create errors once", async () => {
+    const ada = {
+      id: "player_ada",
+      name: "Ada",
+      is_default: true,
+      created_at: "2026-04-23T10:00:00Z",
+    } as unknown as PlayerResponse;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        return new Response(
+          JSON.stringify({ detail: "Users are limited to 2 active players" }),
+          {
+            status: 400,
+            headers: { "Content-Type": "application/json" },
+          },
+        );
+      }),
+    );
+
+    render(
+      <PlayerSelector
+        players={[ada]}
+        selectedPlayer={ada}
+        onSelectPlayer={vi.fn()}
+        onPlayerCreated={vi.fn()}
+        onDefaultChanged={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Player: Ada" }));
+    fireEvent.click(screen.getByRole("button", { name: /Add Player/i }));
+    fireEvent.change(screen.getByPlaceholderText("Player name"), {
+      target: { value: "Grace" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    await waitFor(() =>
+      expect(
+        screen.getAllByText("Users are limited to 2 active players"),
+      ).toHaveLength(1),
     );
   });
 });
