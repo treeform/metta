@@ -17,9 +17,12 @@ Users see the `coworld` package:
   references for local development.
 - Operators and authors can inspect uploaded Coworlds and images with `uv run coworld list`,
   `uv run coworld show <coworld-id>`, and `uv run coworld images [image-id]`.
+- Policy developers can inspect v2 tournament results and fetch their episode artifacts with commands such as
+  `uv run coworld results div_...`, `uv run coworld episode-stats ereq_...`, and
+  `uv run coworld replays --division div_... --mine --download-dir replays/`.
 
-The public package should not know Observatory's private ECR layout, cross-account roles, job storage, or v2 league
-tables.
+The public package should not know Observatory's private ECR layout, cross-account roles, or database internals. Its
+tournament commands go through the HTTP v2 league, round, pool, episode, and job artifact APIs.
 
 ## Coworld upload
 
