@@ -31,6 +31,7 @@ from metta.app_backend.job_runner.coworld_play import (
     coworld_play_proxy_target,
     coworld_play_proxy_url,
     coworld_play_proxy_ws_url,
+    coworld_play_runtime_status,
     coworld_play_session_ready,
     create_coworld_play_session,
     terminate_coworld_play_session,
@@ -338,11 +339,35 @@ async def _load_play_session_for_proxy(session_id: PlaySessionId, path: str) -> 
         ).scalar_one_or_none()
     if play_session is None:
         raise HTTPException(status_code=404, detail="Play session not found")
+    play_session = await _refresh_play_session_runtime_status(play_session)
     if play_session.status not in {"ready", "running"}:
         raise HTTPException(status_code=410, detail="Game is not accepting connections")
     if not _play_proxy_path_allowed(play_session, path):
         raise HTTPException(status_code=404, detail="Play session path not found")
     return play_session
+
+
+async def _refresh_play_session_runtime_status(play_session: CoworldPlaySession) -> CoworldPlaySession:
+    if play_session.status not in {"ready", "running"}:
+        return play_session
+    runtime_status = await asyncio.to_thread(coworld_play_runtime_status, play_session.resource_name)
+    if runtime_status != "ended":
+        return play_session
+
+    async with db_session() as session:
+        current = (
+            await session.execute(
+                select(CoworldPlaySession).where(
+                    col(CoworldPlaySession.play_session_id) == play_session.play_session_id
+                )
+            )
+        ).scalar_one()
+        if current.status in {"ready", "running"}:
+            current.status = "ended"
+            current.ended_at = datetime.now(UTC)
+            await session.commit()
+            await session.refresh(current)
+        return current
 
 
 @public_api
@@ -568,6 +593,7 @@ def create_coworld_router() -> APIRouter:
             ).scalar_one_or_none()
         if play_session is None:
             raise HTTPException(status_code=404, detail="Play session not found")
+        play_session = await _refresh_play_session_runtime_status(play_session)
 
         global_url = None
         if play_session.allow_spectators and play_session.status in {"ready", "running"}:
@@ -597,6 +623,7 @@ def create_coworld_router() -> APIRouter:
             ).scalar_one_or_none()
         if play_session is None:
             raise HTTPException(status_code=404, detail="Play session not found")
+        play_session = await _refresh_play_session_runtime_status(play_session)
         if play_session.status != "ready":
             raise HTTPException(status_code=410, detail="Game is not accepting players")
         if not await asyncio.to_thread(coworld_play_session_ready, play_session.resource_name):
@@ -612,6 +639,11 @@ def create_coworld_router() -> APIRouter:
                     select(CoworldPlaySession).where(col(CoworldPlaySession.play_session_id) == session_id)
                 )
             ).scalar_one()
+            runtime_status = await asyncio.to_thread(coworld_play_runtime_status, play_session.resource_name)
+            if runtime_status == "ended" and play_session.status in {"ready", "running"}:
+                play_session.status = "ended"
+                play_session.ended_at = datetime.now(UTC)
+                await session.commit()
             if play_session.status != "ready":
                 raise HTTPException(status_code=410, detail="Game is not accepting players")
             if user is not None:
@@ -671,7 +703,7 @@ def create_coworld_router() -> APIRouter:
         _user: AuthContext | None = PUBLIC_AUTH,
     ) -> Response:
         play_session = await _load_play_session_for_proxy(session_id, path)
-        if not await asyncio.to_thread(coworld_play_session_ready, play_session.resource_name):
+        if not await asyncio.to_thread(coworld_play_session_ready, play_session.resource_name, 0):
             return Response(
                 "Play session is still starting",
                 status_code=503,
@@ -696,7 +728,7 @@ def create_coworld_router() -> APIRouter:
     @router.websocket("/play/session/{session_id}/proxy/{path:path}")
     async def proxy_play_session_websocket(websocket: WebSocket, session_id: PlaySessionId, path: str) -> None:
         play_session = await _load_play_session_for_proxy(session_id, path)
-        if not await asyncio.to_thread(coworld_play_session_ready, play_session.resource_name):
+        if not await asyncio.to_thread(coworld_play_session_ready, play_session.resource_name, 0):
             await websocket.close(code=1013)
             return
 

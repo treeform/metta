@@ -26,6 +26,7 @@ from metta.app_backend.v2.models import PlaySessionId
 
 logger = logging.getLogger(__name__)
 COWORLD_PLAY_APP_LABEL = "coworld-hosted-play"
+CoworldPlayRuntimeStatus = Literal["starting", "ready", "ended"]
 
 
 def coworld_play_resource_name(play_session_id: PlaySessionId) -> str:
@@ -71,23 +72,43 @@ def coworld_play_proxy_target(
     )
 
 
+def coworld_play_runtime_status(resource_name: str) -> CoworldPlayRuntimeStatus:
+    cfg = get_dispatch_config()
+    core_v1, batch_v1 = get_coworld_play_k8s_clients()
+    endpoints = core_v1.list_namespaced_endpoints(
+        namespace=cfg.JOB_NAMESPACE,
+        field_selector=f"metadata.name={resource_name}",
+    )
+    if any(
+        bool(subset.addresses) and bool(subset.ports)
+        for endpoint in endpoints.items or []
+        for subset in endpoint.subsets or []
+    ):
+        return "ready"
+
+    jobs = batch_v1.list_namespaced_job(
+        namespace=cfg.JOB_NAMESPACE,
+        field_selector=f"metadata.name={resource_name}",
+    )
+    if not jobs.items:
+        return "ended"
+    job_status = jobs.items[0].status
+    if job_status is not None and ((job_status.succeeded or 0) > 0 or (job_status.failed or 0) > 0):
+        return "ended"
+    return "starting"
+
+
 def coworld_play_session_ready(resource_name: str, timeout_seconds: float | None = None) -> bool:
     cfg = get_dispatch_config()
-    core_v1, _batch_v1 = get_coworld_play_k8s_clients()
     timeout = cfg.COWORLD_REPLAY_SESSION_READY_TIMEOUT_SECONDS if timeout_seconds is None else timeout_seconds
     deadline = time.monotonic() + timeout
 
     while True:
-        endpoints = core_v1.list_namespaced_endpoints(
-            namespace=cfg.JOB_NAMESPACE,
-            field_selector=f"metadata.name={resource_name}",
-        )
-        if any(
-            bool(subset.addresses) and bool(subset.ports)
-            for endpoint in endpoints.items or []
-            for subset in endpoint.subsets or []
-        ):
+        runtime_status = coworld_play_runtime_status(resource_name)
+        if runtime_status == "ready":
             return True
+        if runtime_status == "ended":
+            return False
 
         remaining_seconds = deadline - time.monotonic()
         if remaining_seconds <= 0:

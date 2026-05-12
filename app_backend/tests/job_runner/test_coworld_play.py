@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 from coworld.types import CoworldManifest
@@ -85,6 +86,61 @@ def test_coworld_play_proxy_ws_url_converts_public_proxy_origin(monkeypatch) -> 
     assert coworld_play.coworld_play_proxy_ws_url(play_session_id, "global") == (
         "ws://stats.example.com/v2/coworlds/play/session/ps_00000000-0000-0000-0000-000000000001/proxy/global"
     )
+
+
+def test_coworld_play_runtime_status_ready_when_endpoint_exists(monkeypatch) -> None:
+    monkeypatch.setenv("JOB_NAMESPACE", "games")
+    get_dispatch_config.cache_clear()
+    core_v1 = MagicMock()
+    batch_v1 = MagicMock()
+    core_v1.list_namespaced_endpoints.return_value = SimpleNamespace(
+        items=[SimpleNamespace(subsets=[SimpleNamespace(addresses=[object()], ports=[object()])])]
+    )
+    batch_v1.list_namespaced_job.return_value = client.V1JobList(items=[])
+    monkeypatch.setattr(coworld_play, "get_coworld_play_k8s_clients", lambda: (core_v1, batch_v1))
+
+    assert coworld_play.coworld_play_runtime_status("coworld-play-resource") == "ready"
+    batch_v1.list_namespaced_job.assert_not_called()
+
+
+def test_coworld_play_runtime_status_ended_when_job_finished(monkeypatch) -> None:
+    monkeypatch.setenv("JOB_NAMESPACE", "games")
+    get_dispatch_config.cache_clear()
+    core_v1 = MagicMock()
+    batch_v1 = MagicMock()
+    core_v1.list_namespaced_endpoints.return_value = client.V1EndpointsList(items=[])
+    batch_v1.list_namespaced_job.return_value = client.V1JobList(
+        items=[client.V1Job(status=client.V1JobStatus(succeeded=1))]
+    )
+    monkeypatch.setattr(coworld_play, "get_coworld_play_k8s_clients", lambda: (core_v1, batch_v1))
+
+    assert coworld_play.coworld_play_runtime_status("coworld-play-resource") == "ended"
+
+
+def test_coworld_play_runtime_status_ended_when_job_is_gone(monkeypatch) -> None:
+    monkeypatch.setenv("JOB_NAMESPACE", "games")
+    get_dispatch_config.cache_clear()
+    core_v1 = MagicMock()
+    batch_v1 = MagicMock()
+    core_v1.list_namespaced_endpoints.return_value = client.V1EndpointsList(items=[])
+    batch_v1.list_namespaced_job.return_value = client.V1JobList(items=[])
+    monkeypatch.setattr(coworld_play, "get_coworld_play_k8s_clients", lambda: (core_v1, batch_v1))
+
+    assert coworld_play.coworld_play_runtime_status("coworld-play-resource") == "ended"
+
+
+def test_coworld_play_runtime_status_starting_when_job_has_no_endpoint(monkeypatch) -> None:
+    monkeypatch.setenv("JOB_NAMESPACE", "games")
+    get_dispatch_config.cache_clear()
+    core_v1 = MagicMock()
+    batch_v1 = MagicMock()
+    core_v1.list_namespaced_endpoints.return_value = client.V1EndpointsList(items=[])
+    batch_v1.list_namespaced_job.return_value = client.V1JobList(
+        items=[client.V1Job(status=client.V1JobStatus(active=1))]
+    )
+    monkeypatch.setattr(coworld_play, "get_coworld_play_k8s_clients", lambda: (core_v1, batch_v1))
+
+    assert coworld_play.coworld_play_runtime_status("coworld-play-resource") == "starting"
 
 
 def _manifest() -> dict[str, object]:

@@ -667,6 +667,7 @@ async def test_coworld_play_session_create_uses_backend_proxy(
     assert play_session.player_count == 2
     assert play_session.slots_claimed == 0
 
+    monkeypatch.setattr("metta.app_backend.routes.coworld_routes.coworld_play_runtime_status", lambda _name: "ready")
     state = test_client.get(f"/v2/coworlds/play/session/{body['session_id']}")
     assert state.status_code == 200
     global_url = state.json()["global_url"]
@@ -739,6 +740,7 @@ async def test_coworld_play_join_waits_for_ready_before_claiming_slot(
         )
         await session.commit()
 
+    monkeypatch.setattr("metta.app_backend.routes.coworld_routes.coworld_play_runtime_status", lambda _name: "starting")
     monkeypatch.setattr("metta.app_backend.routes.coworld_routes.coworld_play_session_ready", lambda _name: False)
 
     response = test_client.post(f"/v2/coworlds/play/session/{play_session_id}/join")
@@ -753,6 +755,7 @@ async def test_coworld_play_join_waits_for_ready_before_claiming_slot(
     assert play_session.slots_claimed == 0
     assert play_session.player_claims == []
 
+    monkeypatch.setattr("metta.app_backend.routes.coworld_routes.coworld_play_runtime_status", lambda _name: "ready")
     monkeypatch.setattr("metta.app_backend.routes.coworld_routes.coworld_play_session_ready", lambda _name: True)
 
     joined = test_client.post(f"/v2/coworlds/play/session/{play_session_id}/join")
@@ -768,6 +771,94 @@ async def test_coworld_play_join_waits_for_ready_before_claiming_slot(
             f"wss://stats.example.com/v2/coworlds/play/session/{play_session_id}/proxy/player?slot=0&token=token-0"
         ],
     }
+
+
+async def test_coworld_play_session_state_marks_ended_when_workload_is_gone(
+    monkeypatch: pytest.MonkeyPatch,
+    test_client: TestClient,
+) -> None:
+    monkeypatch.setenv("STATS_SERVER_URI", "https://stats.example.com")
+    get_dispatch_config.cache_clear()
+    coworld = await _insert_coworld(user_id="regular@example.com", name="expired-play-world")
+    session_id = uuid4()
+    play_session_id = f"ps_{session_id}"
+    async with db_session() as session:
+        session.add(
+            CoworldPlaySession(
+                id=session_id,
+                coworld_id=coworld.coworld_id,
+                user_id="regular@example.com",
+                game_name="expired-play-world",
+                resource_name="coworld-play-resource",
+                tokens=["token-0"],
+                player_claims=[],
+                slots_claimed=0,
+                player_count=1,
+                allow_spectators=True,
+                game_config={"tokens": ["token-0"]},
+                status="ready",
+            )
+        )
+        await session.commit()
+
+    monkeypatch.setattr("metta.app_backend.routes.coworld_routes.coworld_play_runtime_status", lambda _name: "ended")
+
+    response = test_client.get(f"/v2/coworlds/play/session/{play_session_id}")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ended"
+    assert body["global_url"] is None
+    async with db_session() as session:
+        play_session = (
+            await session.execute(
+                select(CoworldPlaySession).where(CoworldPlaySession.play_session_id == play_session_id)
+            )
+        ).scalar_one()
+    assert play_session.status == "ended"
+    assert play_session.ended_at is not None
+
+
+async def test_coworld_play_join_rejects_ended_workload_without_claiming_slot(
+    monkeypatch: pytest.MonkeyPatch,
+    test_client: TestClient,
+) -> None:
+    coworld = await _insert_coworld(user_id="regular@example.com", name="ended-play-world")
+    session_id = uuid4()
+    play_session_id = f"ps_{session_id}"
+    async with db_session() as session:
+        session.add(
+            CoworldPlaySession(
+                id=session_id,
+                coworld_id=coworld.coworld_id,
+                user_id="regular@example.com",
+                game_name="ended-play-world",
+                resource_name="coworld-play-resource",
+                tokens=["token-0"],
+                player_claims=[],
+                slots_claimed=0,
+                player_count=1,
+                allow_spectators=False,
+                game_config={"tokens": ["token-0"]},
+                status="ready",
+            )
+        )
+        await session.commit()
+
+    monkeypatch.setattr("metta.app_backend.routes.coworld_routes.coworld_play_runtime_status", lambda _name: "ended")
+
+    response = test_client.post(f"/v2/coworlds/play/session/{play_session_id}/join")
+
+    assert response.status_code == 410
+    async with db_session() as session:
+        play_session = (
+            await session.execute(
+                select(CoworldPlaySession).where(CoworldPlaySession.play_session_id == play_session_id)
+            )
+        ).scalar_one()
+    assert play_session.status == "ended"
+    assert play_session.slots_claimed == 0
+    assert play_session.player_claims == []
 
 
 async def test_coworld_play_proxy_forwards_http_to_play_service(
@@ -816,7 +907,10 @@ async def test_coworld_play_proxy_forwards_http_to_play_service(
             return Response(200, content=b"<html>ok</html>", headers={"Content-Type": "text/html"})
 
     monkeypatch.setattr("metta.app_backend.routes.coworld_routes.coworld_play_proxy_target", _proxy_target)
-    monkeypatch.setattr("metta.app_backend.routes.coworld_routes.coworld_play_session_ready", lambda _name: True)
+    monkeypatch.setattr("metta.app_backend.routes.coworld_routes.coworld_play_runtime_status", lambda _name: "ready")
+    monkeypatch.setattr(
+        "metta.app_backend.routes.coworld_routes.coworld_play_session_ready", lambda _name, _timeout: True
+    )
     monkeypatch.setattr("metta.app_backend.routes.coworld_routes.httpx.AsyncClient", FakeAsyncClient)
 
     response = test_client.get(f"/v2/coworlds/play/session/{play_session_id}/proxy/clients/player?slot=0&token=token-0")
