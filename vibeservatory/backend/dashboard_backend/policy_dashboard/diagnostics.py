@@ -1,7 +1,4 @@
-"""Profile computation logic for policy performance analysis.
-
-Ported from the archived single-policy analysis generator — pure functions only, no I/O.
-"""
+"""Profile computation logic for policy performance analysis."""
 
 from __future__ import annotations
 
@@ -2687,12 +2684,7 @@ def build_analysis_summary(
     }
 
 
-_ANALYSIS_GUIDE_PATH = Path(__file__).parents[4] / "skills" / "cg.policy-dashboard" / "analysis-guide.md"
-_ANALYSIS_GUIDE = (
-    _ANALYSIS_GUIDE_PATH.read_text()
-    if _ANALYSIS_GUIDE_PATH.exists()
-    else "Analyze the policy metrics and provide strategic advice for CoGames tournament play."
-)
+_ANALYSIS_GUIDE = Path(__file__).with_name("analysis_guide.md").read_text()
 
 
 def build_analysis_prompt(summary: dict[str, Any]) -> str:

@@ -82,7 +82,7 @@ diagnose outputs. The task therefore reads less like "make another dashboard" an
 policy stats into machine-usable summaries and contracts so LLMs or competitor bots can consume them without scraping ad
 hoc UI."
 
-Repo signals: `skills/cg.policy-dashboard/skill.md`, `vibeservatory/README.md`,
+Repo signals: `vibeservatory/backend/dashboard_backend/policy_dashboard/diagnostics.py`, `vibeservatory/README.md`,
 `tests/vibeservatory/backend/test_iframe_surface_contract.py`,
 `app_backend/src/metta/app_backend/routes/stats_routes.py`
 
@@ -151,7 +151,7 @@ Vibeservatory dashboard with multiple tabs and embedded diagnose/capability view
 deciding what metrics exist; it is deciding how the single-policy page should actually present them so a human or agent
 can quickly understand what a policy is good at, what breaks, and what to do next.
 
-Repo signals: `skills/cg.policy-dashboard/skill.md`, `vibeservatory/README.md`, `devops/charts/softmax-com/values.yaml`,
+Repo signals: `vibeservatory/backend/dashboard_backend/policy_dashboard/diagnostics.py`, `vibeservatory/README.md`, `devops/charts/softmax-com/values.yaml`,
 `tests/vibeservatory/backend/test_iframe_surface_contract.py`
 
 ### [Cogames Diagnose](https://app.asana.com/1/1209016784099267/project/1213471594342425/task/1213498087554526)

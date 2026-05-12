@@ -32,21 +32,7 @@ OBSERVATORY_PROFILE_URL=http://127.0.0.1:5174 metta dev softmax-com --backend lo
 
 Then open Observatory at `/observatory/profile?policyVersionId=<uuid>`.
 
-## 3) Offline HTML Artifact (Skill Generator)
-
-Tournament mode:
-
-```bash
-uv run python skills/cg.policy-dashboard/generate.py --policy <name:vN> --season beta-cvc --limit 100
-```
-
-Local JSON mode:
-
-```bash
-uv run python skills/cg.policy-dashboard/generate.py --local-results <dir> --policy-name <name>
-```
-
-## 4) Generate Diagnose Artifacts
+## 3) Generate Diagnose Artifacts
 
 ```bash
 uv run cogames diagnose "metta://policy/<name>:v<version>" --mission-set cogsguard_evals

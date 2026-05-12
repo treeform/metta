@@ -27,7 +27,7 @@ Checked docs for command accuracy and consistency with code:
 - Runbook commands align with:
   - `vibeservatory/backend/dashboard_backend/main.py`
   - `dashboard/package.json`
-  - `skills/cg.policy-dashboard/generate.py --help`
+  - `vibeservatory/backend/dashboard_backend/policy_dashboard/diagnostics.py`
   - `uv run cogames diagnose --help`
 - Test report matches executed commands and observed outcomes.
 - `vibeservatory/README.md` now explicitly documents standalone dashboard smoke default and embed override.
