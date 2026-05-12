@@ -1,6 +1,7 @@
 "use client";
 import { FC, useCallback, useEffect, useRef, useState } from "react";
 
+import { Dropdown } from "@observatory/components/Dropdown";
 import {
   ReplayViewer,
   bitWorldReplayViewerUrl,
@@ -40,33 +41,29 @@ const TagPill: FC<{ k: string; v: string; truncate?: boolean }> = ({
 );
 
 const Tags: FC<{ tags: Record<string, string> }> = ({ tags }) => {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
   const entries = Object.entries(tags);
   const visible = entries.slice(0, MAX_VISIBLE_TAGS);
-  const overflow = entries.slice(MAX_VISIBLE_TAGS);
+  const hiddenTagCount = entries.length - MAX_VISIBLE_TAGS;
 
   return (
-    <div className="relative" ref={ref}>
-      <div className="flex flex-wrap items-center gap-0.5">
-        {visible.map(([k, v]) => (
-          <TagPill key={k} k={k} v={v} />
-        ))}
-        {overflow.length > 0 && (
+    <div className="flex flex-wrap items-center gap-0.5">
+      {visible.map(([k, v]) => (
+        <TagPill key={k} k={k} v={v} />
+      ))}
+      {hiddenTagCount > 0 && (
+        <Dropdown
+          contentClassName="flex flex-col gap-0.5 p-1.5"
+          render={() =>
+            entries.map(([k, v]) => <TagPill key={k} k={k} v={v} truncate />)
+          }
+        >
           <button
-            onClick={() => setOpen(!open)}
+            type="button"
             className="text-foreground-muted hover:text-foreground cursor-pointer rounded-full border-none bg-transparent p-0 px-1 py-0.5 text-[10px] whitespace-nowrap"
           >
-            +{overflow.length}
+            +{hiddenTagCount}
           </button>
-        )}
-      </div>
-      {open && (
-        <div className="bg-surface border-border absolute top-full left-0 z-10 mt-1 flex flex-col gap-0.5 rounded border p-1.5 shadow-lg">
-          {entries.map(([k, v]) => (
-            <TagPill key={k} k={k} v={v} truncate />
-          ))}
-        </div>
+        </Dropdown>
       )}
     </div>
   );

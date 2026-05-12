@@ -2,6 +2,7 @@
 "use client";
 import {
   flip,
+  FloatingPortal,
   offset,
   Placement,
   useFloating,
@@ -53,19 +54,21 @@ export const Tooltip: FC<{
         {children}
       </span>
       {isOpen && (
-        <div
-          id={id}
-          ref={refs.setFloating}
-          {...getFloatingProps({
-            style: floatingStyles,
-            className: clsx(
-              "z-50 rounded-lg border border-border-strong bg-surface px-3 py-1.5 text-sm shadow-xl text-foreground",
-              className,
-            ),
-          })}
-        >
-          {render()}
-        </div>
+        <FloatingPortal>
+          <div
+            id={id}
+            ref={refs.setFloating}
+            {...getFloatingProps({
+              style: floatingStyles,
+              className: clsx(
+                "z-50 rounded-lg border border-border-strong bg-surface px-3 py-1.5 text-sm shadow-xl text-foreground",
+                className,
+              ),
+            })}
+          >
+            {render()}
+          </div>
+        </FloatingPortal>
       )}
     </>
   );
