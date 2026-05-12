@@ -76,7 +76,7 @@ def job_failure_rate_monitor() -> MonitorSpec:
         query=(
             f"sum(last_15m):sum:job.state_transition{{"
             f"to_status:failed,!error_type:policy_error,!error_type:config_error,{TOURNAMENT_EPISODE_METRIC_FILTER}"
-            f"}}.as_count() > 20"
+            f"}}.as_count() > 50"
         ),
         message=(
             "{{value}} infrastructure job failures in the last 15 minutes (excludes policy and config errors).\n\n"
@@ -84,7 +84,7 @@ def job_failure_rate_monitor() -> MonitorSpec:
         ),
         tags=["service:tournament"],
         priority=2,
-        thresholds={"critical": 20},
+        thresholds={"critical": 50},
         options=MonitorOptions(
             notify_no_data=False,
             renotify_interval=60,

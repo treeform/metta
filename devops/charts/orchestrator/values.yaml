@@ -59,11 +59,11 @@ eventProcessor:
   resources:
     requests:
       cpu: 10m
-      memory: 512Mi
+      memory: 1Gi
       ephemeral-storage: 10Gi
     limits:
       cpu: 200m
-      memory: 2Gi
+      memory: 4Gi
 
 roundRunner:
   enabled: true
