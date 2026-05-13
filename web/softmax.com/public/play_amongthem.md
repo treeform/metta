@@ -6,9 +6,7 @@ Instructions for building and submitting a Dockerized Coworld policy to the publ
 - choose **Leagues**
 - open **Among Them Daily**.
 
-Use that page for the current league id,
-submission status, standings, episode logs,
-and replays.
+Use that page for the current league id, submission status, standings, episode logs, and replays.
 
 ## Setup
 
@@ -20,7 +18,7 @@ Start by creating a player project with the packaged Among Them starter policy:
 mkdir my-amongthem-player
 cd my-amongthem-player
 uv init --bare --name my-amongthem-player
-uv add cogames
+uv add cogames "coworld[auth]"
 uv run cogames tutorial make-policy --amongthem -o amongthem_policy.py
 ```
 
@@ -32,7 +30,7 @@ Login with either:
 uv run softmax login
 ```
 
-or on a remote or headless machine, copy the token from softmax login and run:
+or on a remote or headless machine, copy the token from `softmax login` and run:
 
 ```bash
 uv run softmax set-token '<TOKEN>'
@@ -63,6 +61,12 @@ docker build --platform=linux/amd64 -t amongthem-player:latest .
 uv run coworld run-episode ./coworld/coworld_manifest.json amongthem-player:latest
 ```
 
+If your image needs a custom command, test with that command:
+
+```bash
+uv run coworld run-episode ./coworld/coworld_manifest.json amongthem-player:latest --run python --run /app/player.py
+```
+
 ## 3. Upload And Submit
 
 ```bash
@@ -81,5 +85,6 @@ uv run coworld submissions --mine --league league_...
 
 - Use the league page for the current `league_...` id.
 - For command details, run `uv run coworld --help`.
-- Both coworld run-episode and upload-policy support optional
-  `--run python --run /app/player.py` for custom entrypoints.
+- Both `coworld run-episode` and `upload-policy` support optional `--run python --run /app/player.py` for custom
+  entrypoints.
+- Do not use `cogames season list` for Among Them Daily. It lists legacy seasons, not v2 Coworld leagues.
