@@ -1,13 +1,14 @@
 # AI Researcher Workflows Runbook
 
-This runbook covers what is already implemented in `metta` for the AI researcher loop and how to run it end-to-end.
+This runbook covers the AI researcher loop that was externalized from `metta` into the
+`Metta-AI/agent-policies` repository at `tools/research/cogames-rl-researcher`.
 
 ## Prompt Meta-Layer
 
 If you want an AI coding agent to run the workflow from a single prompt ("run the neophyte workflow"), use:
 
-- `cogames-rl-researcher/prompts/run-neophyte-workflow.md`
-- `cogames-rl-researcher/prompts/run-experienced-workflow.md`
+- `tools/research/cogames-rl-researcher/prompts/run-neophyte-workflow.md`
+- `tools/research/cogames-rl-researcher/prompts/run-experienced-workflow.md`
 
 These prompts orchestrate the existing scripts as tools, including tutorial readthrough, policy creation, training,
 startup/submit, and reporting.
@@ -15,15 +16,15 @@ startup/submit, and reporting.
 One-line agent launch:
 
 ```bash
-./cogames-rl-researcher/scripts/run_ai_researcher_agent_workflow.py --agent codex --profile neophyte
-./cogames-rl-researcher/scripts/run_ai_researcher_agent_workflow.py --agent claude --profile experienced
+./tools/research/cogames-rl-researcher/scripts/run_ai_researcher_agent_workflow.py --agent codex --profile neophyte
+./tools/research/cogames-rl-researcher/scripts/run_ai_researcher_agent_workflow.py --agent claude --profile experienced
 ```
 
 ## What Exists Today
 
-Implementation package:
+Implementation package in `agent-policies`:
 
-- `cogames-rl-researcher`
+- `tools/research/cogames-rl-researcher`
 
 Primary runnable workflows:
 
@@ -53,10 +54,10 @@ The implemented loop follows:
 
 ## Prerequisites
 
-From repo root:
+From the `agent-policies` repo root:
 
 ```bash
-cd /Users/relh/Code/workspace/metta
+cd /path/to/agent-policies
 ```
 
 Authenticate once before non-interactive runs:
@@ -68,13 +69,13 @@ cogames auth login
 Optional: run tests for this package:
 
 ```bash
-uv run pytest cogames-rl-researcher/tests -q
+uv run pytest tools/research/cogames-rl-researcher/tests -q
 ```
 
 ## Startup Workflow (From Scratch)
 
 ```bash
-./cogames-rl-researcher/scripts/run_ai_researcher_startup.py \
+./tools/research/cogames-rl-researcher/scripts/run_ai_researcher_startup.py \
   --policy metta://policy/role_py \
   --policy-name my-policy \
   --season beta-cvc
@@ -103,7 +104,7 @@ agent: codex
 timeout: 180
 ---
 Run the canonical neophyte researcher workflow end-to-end using
-`cogames-rl-researcher/prompts/run-neophyte-workflow.md`.
+`tools/research/cogames-rl-researcher/prompts/run-neophyte-workflow.md`.
 EOF
 
 git add -f .agent/jobs/ai-researcher-neophyte.md
@@ -128,7 +129,7 @@ agent: codex
 timeout: 240
 ---
 Run the canonical experienced researcher workflow end-to-end using
-`cogames-rl-researcher/prompts/run-experienced-workflow.md`.
+`tools/research/cogames-rl-researcher/prompts/run-experienced-workflow.md`.
 EOF
 
 git add -f .agent/jobs/ai-researcher-experienced.md
@@ -152,7 +153,7 @@ Success signal: the one-shot job file is removed and a cleanup commit appears:
 Use the `run_dir` printed by startup:
 
 ```bash
-./cogames-rl-researcher/scripts/run_ai_researcher_resume.py \
+./tools/research/cogames-rl-researcher/scripts/run_ai_researcher_resume.py \
   --source ./artifacts/ai_researcher/<startup_run_dir>
 ```
 
@@ -160,12 +161,12 @@ Optional enhancements:
 
 ```bash
 # include explicit log-mining context
-./cogames-rl-researcher/scripts/run_ai_researcher_resume.py \
+./tools/research/cogames-rl-researcher/scripts/run_ai_researcher_resume.py \
   --source ./artifacts/ai_researcher/<startup_run_dir> \
   --log-mining-report ./artifacts/ai_researcher/log_mining_report.json
 
 # emit optional swarm plan
-./cogames-rl-researcher/scripts/run_ai_researcher_resume.py \
+./tools/research/cogames-rl-researcher/scripts/run_ai_researcher_resume.py \
   --source ./artifacts/ai_researcher/<startup_run_dir> \
   --emit-swarm-plan \
   --swarm-workers 4
@@ -174,7 +175,7 @@ Optional enhancements:
 ## One-Command Research Loop
 
 ```bash
-./cogames-rl-researcher/scripts/run_ai_researcher_research.py \
+./tools/research/cogames-rl-researcher/scripts/run_ai_researcher_research.py \
   --policy metta://policy/role_py \
   --policy-name my-policy \
   --train-command "uv run ./tools/run.py train arena run=my_exp trainer.total_timesteps=100000" \
@@ -184,7 +185,7 @@ Optional enhancements:
 If you only want submission/diagnosis orchestration:
 
 ```bash
-./cogames-rl-researcher/scripts/run_ai_researcher_research.py \
+./tools/research/cogames-rl-researcher/scripts/run_ai_researcher_research.py \
   --policy metta://policy/role_py \
   --policy-name my-policy \
   --skip-train \
@@ -196,7 +197,7 @@ If you only want submission/diagnosis orchestration:
 Log mining service:
 
 ```bash
-./cogames-rl-researcher/scripts/run_ai_researcher_log_mining_service.py \
+./tools/research/cogames-rl-researcher/scripts/run_ai_researcher_log_mining_service.py \
   --log-root ./artifacts \
   --log-root ./logs \
   --output ./artifacts/ai_researcher/log_mining_report.json \
@@ -206,13 +207,13 @@ Log mining service:
 Continuous mode:
 
 ```bash
-./cogames-rl-researcher/scripts/run_ai_researcher_log_mining_service.py --watch
+./tools/research/cogames-rl-researcher/scripts/run_ai_researcher_log_mining_service.py --watch
 ```
 
 Crash defect intake:
 
 ```bash
-./cogames-rl-researcher/scripts/run_ai_researcher_defect_intake.py \
+./tools/research/cogames-rl-researcher/scripts/run_ai_researcher_defect_intake.py \
   --store-dir ./artifacts/ai_researcher/defects \
   submit \
   --reporter codex \
@@ -223,11 +224,11 @@ Crash defect intake:
 Regenerate backlog and fix plan:
 
 ```bash
-./cogames-rl-researcher/scripts/run_ai_researcher_defect_intake.py \
+./tools/research/cogames-rl-researcher/scripts/run_ai_researcher_defect_intake.py \
   --store-dir ./artifacts/ai_researcher/defects \
   backlog
 
-./cogames-rl-researcher/scripts/run_ai_researcher_defect_intake.py \
+./tools/research/cogames-rl-researcher/scripts/run_ai_researcher_defect_intake.py \
   --store-dir ./artifacts/ai_researcher/defects \
   fix-plan
 ```
@@ -336,5 +337,5 @@ Key artifact outputs from sweep:
 
 Post-sweep package tests:
 
-- `uv run pytest cogames-rl-researcher/tests -q`
+- `uv run pytest tools/research/cogames-rl-researcher/tests -q`
 - result: `44 passed, 1 skipped`

@@ -23,9 +23,10 @@ paths."
 1. Profile a traced rollout with built-in tooling first.
 
 ```bash
+AGENT_POLICIES_ROOT=${AGENT_POLICIES_ROOT:-../agent-policies}
 POLICY_URI=${POLICY_URI:-metta://policy/role}
 uv run python -m cProfile -o /tmp/cogsguard_rollout.prof \
-  cogames-agents/scripts/run_cogsguard_rollout.py \
+  "$AGENT_POLICIES_ROOT/tools/research/cogsguard/run_cogsguard_rollout.py" \
   --steps 1000 \
   --agents 10 \
   --seed 42 \
@@ -44,7 +45,8 @@ PY
 2. Measure the eval surface too, because bad action latency shows up there.
 
 ```bash
-./cogames-agents/scripts/eval_cogas.sh --policy "${POLICY:-role}" --episodes 10 --steps 1000 --mission arena --seed 42
+AGENT_POLICIES_ROOT=${AGENT_POLICIES_ROOT:-../agent-policies}
+"$AGENT_POLICIES_ROOT/tools/eval/cogsguard/eval_cogas.sh" --policy "${POLICY:-role}" --episodes 10 --steps 1000 --mission arena --seed 42
 ```
 
 3. Correlate hotspots with the audit output. Good examples: repeated path recomputation while stuck, over-frequent

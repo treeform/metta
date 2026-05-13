@@ -23,25 +23,27 @@ baseline bar."
 1. Start with fast iteration, then graduate to the real gate.
 
 ```bash
+AGENT_POLICIES_ROOT=${AGENT_POLICIES_ROOT:-../agent-policies}
 POLICY=${POLICY:-role}
-./cogames-agents/scripts/quick_eval.sh "$POLICY" -e 3 -s 500 --seed 42 --json
-./cogames-agents/scripts/eval_cogas.sh --policy "$POLICY" --episodes 10 --steps 1000 --mission arena --seed 42
+"$AGENT_POLICIES_ROOT/tools/eval/cogsguard/quick_eval.sh" "$POLICY" -e 3 -s 500 --seed 42 --json
+"$AGENT_POLICIES_ROOT/tools/eval/cogsguard/eval_cogas.sh" --policy "$POLICY" --episodes 10 --steps 1000 --mission arena --seed 42
 ```
 
 2. Add a small seed sweep. A reasonable default is `11 23 42`.
 3. Run the candidate alongside trusted baselines, then compare.
 
 ```bash
+AGENT_POLICIES_ROOT=${AGENT_POLICIES_ROOT:-../agent-policies}
 AGENTS=${AGENTS:-role,nlanky,baseline}
 OUTDIR=/tmp/cogsguard_gauntlet
-./cogames-agents/scripts/benchmark_agents.sh \
+"$AGENT_POLICIES_ROOT/tools/benchmark/cogsguard/benchmark_agents.sh" \
   -a "$AGENTS" \
   -e 10 \
   -s 1000 \
   -m arena \
   -o "$OUTDIR"
 
-uv run python cogames-agents/scripts/compare_agents.py "$(ls -dt "$OUTDIR"/* | head -n1)"
+uv run python "$AGENT_POLICIES_ROOT/tools/compare/cogsguard/compare_agents.py" "$(ls -dt "$OUTDIR"/* | head -n1)"
 ```
 
 4. Fail the gauntlet if the candidate regresses on the primary objective, spikes `action_timeouts`, or only wins by a

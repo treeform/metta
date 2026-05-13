@@ -24,7 +24,8 @@ Implement a reaper-supervised actor/critic researcher loop with two entrypoints:
 - `swarm` (optional mode): multi-agent worker fan-out coordinated by Claude, used when broader experiment search or
   faster triage is beneficial.
 
-Implementation home for this system is a dedicated meta-agent package: `cogames-rl-researcher`.
+Implementation home for this system is a dedicated meta-agent package:
+`tools/research/cogames-rl-researcher` in `Metta-AI/agent-policies`.
 
 Additional sprint services in the same package:
 

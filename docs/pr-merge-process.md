@@ -79,7 +79,6 @@ Several workflows auto-approve PRs that *exclusively* touch low-risk paths:
 | `auto-approve-ai-docs.yml` | `docs/ai/**/*.md`, `docs/skills.md`, `skills/**` |
 | `auto-approve-bardo.yml` | bardo app paths |
 | `auto-approve-chatprop.yml` | chatprop paths |
-| `auto-approve-cogames-agents.yml` | cogames agent docs |
 | `auto-approve-cogames-mettagrid-version-bumps.yml` | version bump files |
 | `auto-approve-dashboard.yml` | dashboard paths |
 | `auto-approve-trainingboard.yml` | trainingboard paths |

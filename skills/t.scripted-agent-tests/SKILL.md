@@ -15,9 +15,9 @@ description:
 
 ## Workflow
 
-- Locate the owned behavior first: `recipes/experiment/scripted_agents.py`, `packages/cogames/src/cogames/policy/`,
-  `packages/mettagrid/python/src/mettagrid/envs/mettagrid_puffer_env.py`, or CUDA teacher code if the policy runs in
-  trainer-side kernels.
+- Locate the owned behavior first: `../agent-policies/src/agent_policies/policies/scripted/`,
+  `packages/cogames/src/cogames/policy/`, `packages/mettagrid/python/src/mettagrid/envs/mettagrid_puffer_env.py`, or
+  CUDA teacher code if the policy runs in trainer-side kernels.
 - Prefer deterministic scenario/unit tests over broad tournament evals. Pin role assignment, seed, map/scenario, and
   step count so failures identify one behavior.
 - Lock the relevant contract explicitly: policy URI parsing, role counts, gear acquisition, resource deposit, junction

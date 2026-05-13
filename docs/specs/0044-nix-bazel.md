@@ -80,8 +80,7 @@ Known blockers for the workspace members not yet covered:
   root `metta/` tree (also bazel-ignored) and pulls in `google-genai`
   which isn't otherwise in the pyenv composition. Bring it into bazel
   together with the `metta/` tree.
-- The larger workspace members (`agent`, `chatprop`, `cogames-agents`,
-  `cogames-rl-researcher`, `packages/cogamer*`, `packages/glp`,
-  `tools/maze-navigator`) are still bazel-ignored.
+- The larger workspace members (`agent`, `chatprop`, `packages/cogamer*`,
+  `packages/glp`, `tools/maze-navigator`) are still bazel-ignored.
 
 Upcoming: adding bazel coverage for non-python packages

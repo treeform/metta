@@ -7,10 +7,10 @@
 Move scripted teacher inference out of env processes into a CUDA batch in the trainer. This lets us generate actions for
 all agents without the current SPS penalty.
 
-Thinky is our in-repo scripted policy (Nim) and the default teacher:
+Thinky is an external scripted policy (Nim) in `Metta-AI/agent-policies` and the default teacher:
 
-- Core logic: `cogames-agents/src/cogames_agents/policy/nim_agents/thinky_agents.nim`
-- Python wrapper + short name `thinky`: `cogames-agents/src/cogames_agents/policy/nim_agents/agents.py`
+- Core logic: `src/cogames_agents/policy/nim_agents/thinky_agents.nim`
+- Python wrapper + short name `thinky`: `src/cogames_agents/policy/nim_agents/agents.py`
 
 ## Getting started (example commands)
 

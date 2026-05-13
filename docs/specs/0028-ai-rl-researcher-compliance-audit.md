@@ -3,14 +3,14 @@
 > **Status:** Implemented (post-audit closeout)  
 > **Author:** Richard + Codex  
 > **Date:** 2026-02-23  
-> **Scope:** `cogames-rl-researcher`
+> **Scope:** `tools/research/cogames-rl-researcher` in `Metta-AI/agent-policies`
 
 ## Context
 
 This document captures:
 
 1. What the AI Competition Bot thread vision required.
-2. How `cogames-rl-researcher` mapped to those requirements.
+2. How `tools/research/cogames-rl-researcher` mapped to those requirements.
 3. Which gaps were identified in the audit.
 4. What code changes were made to close those gaps.
 
@@ -209,7 +209,7 @@ Escalation:
 
 Package tests:
 
-- `uv run pytest cogames-rl-researcher/tests -q`
+- `uv run pytest tools/research/cogames-rl-researcher/tests -q`
 
 Results after closeout should include:
 
@@ -222,7 +222,7 @@ Results after closeout should include:
 
 ## Delivered Outcome
 
-After closeout, `cogames-rl-researcher` now covers the sprint spec and thread vision more completely by:
+After closeout, `cogames-rl-researcher` covered the sprint spec and thread vision more completely by:
 
 - enforcing neophyte workflow discipline,
 - connecting defect intake to validation and closure,

@@ -11,6 +11,8 @@ Requires a CUDA GPU (JIT-compiled on first use).
 """
 
 import ctypes
+import importlib.util
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -23,7 +25,23 @@ from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from mettagrid.simulator import Simulator
 from tests.rl.cuda_teacher_harness import make_teacher_env
 
-pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")
+
+def _has_external_cogames_agents_policy() -> bool:
+    spec = importlib.util.find_spec("cogames_agents")
+    if spec is None or spec.origin is None:
+        return False
+    if Path(spec.origin).resolve() == Path.cwd().resolve() / "cogames_agents" / "__init__.py":
+        return False
+    return importlib.util.find_spec("cogames_agents.policy") is not None
+
+
+pytestmark = [
+    pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available"),
+    pytest.mark.skipif(
+        not _has_external_cogames_agents_policy(),
+        reason="cogames_agents is an optional external policy package",
+    ),
+]
 
 _SUPERVISOR_SPEC = PolicySpec(class_path="cogames_agents.policy.nim_agents.agents.NlankyAgentsMultiPolicy")
 

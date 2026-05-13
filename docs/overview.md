@@ -55,7 +55,7 @@ Update History entry."
 3. [Dependency Graph and Import Rules](#3-dependency-graph-and-import-rules)
 4. [MettagGrid: The Game Environment (C++/Python/Nim)](#4-mettagrid-the-game-environment-cpythonnim)
 5. [CoGames: Game Configurations and Missions](#5-cogames-game-configurations-and-missions)
-6. [CoGames-Agents: Scripted and Evolved Policies](#6-cogames-agents-scripted-and-evolved-policies)
+6. [Agent Policies: External Policy Experiments](#6-agent-policies-external-policy-experiments)
 7. [Agent Package: Policy Architecture System](#7-agent-package-policy-architecture-system)
 8. [Cortex: Neural Memory and Recurrent Backbones](#8-cortex-neural-memory-and-recurrent-backbones)
 9. [Metta Core: RL Training Framework](#9-metta-core-rl-training-framework)
@@ -110,7 +110,6 @@ metta/                          # Root monorepo
 ├── packages/
 │   ├── mettagrid/              # C++/Python grid environment (public package)
 │   ├── cogames/                # Game configs, missions, CLI (public package)
-│   ├── cogames-agents/         # Scripted/evolved agent policies (public package)
 │   ├── cortex/                 # Neural memory cells and stacks (public package)
 │   ├── gitta/                  # Git utilities library
 │   └── pufferlib-core/         # RL framework core (vectorized envs)
@@ -160,7 +159,6 @@ metta/ (top-level consumer, nothing depends on it)
   └── depends on → agent/
 
 cogames/ → mettagrid/
-cogames-agents/ → cogames/, mettagrid/
 app_backend/ → common/ (ONLY, cannot import metta.*)
 
 mettagrid has NO internal Python dependencies (C++/Python hybrid, standalone)
@@ -341,62 +339,25 @@ cogames leaderboard            # View rankings
 
 ---
 
-## 6. CoGames-Agents: Scripted and Evolved Policies
+## 6. Agent Policies: External Policy Experiments
 
-**Location:** `cogames-agents/` | **Languages:** Python + compiled Nim
+**Location:** `Metta-AI/agent-policies` | **Languages:** Python, Nim, CUDA, containerized policy processes
 
-### Python Scripted Agents
+Scripted, cyborg, and experimental policy projects live outside this monorepo in
+the `agent-policies` repository. `metta` keeps the runtime contracts, public game
+packages, trainer, and neural architecture infrastructure; policy experiments
+depend on those surfaces rather than extending monorepo CI.
 
-```
-policy/scripted_agent/
-├── cogsguard/
-│   ├── control_agent.py    # Base control agent with role assignment
-│   ├── miner.py            # Resource gathering specialist
-│   ├── aligner.py          # Alignment/cooperation specialist
-│   ├── scout.py            # Exploration and reconnaissance
-│   └── teacher.py          # Teacher agent for curriculum learning
-├── common/
-│   ├── roles.py            # Role definitions and assignment
-│   ├── geometry.py         # Pathfinding and spatial reasoning
-│   └── tag_utils.py        # Tag manipulation utilities
-├── baseline_agent.py       # Basic baseline policy
-├── demo_policy.py          # Example/template policy
-└── unclipping_agent.py     # Counter-clipping mechanics
-```
+The external policy workspace is organized by policy behavior:
 
-### Nim Agents (high-performance compiled)
+- `policies/symbolic/`: deterministic scripted policies, regardless of implementation language.
+- `policies/cyborg/`: fast symbolic/action loops with slower LLM, memory, coaching, or self-improvement loops.
+- `policies/neural/`: trainable policy experiments, checkpoint wrappers, and policy-specific recipes.
+- `users/<handle>/<project>/`: contributor-owned policy repos mounted as submodules.
 
-```
-policy/nim_agents/
-├── nim_agents.nim           # Main agent framework
-├── cogsguard_agents.nim     # CogsGuard-specific agents
-├── random_agents.nim        # Random baselines
-├── racecar_agents.nim       # Racing game agents
-├── thinky_agents.nim        # Thinking/planning agents
-├── ladybug_agent.nim        # Ladybug agent
-└── agents.py                # Python wrapper for Nim bindings
-```
-
-### Evolution System
-
-`policy/evolution/` - Evolutionary training for developing agent policies.
-
-### Agent Registry
-
-| Name               | Type       | Purpose                     |
-| ------------------ | ---------- | --------------------------- |
-| `baseline`         | Python     | Basic baseline              |
-| `thinky`           | Nim        | Planning agent              |
-| `race_car`         | Nim        | Speed-optimized             |
-| `ladybug`          | Nim        | Ladybug behavior            |
-| `role` / `role_py` | Nim/Python | Role-based CogsGuard        |
-| `wombo`            | Nim        | Mixed-role agent            |
-| `miner`            | Python     | Resource gathering          |
-| `scout`            | Python     | Exploration                 |
-| `aligner`          | Python     | Cooperation                 |
-| `teacher`          | Python     | Curriculum learning         |
-| `pinky`            | Python     | Alignment-focused           |
-| `nlanky`           | Nim        | Navigation/gear acquisition |
+The former `cogames-agents` source was externalized there and assimilated into
+canonical `agent_policies.*` modules. Historical `cogames_agents` imports should
+be migrated in policy-workspace code rather than pulled back into this monorepo.
 
 ---
 
@@ -1171,7 +1132,7 @@ pytest -n auto --import-mode=importlib    # Parallel execution (default)
 **Commit:** `4708bc8bcf` (branch: musing-mcclintock, main)
 
 Initial comprehensive overview generated from full codebase exploration. Covers all major subsystems: mettagrid (C++
-game environment), cogames (mission configs), cogames-agents (scripted/evolved policies), agent (policy architecture),
+game environment), cogames (mission configs), agent (policy architecture),
 cortex (neural memory), metta core (RL training), recipes/tools (experiment management), app_backend (Observatory API),
 tournament system, web frontends, devops/infrastructure, skills system, build systems, and CI/CD.
 

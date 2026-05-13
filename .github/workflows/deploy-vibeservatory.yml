@@ -13,7 +13,6 @@ on:
       - "packages/mettagrid/**"
       - "packages/cogames/**"
       - "packages/coworld/**"
-      - "cogames-agents/**"
       - "devops/docker/Dockerfile.backend"
       - "devops/charts/vibeservatory/**"
       - ".github/workflows/deploy-vibeservatory.yml"

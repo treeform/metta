@@ -3,16 +3,6 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 ACTIVE_COGAMES_DOCS = (
-    "cogames-agents/docs/creating-scripted-agents.md",
-    "cogames-agents/docs/leaderboard-submission-process.md",
-    "cogames-agents/docs/metta-cogames-overview.md",
-    "cogames-agents/docs/training-and-submission-guide.md",
-    "cogames-agents/tutorials/cogsguard_make_policy.ipynb",
-    "cogames-agents/tutorials/cogsguard_make_policy.md",
-    "cogames-agents/tutorials/cogsguard_make_policy.py",
-    "cogames-rl-researcher/README.md",
-    "cogames-rl-researcher/prompts/run-experienced-workflow.md",
-    "cogames-rl-researcher/prompts/run-neophyte-workflow.md",
     "docs/mps_multiprocessing_debug.md",
     "packages/cogames/README.ipynb",
     "packages/cogames/README.md",

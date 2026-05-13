@@ -25,16 +25,17 @@ close."
 2. Run the same gauntlet for all contenders.
 
 ```bash
+AGENT_POLICIES_ROOT=${AGENT_POLICIES_ROOT:-../agent-policies}
 AGENTS=${AGENTS:-role,nlanky,baseline}
 OUTDIR=/tmp/cogsguard_gap
-./cogames-agents/scripts/benchmark_agents.sh \
+"$AGENT_POLICIES_ROOT/tools/benchmark/cogsguard/benchmark_agents.sh" \
   -a "$AGENTS" \
   -e 10 \
   -s 1000 \
   -m arena \
   -o "$OUTDIR"
 
-uv run python cogames-agents/scripts/compare_agents.py "$(ls -dt "$OUTDIR"/* | head -n1)"
+uv run python "$AGENT_POLICIES_ROOT/tools/compare/cogsguard/compare_agents.py" "$(ls -dt "$OUTDIR"/* | head -n1)"
 ```
 
 3. Capture the metrics that actually matter: `aligned.junction.held`, `aligned.junction.gained`, `heart.gained`,

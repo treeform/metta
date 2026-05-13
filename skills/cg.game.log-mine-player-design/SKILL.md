@@ -50,9 +50,11 @@ done
    for role-conversion timing, align/scramble prereqs, target deconfliction, navigation timeout, idle reset, and
    resource-to-junction conversion efficiency.
 4. Prefer commands and scripts that already existed in the winning threads. In current CoGames work, that usually means
-   `cogames-agents/scripts/run_cogsguard_instrumented_audit.py`, `cogames-agents/scripts/run_cogsguard_rollout.py`,
-   `cogames-agents/scripts/run_cogsguard_parity.py`, `cogames-agents/scripts/benchmark_agents.sh`, and
-   `cogames-agents/scripts/eval_cogas.sh`.
+   `agent-policies/tools/research/cogsguard/run_cogsguard_instrumented_audit.py`,
+   `agent-policies/tools/research/cogsguard/run_cogsguard_rollout.py`,
+   `agent-policies/tools/compare/cogsguard/run_cogsguard_parity.py`,
+   `agent-policies/tools/benchmark/cogsguard/benchmark_agents.sh`, and
+   `agent-policies/tools/eval/cogsguard/eval_cogas.sh`.
 5. End with a short "working thesis" that the rest of the player-design loop can test. Example thesis: role mix is not
    the main problem; conversion timing, prerequisites, and coordination are.
 

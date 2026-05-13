@@ -49,7 +49,7 @@ uv run cogames create-bundle \
   -p "./train_dir/<run>/checkpoints/<checkpoint-dir>" \
   -o /tmp/<name>.zip \
   -f agent \
-  --setup-script cogames-agents/trained_setup_script.py
+  --setup-script agent/trained_setup_script.py
 
 uv run cogames upload -p "file:///tmp/<name>.zip" -n "<name>" --season <season> --dry-run
 uv run cogames upload -p "file:///tmp/<name>.zip" -n "<name>" --season <season>

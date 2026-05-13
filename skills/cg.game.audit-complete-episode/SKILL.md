@@ -23,11 +23,12 @@ short rollouts."
 1. Use the existing audit surfaces before inventing new instrumentation.
 
 ```bash
+AGENT_POLICIES_ROOT=${AGENT_POLICIES_ROOT:-../agent-policies}
 POLICY_URI=${POLICY_URI:-metta://policy/role}
 POLICY_A=${POLICY_A:-metta://policy/role}
 POLICY_B=${POLICY_B:-metta://policy/role_nim}
 
-uv run python cogames-agents/scripts/run_cogsguard_rollout.py \
+uv run python "$AGENT_POLICIES_ROOT/tools/research/cogsguard/run_cogsguard_rollout.py" \
   --steps 1000 \
   --agents 10 \
   --seed 42 \
@@ -38,7 +39,7 @@ uv run python cogames-agents/scripts/run_cogsguard_rollout.py \
   --trace-resources \
   --trace-resource-every 50
 
-uv run python cogames-agents/scripts/run_cogsguard_instrumented_audit.py \
+uv run python "$AGENT_POLICIES_ROOT/tools/research/cogsguard/run_cogsguard_instrumented_audit.py" \
   --steps 1000 \
   --agents 10 \
   --seed 42 \
@@ -51,7 +52,8 @@ uv run python cogames-agents/scripts/run_cogsguard_instrumented_audit.py \
 4. If a reference policy exists, compare action mix or movement parity instead of eyeballing traces.
 
 ```bash
-uv run python cogames-agents/scripts/run_cogsguard_parity.py \
+AGENT_POLICIES_ROOT=${AGENT_POLICIES_ROOT:-../agent-policies}
+uv run python "$AGENT_POLICIES_ROOT/tools/compare/cogsguard/run_cogsguard_parity.py" \
   --steps 1000 \
   --agents 10 \
   --seed 42 \

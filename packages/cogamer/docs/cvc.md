@@ -71,7 +71,7 @@ CvCPolicy (MultiAgentPolicy)
             └─ Snapshot logging (periodic state capture)
 ```
 
-This follows the official cogames agent pattern (see `cogames-agents/docs/creating-scripted-agents.md`):
+This follows the official cogames agent pattern documented in the external `Metta-AI/agent-policies` repo:
 - **`MultiAgentPolicy`**: Top-level wrapper, creates per-agent policies
 - **`StatefulPolicyImpl[S]`**: Per-agent logic, implements `step_with_state(obs, state) -> (Action, state)`
 - **`StatefulAgentPolicy[S]`**: Framework glue, wraps impl into AgentPolicy with state lifecycle

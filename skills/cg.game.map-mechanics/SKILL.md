@@ -26,7 +26,7 @@ supposed to work."
 REPO_ROOT=$(git rev-parse --show-toplevel)
 cd "$REPO_ROOT"
 rg -n "GEAR_COSTS|aligned\\.junction|heart\\.gained|heart\\.lost|scramble|align|charger|extractor" \
-  cogames-agents packages/cogames
+  ../agent-policies packages/cogames
 ```
 
 2. Write the mechanics contract in a scratch note. At minimum cover: role acquisition costs, align/scramble
@@ -42,8 +42,9 @@ rg -n "GEAR_COSTS|aligned\\.junction|heart\\.gained|heart\\.lost|scramble|align|
 4. Prove the contract with a traced rollout instead of relying on inspection alone.
 
 ```bash
+AGENT_POLICIES_ROOT=${AGENT_POLICIES_ROOT:-../agent-policies}
 POLICY_URI=${POLICY_URI:-metta://policy/role}
-uv run python cogames-agents/scripts/run_cogsguard_rollout.py \
+uv run python "$AGENT_POLICIES_ROOT/tools/research/cogsguard/run_cogsguard_rollout.py" \
   --steps 300 \
   --agents 10 \
   --seed 42 \

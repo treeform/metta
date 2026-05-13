@@ -31,8 +31,10 @@ scope for changes that should not need full monorepo validation.
 ## Solution
 
 Create `Metta-AI/agent-policies` as the policy experimentation repository.
-Externalize the existing `cogames-agents` package into that repo and make
-`metta` depend on it as an external package instead of a workspace member.
+Externalize the existing `cogames-agents` source into that repo and assimilate
+it into the `agent_policies` package. `metta` should not depend on that optional
+policy workspace by default; policy-specific recipes, registries, eval helpers,
+and upload tooling should run from `agent-policies`.
 
 `agent-policies` uses three policy families:
 
@@ -57,9 +59,10 @@ by its owner. For example, Richard's `co-gas` repo should live at
 ## Goals
 
 - [ ] `cogames-agents` is no longer a `metta` uv workspace member.
-- [ ] `metta` depends on `cogames-agents` from `Metta-AI/agent-policies`.
+- [ ] `metta` does not depend on the optional external policy workspace by
+      default.
 - [ ] `Metta-AI/agent-policies` contains the externalized `cogames-agents`
-      package source.
+      source under canonical `agent_policies.*` imports.
 - [ ] `agent-policies` has `policies/`, `users/`, `tools/`, and `docs/`
       workspace structure.
 - [ ] `users/relh/co-gas` is represented as a contributor-owned submodule.
@@ -146,8 +149,10 @@ hard-coding CogsGuard-only assumptions.
 
 ### Metta Integration
 
-`metta` should consume `cogames-agents` as an external package from
-`Metta-AI/agent-policies`. `metta` still owns:
+`metta` should expose stable runtime contracts, not policy-experiment recipes
+or registries that import optional policy packages at module load time. Scripts
+that need the externalized CogsGuard/CvC scripted policies should run from the
+`Metta-AI/agent-policies` checkout. `metta` still owns:
 
 - runtime policy interfaces in `packages/mettagrid/.../policy`
 - public starter/tutorial policies in `packages/cogames/src/cogames/policy`
@@ -158,8 +163,8 @@ hard-coding CogsGuard-only assumptions.
 ## Open Questions
 
 1. Should `Metta-AI/agent-policies` be public or private initially?
-2. Should `agent-policies` publish `cogames-agents` as a package, or should
-   `metta` consume it by Git URL until the package release workflow is defined?
+2. What release workflow should expose `agent-policies` for users who want the
+   optional policy workspace installed outside its checkout?
 3. Which Cogamer repos are generated product artifacts versus source templates?
 4. Which neural experiments are portable enough to leave `metta` without hurting
    local iteration?

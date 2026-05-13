@@ -17,8 +17,6 @@ members = [
     "cogamer",
     "cogamer-api",
     "cogames",
-    "cogames-agents",
-    "cogames-rl-researcher",
     "coworld",
     "doxascope",
     "gitta",
@@ -888,64 +886,6 @@ requires-dist = [
     { name = "werecog", marker = "extra == 'werecog'", git = "https://github.com/Metta-AI/cogame-werecog.git" },
 ]
 provides-extras = ["diplomacog", "hungercog", "overcogged", "tribalcog", "amongcogs", "werecog", "cogsguard", "bitworld", "neural", "test"]
-
-[[package]]
-name = "cogames-agents"
-source = { editable = "cogames-agents" }
-dependencies = [
-    { name = "cogames" },
-    { name = "mettagrid" },
-    { name = "numpy" },
-]
-
-[package.optional-dependencies]
-test = [
-    { name = "pytest" },
-    { name = "pytest-xdist" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "cogames", editable = "packages/cogames" },
-    { name = "mettagrid", editable = "packages/mettagrid" },
-    { name = "numpy", specifier = ">=2.0.0" },
-    { name = "pytest", marker = "extra == 'test'" },
-    { name = "pytest-xdist", marker = "extra == 'test'" },
-    { name = "ruff", marker = "extra == 'test'" },
-]
-provides-extras = ["test"]
-
-[[package]]
-name = "cogames-rl-researcher"
-version = "0.1.0"
-source = { editable = "cogames-rl-researcher" }
-dependencies = [
-    { name = "cogames" },
-    { name = "pydantic" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-    { name = "pytest-cov" },
-    { name = "pytest-xdist" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "cogames", editable = "packages/cogames" },
-    { name = "pydantic", specifier = ">=2.12.2" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest", specifier = ">=8.3.3" },
-    { name = "pytest-cov", specifier = ">=6.1.1" },
-    { name = "pytest-xdist", specifier = ">=3.8.0" },
-    { name = "ruff", specifier = ">=0.11.13" },
-]
 
 [[package]]
 name = "cogsguard"
@@ -2938,8 +2878,6 @@ dependencies = [
     { name = "cogamer" },
     { name = "cogamer-api" },
     { name = "cogames", extra = ["cogsguard", "neural"] },
-    { name = "cogames-agents" },
-    { name = "cogames-rl-researcher" },
     { name = "colorama" },
     { name = "cortical", marker = "platform_machine != 'aarch64' or sys_platform != 'linux'" },
     { name = "coworld", extra = ["auth"] },
@@ -3098,8 +3036,6 @@ requires-dist = [
     { name = "cogames", extras = ["bitworld"], marker = "extra == 'bitworld'", editable = "packages/cogames" },
     { name = "cogames", extras = ["cogsguard"], marker = "extra == 'cogsguard'", editable = "packages/cogames" },
     { name = "cogames", extras = ["neural", "cogsguard"], editable = "packages/cogames" },
-    { name = "cogames-agents", editable = "cogames-agents" },
-    { name = "cogames-rl-researcher", editable = "cogames-rl-researcher" },
     { name = "colorama", specifier = ">=0.4.6" },
     { name = "cortical", marker = "platform_machine != 'aarch64' or sys_platform != 'linux'", git = "https://github.com/Metta-AI/cortical?rev=0d9e732abe93bee9ef38f4e6e768b8ef31963df0" },
     { name = "coworld", extras = ["auth"], editable = "packages/coworld" },

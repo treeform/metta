@@ -25,7 +25,6 @@ root_packages =
     packages.cogames.tests
     coworld
     packages.coworld.tests
-    cogames_agents
     mettagrid
     packages.mettagrid.tests
     glp
@@ -71,7 +70,7 @@ ignore_imports =
     metta.replay_analysis.** -> metta.replay_analysis.**
 
 [importlinter:contract:cogames-independence]
-name = cogames and package-local tests cannot import from metta
+name = cogames and package-local tests cannot import from metta or external policy packages
 type = forbidden
 source_modules =
     cogames
@@ -88,22 +87,13 @@ forbidden_modules =
     metta.adaptive
     metta.map
     metta.app_backend
+    cogames_agents
     cortex
     gitta
     tribal_village
 
-[importlinter:contract:cogames-no-cogames-agents]
-name = cogames and package-local tests cannot import from cogames_agents
-type = forbidden
-source_modules =
-    cogames
-    packages.cogames.tests
-forbidden_modules =
-    cogames_agents
-
-
 [importlinter:contract:coworld-independence]
-name = coworld and package-local tests cannot import from metta or cogames
+name = coworld and package-local tests cannot import from metta, cogames, or external policy packages
 type = forbidden
 source_modules =
     coworld
@@ -130,21 +120,8 @@ forbidden_modules =
     tribal_village
 
 
-[importlinter:contract:cogames-agents-independence]
-name = cogames_agents cannot import from metta
-type = forbidden
-source_modules =
-    cogames_agents
-forbidden_modules =
-    metta
-    cortex
-    gitta
-    codebot
-    tribal_village
-
-
 [importlinter:contract:mettagrid-independence]
-name = mettagrid and package-local tests cannot import from metta or cogames
+name = mettagrid and package-local tests cannot import from metta, cogames, or external policy packages
 type = forbidden
 source_modules =
     mettagrid
@@ -184,7 +161,7 @@ ignore_imports =
 
 
 [importlinter:contract:glp-independence]
-name = glp cannot import from metta, cogames, mettagrid, or cortex
+name = glp cannot import from metta, cogames, mettagrid, external policy packages, or cortex
 type = forbidden
 source_modules =
     glp
@@ -199,7 +176,7 @@ forbidden_modules =
     tribal_village
 
 [importlinter:contract:softmax-independence]
-name = softmax cannot import from internal packages
+name = softmax cannot import from internal or external policy packages
 type = forbidden
 source_modules =
     softmax

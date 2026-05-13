@@ -17,6 +17,9 @@ Divergence sources (all produce move-direction disagreements, never goal/action-
   ~50% agreement is expected (near-random for 4 directions).
 """
 
+import importlib.util
+from pathlib import Path
+
 import pytest
 import torch
 from cortex.kernels.cuda.extension_loader import safe_load_extension
@@ -24,8 +27,24 @@ from cortex.kernels.cuda.extension_loader import safe_load_extension
 from mettagrid.policy.policy import PolicySpec
 from tests.rl.cuda_teacher_harness import run_comparison
 
-# Skip entire module when CUDA is unavailable
-pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")
+
+def _has_external_cogames_agents_policy() -> bool:
+    spec = importlib.util.find_spec("cogames_agents")
+    if spec is None or spec.origin is None:
+        return False
+    if Path(spec.origin).resolve() == Path.cwd().resolve() / "cogames_agents" / "__init__.py":
+        return False
+    return importlib.util.find_spec("cogames_agents.policy") is not None
+
+
+# Skip entire module when CUDA or the optional external policy package is unavailable.
+pytestmark = [
+    pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available"),
+    pytest.mark.skipif(
+        not _has_external_cogames_agents_policy(),
+        reason="cogames_agents is an optional external policy package",
+    ),
+]
 
 _SUPERVISOR_SPEC = PolicySpec(class_path="cogames_agents.policy.nim_agents.agents.NlankyAgentsMultiPolicy")
 

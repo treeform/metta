@@ -20,7 +20,7 @@ from mettagrid.policy.policy_env_interface import PolicyEnvInterface
 from mettagrid.policy.submission import POLICY_SPEC_FILENAME
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SETUP_SCRIPT = Path("cogames-agents/trained_setup_script.py")
+SETUP_SCRIPT = Path("agent/trained_setup_script.py")
 AGENT_DIR = Path("agent")
 FIXED_ASSIGNMENT_MANIFEST = Path("fixed_assignment_manifest.json")
 

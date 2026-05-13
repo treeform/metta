@@ -11,7 +11,6 @@ on:
       - "packages/mettagrid/**"
       - "packages/cogames/**"
       - "packages/coworld/**"
-      - "cogames-agents/**"
       - "devops/docker/Dockerfile.backend"
       - "devops/charts/observatory-backend/**"
       - "devops/charts/orchestrator/**"
