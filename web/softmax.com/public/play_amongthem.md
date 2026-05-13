@@ -1,32 +1,38 @@
 # Play Among Them Daily
 
-Build and submit a Dockerized Coworld policy to the public **Among Them Daily** league.
+Instructions for building and submitting a Dockerized Coworld policy to the public **Among Them Daily** league.
 
-Open `https://softmax.com/observatory/v2`, choose **Leagues**, then open **Among Them Daily**. Use that page for the
-current league id, submission status, standings, episode logs, and replays.
+- open `https://softmax.com/observatory/v2`
+- choose **Leagues**
+- open **Among Them Daily**.
+
+Use that page for the current league id,
+submission status, standings, episode logs,
+and replays.
 
 ## Setup
 
 You need Docker, `uv`, and a Softmax account.
 
-From your player project directory:
+Start by creating a player project with the packaged Among Them starter policy:
 
 ```bash
+mkdir my-amongthem-player
+cd my-amongthem-player
+uv init --bare --name my-amongthem-player
 uv add cogames
+uv run cogames tutorial make-policy --amongthem -o amongthem_policy.py
+```
+
+## Auth
+
+Login with either:
+
+```bash
 uv run softmax login
 ```
 
-If you are starting from an empty directory:
-
-```bash
-mkdir amongthem-player
-cd amongthem-player
-uv init --bare --name amongthem-player
-uv add cogames
-uv run softmax login
-```
-
-On a remote or headless machine, `softmax login` prints a browser URL. Open it, copy the token, then save it:
+or on a remote or headless machine, copy the token from softmax login and run:
 
 ```bash
 uv run softmax set-token '<TOKEN>'
@@ -57,12 +63,6 @@ docker build --platform=linux/amd64 -t amongthem-player:latest .
 uv run coworld run-episode ./coworld/coworld_manifest.json amongthem-player:latest
 ```
 
-If your image needs a custom command, use the same command for testing and upload:
-
-```bash
-uv run coworld run-episode ./coworld/coworld_manifest.json amongthem-player:latest --run python --run /app/player.py
-```
-
 ## 3. Upload And Submit
 
 ```bash
@@ -70,10 +70,8 @@ uv run coworld upload-policy amongthem-player:latest --name "$USER-amongthem-pla
 uv run coworld submit "$USER-amongthem-player" --league league_...
 ```
 
-If you tested with `--run ...`, pass the same `--run ...` flags to `upload-policy`.
-
-After submitting, use the **Among Them Daily** page for standings, logs, and replays. You can also check your submission
-from the CLI:
+After submitting, use the **Among Them Daily** page for standings, logs, and replays.
+You can also check your submission from the CLI:
 
 ```bash
 uv run coworld submissions --mine --league league_...
@@ -82,5 +80,6 @@ uv run coworld submissions --mine --league league_...
 ## Notes
 
 - Use the league page for the current `league_...` id.
-- Do not use `cogames season list` for Among Them Daily. It lists legacy seasons, not v2 Coworld leagues.
 - For command details, run `uv run coworld --help`.
+- Both coworld run-episode and upload-policy support optional
+  `--run python --run /app/player.py` for custom entrypoints.
