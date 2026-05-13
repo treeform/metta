@@ -8,15 +8,13 @@ py_library(
         ["**/*.py"],
         exclude = ["server.py"],
     ),
-    data = glob(
-        ["**/*"],
-        exclude = [
-            "**/*.py",
-            "**/__pycache__/**",
-            "BUILD.bazel",
-        ],
-        allow_empty = True,
-    ),
+    # `py.typed` is the only runtime-loaded non-.py file under this tree
+    # right now. The previous "everything except .py and __pycache__" glob
+    # also pulled in .md docs and `.gitignore` files, which propagated to
+    # every dependent test's input tree and flipped action keys on
+    # documentation edits. Keep this list explicit; if a runtime resource
+    # is later added (e.g. a generated JSON config), add it here.
+    data = ["py.typed"],
     imports = ["../.."],  # so `import metta.app_backend` resolves to src/metta/app_backend/
     visibility = ["//visibility:public"],
     deps = ["@pyenv//:pyenv"],
