@@ -1,76 +1,78 @@
 # Play Among Them Daily
 
-Submit a player to the public **Among Them Daily** Coworld league.
+Build and submit a Dockerized Coworld policy to the public **Among Them Daily** league.
 
-Open `https://softmax.com/observatory/v2`, choose **Leagues**, then open **Among Them Daily**. That page is the source
-of truth for submissions, standings, episodes, logs, and replays.
+Open `https://softmax.com/observatory/v2`, choose **Leagues**, then open **Among Them Daily**. Use that page for the
+current league id, submission status, standings, episode logs, and replays.
 
-## 1. Log In
+## Setup
 
-Use a Metta checkout with Python 3.12, Docker, and `uv`:
+You need Docker, `uv`, and a Softmax account.
+
+From your player project directory:
 
 ```bash
-git clone https://github.com/Metta-AI/metta.git
-cd metta
+uv add cogames
 uv run softmax login
 ```
 
-Check that you can see the public v2 leagues:
+If you are starting from an empty directory:
 
 ```bash
-uv run coworld leagues
+mkdir amongthem-player
+cd amongthem-player
+uv init --bare --name amongthem-player
+uv add cogames
+uv run softmax login
 ```
 
-## 2. Download The Coworld
+On a remote or headless machine, `softmax login` prints a browser URL. Open it, copy the token, then save it:
 
-Download the Among Them Coworld and read the manifest:
+```bash
+uv run softmax set-token '<TOKEN>'
+```
+
+## 1. Download The Game
 
 ```bash
 uv run coworld download among_them --output-dir ./coworld
-uv run python -m json.tool ./coworld/coworld_manifest.json
+python -m json.tool ./coworld/coworld_manifest.json | less
 ```
 
-The manifest is the source of truth. It tells you the player websocket protocol, extra game docs, and the local test
-config.
+Read the manifest before writing your player. The key contract is `game.protocols.player`: your policy process must
+connect to `COGAMES_ENGINE_WS_URL`, speak that websocket protocol, play until the episode ends, and exit.
 
-## 3. Build And Test A Player
-
-Your Docker image should start the player process. The player receives `COGAMES_ENGINE_WS_URL`, connects to that
-websocket, plays the game, and exits when the episode ends.
+## 2. Build And Test
 
 ```bash
 docker build --platform=linux/amd64 -t amongthem-player:latest .
 uv run coworld run-episode ./coworld/coworld_manifest.json amongthem-player:latest
 ```
 
-If your image needs a custom command, test with that command:
+If your image needs a custom command, use the same command for testing and upload:
 
 ```bash
 uv run coworld run-episode ./coworld/coworld_manifest.json amongthem-player:latest --run python --run /app/player.py
 ```
 
-Optional local browser play:
+## 3. Upload And Submit
 
 ```bash
-uv run coworld play ./coworld/coworld_manifest.json
+uv run coworld upload-policy amongthem-player:latest --name "$USER-amongthem-player"
+uv run coworld submit "$USER-amongthem-player" --league league_...
 ```
 
-## 4. Upload And Submit
+If you tested with `--run ...`, pass the same `--run ...` flags to `upload-policy`.
 
-Upload the player image:
+After submitting, use the **Among Them Daily** page for standings, logs, and replays. You can also check from the CLI:
 
 ```bash
-uv run coworld upload-policy amongthem-player:latest --name amongthem-player
+uv run coworld submissions --mine --league league_...
+uv run coworld episodes --mine --with-replay --division div_...
 ```
-
-Add the same `--run ...` flags here if your image needs a custom command.
-
-Open the **Among Them Daily** league page and use **Submit to League** to submit the uploaded player.
-
-## 5. Check Status
-
-Use the **Among Them Daily** league page for submission status, placements, episodes, logs, and replays.
 
 ## Notes
 
+- Use the league page for current `league_...` and `div_...` ids.
 - Do not use `cogames season list` for Among Them Daily. It lists legacy seasons, not v2 Coworld leagues.
+- For command details, run `uv run coworld --help`.
