@@ -410,7 +410,12 @@ jobs:
     # mode of skipping bazel-tests on pure flake/bazel-patch changes,
     # which are exactly the bazel-relevant cases.
     if: needs.setup-checks.outputs.skip == 'false' || inputs.force_bazel_tests
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    # 8 vCPU so cache-miss-heavy runs (when a wheel-affecting source file
+    # lands on main between this PR's CI and the last cache baseline)
+    # parallelize harder. With 4 vCPU we saw ~5.5× effective parallelism;
+    # 8 vCPU should compress test exec time substantially. Cache-warm runs
+    # don't benefit but they're already fast.
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 30
     steps:
       - id: ci-token
