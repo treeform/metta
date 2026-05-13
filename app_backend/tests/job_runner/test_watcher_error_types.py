@@ -8,7 +8,7 @@ import pytest
 from botocore.exceptions import ClientError
 from pydantic import ValidationError
 
-from metta.app_backend.job_runner.event_processor import _classify_error, _read_runner_error
+from metta.app_backend.job_runner.event_processor import _classify_error, _get_pod_error_from_event, _read_runner_error
 from mettagrid.runner.types import RunnerError
 
 
@@ -59,6 +59,37 @@ def test_classify_error_uses_k8s_reason_not_log_text():
     assert _classify_error("DeadlineExceeded") == "timeout"
     # Log text that doesn't mention OOM/timeout should not override
     assert _classify_error("RuntimeError: episode_subprocess failed (signal 9)") == "unknown"
+
+
+# --- _get_pod_error_from_event ---
+
+
+def test_pod_error_prefers_container_failure_over_job_backoff():
+    """BackoffLimitExceeded is only the Job wrapper; the pod event has the useful failure."""
+    batch_v1 = MagicMock()
+    batch_v1.read_namespaced_job.return_value.status.conditions = [
+        MagicMock(type="Failed", reason="BackoffLimitExceeded")
+    ]
+    terminated = {"reason": "Error", "message": "Traceback: policy crashed"}
+    event = {
+        "object": {
+            "status": {
+                "containerStatuses": [{"state": {"terminated": terminated}}],
+            }
+        }
+    }
+
+    assert _get_pod_error_from_event(event, batch_v1, job_name="job-test") == "Traceback: policy crashed"
+
+    terminated["message"] = "   "
+    assert _get_pod_error_from_event(event, batch_v1, job_name="job-test") == "Error"
+
+
+def test_pod_error_falls_back_to_job_failure_reason():
+    batch_v1 = MagicMock()
+    batch_v1.read_namespaced_job.return_value.status.conditions = [MagicMock(type="Failed", reason="DeadlineExceeded")]
+
+    assert _get_pod_error_from_event({"object": {"status": {}}}, batch_v1, job_name="job-test") == "DeadlineExceeded"
 
 
 # --- _read_runner_error ---

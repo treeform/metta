@@ -370,24 +370,24 @@ def _get_job_failure_reason(batch_v1: client.BatchV1Api, job_name: str) -> str |
 
 def _get_pod_error_from_event(event_data: dict, batch_v1: client.BatchV1Api, job_name: str | None = None) -> str:
     """Extract error info from stored event data and K8s Job status."""
-    if job_name:
-        job_error = _get_job_failure_reason(batch_v1, job_name)
-        if job_error:
-            return job_error
-
-    # Fall back to pod status
     pod_data = event_data.get("object", {})
     status = pod_data.get("status", {})
 
     if status.get("reason"):
         return status["reason"]
 
-    container_statuses = status.get("containerStatuses", [])
-    for cs in container_statuses:
-        state = cs.get("state", {})
-        terminated = state.get("terminated", {})
-        if terminated.get("reason"):
-            return terminated["reason"]
+    for status_key in ("initContainerStatuses", "containerStatuses"):
+        for container_status in status.get(status_key, []):
+            terminated = container_status.get("state", {}).get("terminated")
+            if terminated:
+                message = (terminated.get("message") or "").strip()
+                reason = (terminated.get("reason") or "").strip()
+                return message or reason or "container terminated"
+
+    if job_name:
+        job_error = _get_job_failure_reason(batch_v1, job_name)
+        if job_error:
+            return job_error
 
     return status.get("message") or "Pod failed"
 
