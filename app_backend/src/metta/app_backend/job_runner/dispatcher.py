@@ -390,6 +390,7 @@ def create_coworld_episode_job(job: JobRequest, policy_version_ids: dict[int, UU
             _env_var("COWORLD_WORKDIR", _COWORLD_WORKDIR),
             _env_var("COWORLD_SERVICE_NAME", service_name),
             _env_var("JOB_ID", str(job.id)),
+            _env_var("JOB_NAME", job_name),
             _env_var("JOB_NAMESPACE", cfg.JOB_NAMESPACE),
             _field_env_var("POD_NAME", "metadata.name"),
             _field_env_var("POD_UID", "metadata.uid"),

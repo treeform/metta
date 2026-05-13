@@ -159,6 +159,7 @@ def test_create_coworld_episode_job_builds_game_and_worker_pod(monkeypatch, mock
 
     body = mock_k8s_client.create_namespaced_job.call_args.kwargs["body"]
     pod_spec = body.spec.template.spec
+    assert pod_spec.share_process_namespace is None
     assert [container.name for container in pod_spec.init_containers] == ["coworld-init-config"]
     assert [container.name for container in pod_spec.containers] == ["game", "worker"]
     init_config = pod_spec.init_containers[0]
@@ -168,6 +169,7 @@ def test_create_coworld_episode_job_builds_game_and_worker_pod(monkeypatch, mock
     init_env = {env.name: env.value for env in init_config.env}
     assert init_env["COGAME_CONFIG_URI"] == "file:///coworld/config.json"
     assert game.image == "paintarena:latest"
+    assert game.restart_policy is None
     assert game.command == ["python"]
     assert game.args == ["/app/game/server.py"]
     assert worker.image == "coworld-coordinator:latest"
@@ -187,6 +189,7 @@ def test_create_coworld_episode_job_builds_game_and_worker_pod(monkeypatch, mock
     worker_env = {env.name: env.value for env in worker.env}
     assert worker_env["COWORLD_WORKDIR"] == "/coworld"
     assert worker_env["COWORLD_SERVICE_NAME"] == f"job-{job.id.hex[:8]}-game"
+    assert worker_env["JOB_NAME"] == f"job-{job.id.hex[:8]}"
     assert json.loads(worker_env["POLICY_LOG_URLS"]) == {
         "0": f"presigned://put/observatory-private/jobs/{job.id}/policy_agent_0.txt"
     }
@@ -243,9 +246,13 @@ def test_create_coworld_episode_job_passes_policy_secrets_to_worker(monkeypatch,
     dispatcher.create_coworld_episode_job(job, policy_version_ids={0: policy_version_id})
 
     body = mock_k8s_client.create_namespaced_job.call_args.kwargs["body"]
+    assert body.spec.template.spec.share_process_namespace is None
+    game = body.spec.template.spec.containers[0]
     worker = body.spec.template.spec.containers[1]
+    game_env = {env.name: env.value for env in game.env}
     worker_env = {env.name: env.value for env in worker.env}
     secrets_key = f"job-secrets/{job.id}/bundle.json"
+    assert "POLICY_SECRETS_URI" not in game_env
     assert worker_env["POLICY_SECRETS_URI"] == f"presigned://get/observatory-secrets/{secrets_key}"
 
     secret_put = next(call for call in s3_client.put_object.call_args_list if call.kwargs["Key"] == secrets_key)

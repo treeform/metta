@@ -213,6 +213,7 @@ class EventCtx:
     pod_name: str
     job_name: str | None
     container_running: bool
+    container_failed: bool
 
     @staticmethod
     def parse(event_data: dict) -> EventCtx | None:
@@ -240,6 +241,7 @@ class EventCtx:
 
         container_statuses = status.get("containerStatuses", [])
         container_running = any(cs.get("state", {}).get("running") for cs in container_statuses)
+        container_failed = _event_has_failed_container(status)
 
         return EventCtx(
             event_type=event_data.get("type", ""),
@@ -248,7 +250,36 @@ class EventCtx:
             pod_name=pod_name,
             job_name=job_name,
             container_running=container_running,
+            container_failed=container_failed,
         )
+
+
+def _event_has_failed_container(status: dict) -> bool:
+    for cs in status.get("containerStatuses", []):
+        terminated = cs.get("state", {}).get("terminated")
+        if terminated and terminated.get("exitCode", 0) != 0:
+            return True
+    return False
+
+
+def _pod_failed_container_error(pod: client.V1Pod) -> str | None:
+    if not pod.status or not pod.status.container_statuses:
+        return None
+    for cs in pod.status.container_statuses:
+        if not cs.state or not cs.state.terminated:
+            continue
+        terminated = cs.state.terminated
+        if terminated.exit_code == 0:
+            continue
+        reason = terminated.reason or "terminated"
+        return f"Container {cs.name} {reason} with exit code {terminated.exit_code}"
+    return None
+
+
+def _pod_job_name(pod: client.V1Pod) -> str | None:
+    if not pod.metadata or not pod.metadata.owner_references:
+        return None
+    return next((ref.name for ref in pod.metadata.owner_references if ref.kind == "Job"), None)
 
 
 def _read_results_from_s3(job_id: UUID, bucket: str, key: str) -> tuple[PureSingleEpisodeResult | None, str | None]:
@@ -946,8 +977,15 @@ def _handle_pod_deleted(
     event_data: dict,
 ):
     if ctx.phase not in ("Succeeded", "Failed"):
-        _update_job_status(ctx.job_id, JobStatus.failed, error="Pod deleted unexpectedly", error_type="pod_deleted")
-        logger.warning(f"Job {ctx.job_id} failed: pod {ctx.pod_name} deleted unexpectedly (phase={ctx.phase})")
+        runner_error = _read_runner_error(ctx.job_id)
+        if runner_error:
+            error = runner_error.message
+            error_type = runner_error.error_type
+        else:
+            error = "Pod deleted unexpectedly"
+            error_type = "pod_deleted"
+        _update_job_status(ctx.job_id, JobStatus.failed, error=error, error_type=error_type)
+        logger.warning(f"Job {ctx.job_id} failed: pod {ctx.pod_name} deleted unexpectedly (phase={ctx.phase}): {error}")
         _cleanup_policy_secrets_bundle(ctx.job_id)
 
 
@@ -967,6 +1005,8 @@ _PHASE_PRIORITY: dict[str, int] = {
 def _event_priority(ctx: EventCtx) -> int:
     """Priority for dedup: higher = more terminal, more useful to process."""
     if ctx.event_type in ("ADDED", "MODIFIED"):
+        if ctx.container_failed:
+            return _PHASE_PRIORITY["Failed"]
         return _PHASE_PRIORITY.get(ctx.phase or "", 0)
     if ctx.event_type == "DELETED" and ctx.phase not in ("Succeeded", "Failed"):
         return 2
@@ -985,6 +1025,9 @@ def _process_event(
         return
 
     if ctx.event_type in ("ADDED", "MODIFIED"):
+        if ctx.container_failed:
+            _handle_pod_failed(core_v1, batch_v1, ctx, event.event)
+            return
         handler = _PHASE_HANDLERS.get(ctx.phase or "")
         if handler:
             handler(core_v1, batch_v1, ctx, event.event)
@@ -1094,7 +1137,7 @@ def _reconcile_completed_coworld_job_from_results(job: JobRequest, engine: Engin
 
 
 @trace("tournament.job.reconcile")
-def _reconcile_stale_jobs(core_v1: client.CoreV1Api):
+def _reconcile_stale_jobs(core_v1: client.CoreV1Api, batch_v1: client.BatchV1Api | None = None):
     """
     Reconcile jobs that are marked running/dispatched but have no active pod.
 
@@ -1111,10 +1154,15 @@ def _reconcile_stale_jobs(core_v1: client.CoreV1Api):
         return
 
     active_job_ids: set[UUID] = set()
+    failed_pods_by_job_id: dict[UUID, tuple[str, str | None, str]] = {}
     for pod in pods.items:
         info = _get_job_info(pod)
         if info:
-            active_job_ids.add(info[0])
+            failed_error = _pod_failed_container_error(pod)
+            if failed_error:
+                failed_pods_by_job_id[info[0]] = (info[1], _pod_job_name(pod), failed_error)
+            else:
+                active_job_ids.add(info[0])
 
     engine = _get_db_engine()
     running_jobs = list_jobs_by_status(engine, [JobStatus.running, JobStatus.dispatched], limit=1000)
@@ -1124,6 +1172,21 @@ def _reconcile_stale_jobs(core_v1: client.CoreV1Api):
     completed_count = 0
     skipped_count = 0
     for job in running_jobs:
+        failed_pod = failed_pods_by_job_id.get(job.id)
+        if failed_pod is not None:
+            if _reconcile_completed_coworld_job_from_results(job, engine):
+                completed_count += 1
+                continue
+            pod_name, job_name, failed_error = failed_pod
+            logger.warning(f"Reconciliation: job {job.id} marked {job.status} but pod {pod_name} failed")
+            capture_pod_logs(core_v1, pod_name, job.id)
+            _update_job_status(job.id, JobStatus.failed, error=failed_error, error_type="container_failed")
+            if batch_v1 is not None and job_name is not None:
+                _delete_k8s_job(batch_v1, job_name)
+            _cleanup_policy_secrets_bundle(job.id)
+            stale_count += 1
+            continue
+
         if job.id not in active_job_ids:
             if _reconcile_completed_coworld_job_from_results(job, engine):
                 completed_count += 1
@@ -1182,7 +1245,7 @@ def run_event_processor():
                     logger.warning("Eval cluster clients unavailable, retrying in 30s")
                     time.sleep(30)
                     continue
-                core_v1, _ = clients
+                core_v1, batch_v1 = clients
 
                 processed = _process_batch(executor, cfg, refresh_gauges=refresh_gauges)
                 if processed > 0:
@@ -1193,7 +1256,7 @@ def run_event_processor():
                 if processed == 0:
                     now = time.monotonic()
                     if now - last_reconcile >= RECONCILE_INTERVAL_SECONDS:
-                        _reconcile_stale_jobs(core_v1)
+                        _reconcile_stale_jobs(core_v1, batch_v1)
                         last_reconcile = now
 
             except Exception as e:

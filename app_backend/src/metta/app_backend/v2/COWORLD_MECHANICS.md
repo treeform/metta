@@ -132,11 +132,14 @@ Coworld match execution starts when v2 pipeline code creates episode requests fo
 The backend dispatches Coworld jobs to the eval cluster as ordinary Kubernetes Jobs. The parent job contains:
 
 - `coworld-init-config`, which writes the concrete game config and generated player tokens.
-- `game`, which runs `manifest.game.runnable`.
+- `game`, a regular non-restarting container that runs `manifest.game.runnable`.
 - `worker`, the coordinator entrypoint from `coworld.runner.kubernetes_runner`.
 
 The coordinator creates one child pod per player runnable. Player pods receive only their slot token, slot index, and
-the game websocket URL. The game writes results and replay artifacts to the paths/URIs supplied by the runner.
+the game websocket URL. The game writes results and replay artifacts to the paths/URIs supplied by the runner. The
+game container is not restarted. If the coordinator fails before the episode completes, it writes runner error info,
+deletes child player pods, then deletes the parent Kubernetes Job so Kubernetes terminates the game container without
+sharing the worker process namespace with the user-supplied game image.
 
 See `packages/coworld/src/coworld/runner/KUBERNETES_RUNNER_README.md` for pod shape, environment variables, artifact
 URIs, RBAC, and cleanup behavior.

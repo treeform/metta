@@ -118,8 +118,9 @@ class TestHandlePodRunning:
 
 
 class TestHandlePodDeleted:
+    @patch("metta.app_backend.job_runner.event_processor._read_runner_error", return_value=None)
     @patch("metta.app_backend.job_runner.event_processor._update_job_status")
-    def test_deleted_marks_failed_non_terminal_phase(self, mock_update):
+    def test_deleted_marks_failed_non_terminal_phase(self, mock_update, mock_read_runner_error):
         core_v1 = MagicMock()
         batch_v1 = MagicMock()
 
@@ -129,6 +130,7 @@ class TestHandlePodDeleted:
 
         _handle_pod_deleted(core_v1, batch_v1, ctx, ev)
         mock_update.assert_called_once()
+        mock_read_runner_error.assert_called_once_with(ctx.job_id)
 
     def test_deleted_skips_terminal_phase(self):
         core_v1 = MagicMock()

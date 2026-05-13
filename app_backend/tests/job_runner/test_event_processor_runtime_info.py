@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 from metta.app_backend.job_runner.event_processor import _process_event
 from metta.app_backend.models.job_request import JobRequest, JobStatus, JobType
 from metta.app_backend.models.k8s_events import K8sEvent
-from mettagrid.runner.types import PureSingleEpisodeResult, RuntimeInfo
+from mettagrid.runner.types import PureSingleEpisodeResult, RunnerError, RuntimeInfo
 
 RUNNER_IMAGE = "ghcr.io/metta-ai/episode-runner:compat-v0.5"
 RUNNER_IMAGE_ID = "ghcr.io/metta-ai/episode-runner@sha256:abc123"
@@ -48,6 +48,64 @@ def _succeeded_event(job_id: UUID) -> K8sEvent:
                     "phase": "Succeeded",
                     "containerStatuses": [{"image": RUNNER_IMAGE, "imageID": RUNNER_IMAGE_ID}],
                 },
+            },
+        },
+    )
+
+
+def _running_event_with_failed_worker(job_id: UUID) -> K8sEvent:
+    return K8sEvent(
+        cluster="test",
+        event_time=datetime.now(UTC),
+        event={
+            "type": "MODIFIED",
+            "object": {
+                "metadata": {
+                    "name": f"pod-{job_id.hex[:8]}",
+                    "labels": {"app": "episode-runner", "job-id": str(job_id)},
+                    "ownerReferences": [{"kind": "Job", "name": f"job-{job_id.hex[:8]}"}],
+                },
+                "status": {
+                    "phase": "Running",
+                    "containerStatuses": [
+                        {
+                            "name": "game",
+                            "image": "test-game:latest",
+                            "imageID": "test-game@sha256:def456",
+                            "state": {"running": {"startedAt": "2026-05-12T21:58:22Z"}},
+                        },
+                        {
+                            "name": "worker",
+                            "image": RUNNER_IMAGE,
+                            "imageID": RUNNER_IMAGE_ID,
+                            "state": {
+                                "terminated": {
+                                    "exitCode": 1,
+                                    "reason": "Error",
+                                    "finishedAt": "2026-05-12T22:58:24Z",
+                                }
+                            },
+                        },
+                    ],
+                },
+            },
+        },
+    )
+
+
+def _deleted_running_event(job_id: UUID) -> K8sEvent:
+    return K8sEvent(
+        cluster="test",
+        event_time=datetime.now(UTC),
+        event={
+            "type": "DELETED",
+            "object": {
+                "metadata": {
+                    "name": f"pod-{job_id.hex[:8]}",
+                    "labels": {"app": "episode-runner", "job-id": str(job_id)},
+                    "ownerReferences": [{"kind": "Job", "name": f"job-{job_id.hex[:8]}"}],
+                },
+                "status": {"phase": "Running", "containerStatuses": []},
             },
         },
     )
@@ -101,6 +159,56 @@ def test_failed_event_updates_job_with_runtime_info() -> None:
     assert result_capture["instance_type"] == "m5.xlarge"
     assert result_capture["git_commit"] == "abc123"
     assert result_capture["cogames_version"] == "0.5.0"
+
+
+def test_running_event_with_failed_worker_marks_job_failed() -> None:
+    job_id = uuid4()
+    job = JobRequest(
+        id=job_id,
+        job={"policy_uris": ["mock://random"], "assignments": [0], "env": {"game": {"num_agents": 1}}},
+        status=JobStatus.running,
+        job_type=JobType.coworld_episode,
+        user_id="test-user",
+    )
+
+    core_v1 = MagicMock()
+    batch_v1 = MagicMock()
+
+    with (
+        patch("metta.app_backend.job_runner.event_processor._fetch_job_if_actionable", return_value=job),
+        patch("metta.app_backend.job_runner.event_processor._update_job_status") as update_status,
+        patch("metta.app_backend.job_runner.event_processor.capture_pod_logs"),
+        patch("metta.app_backend.job_runner.event_processor._read_runner_error", return_value=None),
+        patch("metta.app_backend.job_runner.event_processor._extract_error_from_logs_with_retry", return_value=None),
+        patch("metta.app_backend.job_runner.event_processor._get_pod_error_from_event", return_value="Error"),
+        patch("metta.app_backend.job_runner.event_processor._build_result_metadata", return_value={}),
+        patch("metta.app_backend.job_runner.event_processor._delete_k8s_job") as delete_job,
+        patch("metta.app_backend.job_runner.event_processor._cleanup_policy_secrets_bundle"),
+    ):
+        _process_event(core_v1, batch_v1, _running_event_with_failed_worker(job_id))
+
+    update_status.assert_called_once()
+    assert update_status.call_args.args[:2] == (job_id, JobStatus.failed)
+    delete_job.assert_called_once_with(batch_v1, f"job-{job_id.hex[:8]}")
+
+
+def test_deleted_running_event_uses_runner_error() -> None:
+    job_id = uuid4()
+    core_v1 = MagicMock()
+    batch_v1 = MagicMock()
+
+    with (
+        patch("metta.app_backend.job_runner.event_processor._update_job_status") as update_status,
+        patch(
+            "metta.app_backend.job_runner.event_processor._read_runner_error",
+            return_value=RunnerError(error_type="crash", message="episode failed"),
+        ),
+        patch("metta.app_backend.job_runner.event_processor._cleanup_policy_secrets_bundle") as cleanup,
+    ):
+        _process_event(core_v1, batch_v1, _deleted_running_event(job_id))
+
+    update_status.assert_called_once_with(job_id, JobStatus.failed, error="episode failed", error_type="crash")
+    cleanup.assert_called_once_with(job_id)
 
 
 def test_succeeded_event_marks_failed_when_episode_recording_fails() -> None:
