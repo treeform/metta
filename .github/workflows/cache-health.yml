@@ -1,0 +1,168 @@
+name: "Cache health check"
+
+# Daily check that BuildBuddy's remote cache is actually serving entries,
+# AND that bazel + Nix are producing reproducible action keys across CI
+# runners. Two jobs back-to-back on the same commit, both with fresh CI
+# runners and NO Nix-store cache:
+#
+#   populate: full build of main HEAD. Uploads action results to BB.
+#   verify:   same SHA, fresh runner, fresh Nix build of pyenv. Runs
+#             the same bazel test. Expects 0 action-cache misses; if
+#             any action misses the cache, the verify job fails.
+#
+# A miss in verify means one of:
+#   (a) pyenv non-determinism across runners (the uv_cache.json class —
+#       the fix is in flake.nix's stripUvCacheJson wrapping; this
+#       workflow catches future regressions);
+#   (b) some other input bazel computes differently across runners;
+#   (c) BB evicted populate's uploads within ~10 minutes (shouldn't
+#       happen, per BB plan retention guarantees).
+#
+# All three are bugs we'd want to know about; the workflow surfaces the
+# two BB invocation URLs in the failure output so they can be diffed.
+
+on:
+  schedule:
+    # 6am UTC daily.
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+env:
+  CI_APP_CLIENT_ID: ${{ secrets.CI_APP_CLIENT_ID }}
+  CI_APP_PRIVATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY }}
+
+jobs:
+  populate:
+    name: "Populate cache (build #1)"
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+      invocation_id: ${{ steps.bazel.outputs.invocation_id }}
+    steps:
+      - id: ci-token
+        uses: actions/create-github-app-token@v3.1.1
+        with:
+          client-id: ${{ env.CI_APP_CLIENT_ID }}
+          private-key: ${{ env.CI_APP_PRIVATE_KEY }}
+
+      - uses: actions/checkout@v6
+        with:
+          token: ${{ steps.ci-token.outputs.token }}
+
+      - id: sha
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@v17
+        with:
+          extra-conf: |
+            experimental-features = nix-command flakes
+
+      # Deliberately NO cache-nix-action: each run must rebuild pyenv
+      # from scratch so we exercise pyenv determinism across runners.
+
+      - name: Pre-build pyenv
+        run: nix build .#pyenv --no-link
+
+      - name: Run Bazel tests (populates BB cache)
+        id: bazel
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+        run: |
+          if [[ -z "${BUILDBUDDY_API_KEY:-}" ]]; then
+            echo "::error::BUILDBUDDY_API_KEY missing — workflow requires BB access"
+            exit 1
+          fi
+          ARGS=(
+            --config=remote
+            --output_base=/tmp/bazel-populate
+            "--build_metadata=ROLE=CACHE_HEALTH_POPULATE"
+            "--build_metadata=GITHUB_RUN_ID=${GITHUB_RUN_ID}"
+            "--build_metadata=VISIBILITY=PUBLIC"
+          )
+          mapfile -t TARGETS < <(grep -vE '^#|^$' .github/ci/test-targets.txt)
+          # Capture stdout so we can extract the BB invocation id.
+          set -o pipefail
+          nix develop .#bazel --command bazel test "${ARGS[@]}" "${TARGETS[@]}" \
+            2>&1 | tee /tmp/bazel-output.log
+          INV=$(grep -oE 'app\.buildbuddy\.io/invocation/[a-f0-9-]+' /tmp/bazel-output.log \
+                | head -1 | awk -F/ '{print $NF}')
+          echo "invocation_id=$INV" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Populate invocation::https://app.buildbuddy.io/invocation/$INV"
+
+  verify:
+    name: "Verify cache hits (build #2)"
+    needs: populate
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    steps:
+      - id: ci-token
+        uses: actions/create-github-app-token@v3.1.1
+        with:
+          client-id: ${{ env.CI_APP_CLIENT_ID }}
+          private-key: ${{ env.CI_APP_PRIVATE_KEY }}
+
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.populate.outputs.sha }}
+          token: ${{ steps.ci-token.outputs.token }}
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@v17
+        with:
+          extra-conf: |
+            experimental-features = nix-command flakes
+
+      # Same as populate: NO cache-nix-action. pyenv MUST rebuild from
+      # scratch on this fresh runner to test cross-runner reproducibility.
+
+      - name: Pre-build pyenv
+        run: nix build .#pyenv --no-link
+
+      - name: Run Bazel tests (expects all hits from BB)
+        id: bazel
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+        run: |
+          if [[ -z "${BUILDBUDDY_API_KEY:-}" ]]; then
+            echo "::error::BUILDBUDDY_API_KEY missing"
+            exit 1
+          fi
+          ARGS=(
+            --config=remote
+            --output_base=/tmp/bazel-verify
+            "--build_metadata=ROLE=CACHE_HEALTH_VERIFY"
+            "--build_metadata=GITHUB_RUN_ID=${GITHUB_RUN_ID}"
+            "--build_metadata=VISIBILITY=PUBLIC"
+            # We expect every action to be cached. Don't upload anything
+            # back so a regression doesn't pollute BB with churn entries.
+            --noremote_upload_local_results
+          )
+          mapfile -t TARGETS < <(grep -vE '^#|^$' .github/ci/test-targets.txt)
+          set -o pipefail
+          nix develop .#bazel --command bazel test "${ARGS[@]}" "${TARGETS[@]}" \
+            2>&1 | tee /tmp/bazel-output.log
+          INV=$(grep -oE 'app\.buildbuddy\.io/invocation/[a-f0-9-]+' /tmp/bazel-output.log \
+                | head -1 | awk -F/ '{print $NF}')
+          echo "invocation_id=$INV" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Verify invocation::https://app.buildbuddy.io/invocation/$INV"
+
+      - name: Fail if any cache misses
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+        run: |
+          INV="${{ steps.bazel.outputs.invocation_id }}"
+          POPULATE="${{ needs.populate.outputs.invocation_id }}"
+          STATS=$(curl -s -X POST "https://app.buildbuddy.io/rpc/BuildBuddyService/GetInvocation" \
+            -H "x-buildbuddy-api-key: $BUILDBUDDY_API_KEY" \
+            -H "Content-Type: application/json" \
+            -d "{\"lookup\":{\"invocationId\":\"$INV\"}}")
+          HITS=$(echo "$STATS" | python3 -c "import json,sys; print(json.load(sys.stdin)['invocation'][0]['cacheStats'].get('actionCacheHits','0'))")
+          MISSES=$(echo "$STATS" | python3 -c "import json,sys; print(json.load(sys.stdin)['invocation'][0]['cacheStats'].get('actionCacheMisses','0'))")
+          echo "Verify pass: $HITS action-cache hits, $MISSES action-cache misses"
+          if [[ "${MISSES:-0}" -gt 0 ]]; then
+            echo "::error title=Cache health check failed::Verify pass had $MISSES action-cache misses after a same-SHA populate pass uploaded results minutes earlier. Either pyenv/bazel is producing different action keys across runners, or BB evicted within ~10 minutes."
+            echo "::error::Populate invocation: https://app.buildbuddy.io/invocation/$POPULATE"
+            echo "::error::Verify invocation:   https://app.buildbuddy.io/invocation/$INV"
+            exit 1
+          fi
+          echo "::notice title=Cache health OK::All $HITS actions served from BB cache; 0 misses."
