@@ -15,7 +15,7 @@ links:
         url: https://softmax.com/observatory/sql-query
         short_urls: [os]
       - name: Tournament
-        url: https://softmax.com/observatory/tournament
+        url: https://softmax.com/observatory/v2#tab=leagues
         short_urls: [ot]
       - name: Freeplay
         url: https://softmax.com/observatory/freeplay
@@ -100,6 +100,9 @@ links:
     url: https://grafana.softmax-research.net/
     short_urls: [gf, grafana]
     icon: https://img.icons8.com/?size=100&id=bMkmDxPRZAld&format=png&color=000000
+  - name: LocalStack
+    url: https://app.localstack.cloud
+    short_urls: [localstack]
   - name: AWS
     url: https://softmaxx.awsapps.com/start/
     icon: https://img.icons8.com/?size=100&id=33039&format=png&color=000000
