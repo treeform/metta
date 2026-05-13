@@ -1022,10 +1022,10 @@ describe("V2Explorer", () => {
     expect(screen.getByRole("link", { name: "Download Replay" })).toBeTruthy();
     expect(screen.queryByTitle("Coworld replay")).toBeNull();
     expect(
-      screen.queryByText(
-        "coworld replay cow_123 https://replays.example.com/replay.json.z",
+      screen.getByText(
+        "uv run coworld replay cow_123 https://replays.example.com/replay.json.z",
       ),
-    ).toBeNull();
+    ).toBeTruthy();
   });
 
   it("renders Coworld episode requests without mod fields", async () => {

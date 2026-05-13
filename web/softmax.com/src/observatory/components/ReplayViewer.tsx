@@ -5,6 +5,7 @@ import { FC, useState } from "react";
 import { METTASCOPE_REPLAY_URL_PREFIX } from "../constants";
 import { coworldReplayRoute } from "../lib/routes";
 import { A } from "./A";
+import { CopyCodeBlock } from "./CopyCodeBlock";
 import { SmallHeader } from "./SmallHeader";
 
 const BITWORLD_AMONG_THEM_VIEWER_URL =
@@ -79,6 +80,10 @@ export const ReplayViewer: FC<ReplayViewerProps> = ({
     viewer === "coworld" && coworldId && replayUrl
       ? coworldReplayRoute(coworldId, replayUrl)
       : null;
+  const coworldReplayCommand =
+    viewer === "coworld" && coworldId && replayUrl
+      ? `uv run coworld replay ${coworldId} ${replayUrl}`
+      : null;
 
   if (
     !normalized &&
@@ -123,17 +128,19 @@ export const ReplayViewer: FC<ReplayViewerProps> = ({
           </div>
         )}
         {showExternalLink && downloadHref ? (
-          <div className="flex items-center gap-3 text-sm">
-            <A href={downloadHref} target="_blank" rel="noopener noreferrer">
+          <div className="text-sm">
+            <A
+              href={downloadHref}
+              download
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               Download Replay
             </A>
-            <button
-              onClick={handleCopyUrl}
-              className="text-accent-strong hover:text-accent cursor-pointer hover:underline"
-            >
-              {copied ? "Copied!" : "Copy Url"}
-            </button>
           </div>
+        ) : null}
+        {coworldReplayCommand ? (
+          <CopyCodeBlock code={coworldReplayCommand} />
         ) : null}
       </div>
     );

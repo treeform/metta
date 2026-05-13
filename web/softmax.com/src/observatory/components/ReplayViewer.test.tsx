@@ -81,6 +81,12 @@ describe("ReplayViewer", () => {
     ).toBe(
       `/observatory/coworld-replays/${encodeURIComponent("cow_11111111-1111-1111-1111-111111111111")}?replay_uri=${encodeURIComponent(replayUrl)}`,
     );
+    expect(
+      screen.getByText(
+        "uv run coworld replay cow_11111111-1111-1111-1111-111111111111 s3://softmax-public/replays/job.json.z",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Copy Url" })).toBeNull();
     expect(screen.queryByTitle("Episode replay")).toBeNull();
   });
 });
