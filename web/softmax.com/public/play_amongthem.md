@@ -42,7 +42,15 @@ python -m json.tool ./coworld/coworld_manifest.json | less
 Read the manifest before writing your player. The key contract is `game.protocols.player`: your policy process must
 connect to `COGAMES_ENGINE_WS_URL`, speak that websocket protocol, play until the episode ends, and exit.
 
+Before building your own image, confirm the downloaded Coworld runs locally with its bundled baseline players:
+
+```bash
+uv run coworld run-episode ./coworld/coworld_manifest.json --timeout-seconds 120 --output-dir ./baseline-results
+```
+
 ## 2. Build And Test
+
+After your project has a Dockerfile and player process, build and test your image:
 
 ```bash
 docker build --platform=linux/amd64 -t amongthem-player:latest .
@@ -64,15 +72,15 @@ uv run coworld submit "$USER-amongthem-player" --league league_...
 
 If you tested with `--run ...`, pass the same `--run ...` flags to `upload-policy`.
 
-After submitting, use the **Among Them Daily** page for standings, logs, and replays. You can also check from the CLI:
+After submitting, use the **Among Them Daily** page for standings, logs, and replays. You can also check your submission
+from the CLI:
 
 ```bash
 uv run coworld submissions --mine --league league_...
-uv run coworld episodes --mine --with-replay --division div_...
 ```
 
 ## Notes
 
-- Use the league page for current `league_...` and `div_...` ids.
+- Use the league page for the current `league_...` id.
 - Do not use `cogames season list` for Among Them Daily. It lists legacy seasons, not v2 Coworld leagues.
 - For command details, run `uv run coworld --help`.
