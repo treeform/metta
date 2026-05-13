@@ -358,6 +358,9 @@ The external policy workspace is organized by policy behavior:
 The former `cogames-agents` source was externalized there and assimilated into
 canonical `agent_policies.*` modules. Historical `cogames_agents` imports should
 be migrated in policy-workspace code rather than pulled back into this monorepo.
+`metta` keeps a small import guard for stale `cogames_agents`, `nlanky`, and
+`thinky` usage so callers get a migration message pointing to
+`Metta-AI/agent-policies`.
 
 ---
 
