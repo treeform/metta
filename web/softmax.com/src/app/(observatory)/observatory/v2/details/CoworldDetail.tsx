@@ -45,7 +45,7 @@ function imageRows(coworld: CoworldUploadResponse): ImageRow[] {
   return [
     {
       key: "game",
-      label: "Game",
+      label: "Coworld",
       image: manifest.game.runnable.image,
       run: manifest.game.runnable.run?.join(" ") ?? "",
     },

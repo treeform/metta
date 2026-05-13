@@ -281,12 +281,6 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
             },
           },
           {
-            label: league?.game.name ?? "Game",
-            onClick: league
-              ? () => setDetailView({ type: "game", id: league.game.id })
-              : undefined,
-          },
-          {
             label: league?.name ?? "League",
             onClick: league
               ? () => setDetailView({ type: "league", id: league.id })
@@ -341,29 +335,35 @@ export function DivisionDetail({ divisionId }: { divisionId: string }) {
         </div>
       ) : null}
 
-      {myEntry && (
-        <DivisionMyPerformance
-          entry={myEntry}
-          rank={myRank}
-          recentRounds={myRecentRounds}
-          commissionerDescription={null}
-          onRoundClick={(roundId) =>
-            setDetailView({ type: "round", id: roundId })
-          }
-        />
-      )}
-
-      <section className="min-w-0">
-        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-          <h2 className="text-[18px] leading-tight font-[var(--font-serif)] text-[var(--ink)]">
-            Leaderboard
-          </h2>
-          <span className="text-[11.5px] text-[var(--fg-muted)]">
-            {divPlacements.length} active player
-            {divPlacements.length !== 1 ? "s" : ""}
-          </span>
+      <section
+        className={clsx(
+          "grid grid-cols-1 gap-5",
+          myEntry && "xl:grid-cols-[300px_minmax(0,1fr)]",
+        )}
+      >
+        {myEntry && (
+          <DivisionMyPerformance
+            entry={myEntry}
+            rank={myRank}
+            recentRounds={myRecentRounds}
+            commissionerDescription={null}
+            onRoundClick={(roundId) =>
+              setDetailView({ type: "round", id: roundId })
+            }
+          />
+        )}
+        <div className="min-w-0">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+            <h2 className="text-[18px] leading-tight font-[var(--font-serif)] text-[var(--ink)]">
+              Leaderboard
+            </h2>
+            <span className="text-[11.5px] text-[var(--fg-muted)]">
+              {divPlacements.length} active player
+              {divPlacements.length !== 1 ? "s" : ""}
+            </span>
+          </div>
+          <DivisionLeaderboard divisionId={division.id} />
         </div>
-        <DivisionLeaderboard divisionId={division.id} />
       </section>
 
       <section className="grid grid-cols-1 gap-5 xl:grid-cols-[260px_minmax(0,1fr)]">
@@ -558,7 +558,6 @@ function DivisionRoundInspector({
     episodes
       ?.map(episodeReplayHref)
       .filter((href): href is string => href !== null) ?? [];
-  const firstReplayHref = replayLinks[0] ?? null;
 
   return (
     <section className="card overflow-hidden">
@@ -576,16 +575,6 @@ function DivisionRoundInspector({
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {firstReplayHref ? (
-              <a
-                href={firstReplayHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="rounded-[3px] border border-[var(--border-strong)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ink)] hover:bg-[var(--surface-alt)]"
-              >
-                Watch replay
-              </a>
-            ) : null}
             <button
               type="button"
               onClick={() => onOpenRound(detail.id)}
@@ -782,10 +771,15 @@ function DivisionMyPerformance({
   return (
     <section className="border-l-2 border-[var(--accent-strong)] pl-5">
       <h2 className="text-[18px] leading-tight font-[var(--font-serif)] text-[var(--ink)]">
-        Your Performance
+        Your performance
       </h2>
 
-      <div className="mt-1 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-8">
+      <div
+        className={clsx(
+          "mt-1 grid gap-8",
+          commissionerDescription && "grid-cols-[minmax(0,1fr)_minmax(0,1fr)]",
+        )}
+      >
         <div className="min-w-0">
           {rank != null && (
             <div className="flex items-baseline gap-3">

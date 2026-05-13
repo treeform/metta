@@ -2,20 +2,22 @@
 
 import clsx from "clsx";
 
-import type { GamePublic } from "@observatory/lib/api";
+type CoworldFilterItem = {
+  id: string;
+  name: string;
+  color?: string;
+};
 
-export function GameFilterBar({
-  games,
-  selectedGameId,
+export function CoworldFilterBar({
+  coworlds,
+  selectedCoworldId,
   onSelect,
-  gameColorMap,
 }: {
-  games: GamePublic[];
-  selectedGameId: string | null;
+  coworlds: CoworldFilterItem[];
+  selectedCoworldId: string | null;
   onSelect: (id: string | null) => void;
-  gameColorMap?: Map<string, string>;
 }) {
-  if (games.length <= 1) return null;
+  if (coworlds.length <= 1) return null;
 
   return (
     <div className="flex items-center gap-1.5">
@@ -24,26 +26,25 @@ export function GameFilterBar({
         onClick={() => onSelect(null)}
         className={clsx(
           "rounded-[3px] px-3 py-1.5 text-[11.5px] font-semibold tracking-[0.04em] transition-colors focus:outline-none",
-          selectedGameId === null
+          selectedCoworldId === null
             ? "text-[var(--cta-foreground)]"
             : "text-[var(--fg-muted)] hover:text-[var(--fg)]",
         )}
         style={
-          selectedGameId === null
+          selectedCoworldId === null
             ? { backgroundColor: "var(--ink)" }
             : undefined
         }
       >
         All
       </button>
-      {games.map((g) => {
-        const color = gameColorMap?.get(g.id);
-        const isSelected = selectedGameId === g.id;
+      {coworlds.map((coworld) => {
+        const isSelected = selectedCoworldId === coworld.id;
         return (
           <button
-            key={g.id}
+            key={coworld.id}
             type="button"
-            onClick={() => onSelect(g.id)}
+            onClick={() => onSelect(coworld.id)}
             className={clsx(
               "flex items-center gap-1.5 rounded-[3px] px-3 py-1.5 text-[11.5px] font-semibold tracking-[0.04em] transition-colors focus:outline-none",
               isSelected
@@ -52,19 +53,21 @@ export function GameFilterBar({
             )}
             style={
               isSelected
-                ? { backgroundColor: color ?? "var(--ink)" }
+                ? { backgroundColor: coworld.color ?? "var(--ink)" }
                 : undefined
             }
           >
-            {color && (
+            {coworld.color && (
               <span
                 className="inline-block h-2.5 w-2.5 rounded-full"
                 style={{
-                  backgroundColor: isSelected ? "var(--cta-foreground)" : color,
+                  backgroundColor: isSelected
+                    ? "var(--cta-foreground)"
+                    : coworld.color,
                 }}
               />
             )}
-            {g.name}
+            {coworld.name}
           </button>
         );
       })}

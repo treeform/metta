@@ -13,7 +13,6 @@ import { NavIcon, type NavIconName, PageTitle } from "./components/primitives";
 import { DivisionDetail } from "./details/DivisionDetail";
 import { CoworldDetail } from "./details/CoworldDetail";
 import { EpisodeRequestDetail } from "./details/EpisodeRequestDetail";
-import { GameDetail } from "./details/GameDetail";
 import { LeagueDetail } from "./details/LeagueDetail";
 import { PlayerDetail, resolvePlayerName } from "./details/PlayerDetail";
 import { PoolDetail } from "./details/PoolDetail";
@@ -38,7 +37,7 @@ import {
 } from "./V2ExplorerContext";
 import { type DataGroup, useV2ExplorerData } from "./useV2ExplorerData";
 import { useV2ExplorerHashState } from "./useV2ExplorerHashState";
-import { findGameOfWeekLeague, GAME_OF_WEEK_LABEL } from "./gameOfWeek";
+import { findGameOfWeekDivision, GAME_OF_WEEK_LABEL } from "./gameOfWeek";
 import "./v2.css";
 
 const SELECTED_PLAYER_STORAGE_KEY = "observatory:v2:selected-player-id";
@@ -173,7 +172,7 @@ const TABS: TabConfig[] = [
     navPosition: "bottom",
     teamOnly: true,
     component: OverviewPage,
-    subtitle: () => "How games, mods, leagues, and divisions relate.",
+    subtitle: () => "How coworlds, leagues, and divisions relate.",
   },
   {
     key: "leagues",
@@ -184,7 +183,7 @@ const TABS: TabConfig[] = [
     navPosition: "top",
     component: LeaguesList,
     subtitle: () =>
-      "Competitions grouped by game. Each league has divisions and rounds.",
+      "Competitions grouped by coworld. Each league has divisions and rounds.",
   },
   {
     key: "divisions",
@@ -269,12 +268,6 @@ type DetailConfig = {
 };
 
 const DETAILS: DetailConfig[] = [
-  {
-    type: "game",
-    tab: "leagues",
-    component: (id) => <GameDetail gameId={id} />,
-    title: (id, d) => d?.games.find((g) => g.id === id)?.name ?? "Game",
-  },
   {
     type: "league",
     tab: "leagues",
@@ -377,12 +370,12 @@ export function V2Explorer() {
     () => players.find((p) => p.id === selectedPlayerId) ?? null,
     [players, selectedPlayerId],
   );
-  const gameOfWeekLeague = useMemo(
-    () => (data ? findGameOfWeekLeague(data.leagues) : null),
+  const gameOfWeekDivision = useMemo(
+    () => (data ? findGameOfWeekDivision(data.leagues, data.divisions) : null),
     [data],
   );
   const gameOfWeekActive =
-    detailView?.type === "league" && detailView.id === gameOfWeekLeague?.id;
+    detailView?.type === "division" && detailView.id === gameOfWeekDivision?.id;
 
   useEffect(() => {
     if (!myState.data) return;
@@ -425,13 +418,15 @@ export function V2Explorer() {
     if (!gameOfWeekRequested || !data) return;
     setActiveTab("leagues");
     setDetailView(
-      gameOfWeekLeague ? { type: "league", id: gameOfWeekLeague.id } : null,
+      gameOfWeekDivision
+        ? { type: "division", id: gameOfWeekDivision.id }
+        : null,
     );
     setGameOfWeekRequested(false);
     resetExpandedRounds();
   }, [
     data,
-    gameOfWeekLeague,
+    gameOfWeekDivision,
     gameOfWeekRequested,
     resetExpandedRounds,
     setActiveTab,
@@ -608,9 +603,11 @@ export function V2Explorer() {
   function openGameOfWeek() {
     setActiveTab("leagues");
     setDetailView(
-      gameOfWeekLeague ? { type: "league", id: gameOfWeekLeague.id } : null,
+      gameOfWeekDivision
+        ? { type: "division", id: gameOfWeekDivision.id }
+        : null,
     );
-    setGameOfWeekRequested(!gameOfWeekLeague);
+    setGameOfWeekRequested(!gameOfWeekDivision);
     resetExpandedRounds();
   }
 

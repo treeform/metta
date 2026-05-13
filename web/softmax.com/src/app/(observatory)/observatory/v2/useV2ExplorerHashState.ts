@@ -4,6 +4,16 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { DetailView, TabKey } from "./types";
 
+const DETAIL_TYPES = new Set<DetailView["type"]>([
+  "league",
+  "division",
+  "round",
+  "pool",
+  "episode-request",
+  "coworld",
+  "player",
+]);
+
 function parseHashValue(hashValue: string): {
   tab: TabKey;
   detail: DetailView | null;
@@ -16,7 +26,9 @@ function parseHashValue(hashValue: string): {
   let detail: DetailView | null = null;
   if (detailStr) {
     const [type, id] = detailStr.split(":");
-    if (type && id) detail = { type: type as DetailView["type"], id };
+    if (id && DETAIL_TYPES.has(type as DetailView["type"])) {
+      detail = { type: type as DetailView["type"], id };
+    }
   }
   return { tab, detail, gameOfWeek: params.get("game_of_week") === "1" };
 }

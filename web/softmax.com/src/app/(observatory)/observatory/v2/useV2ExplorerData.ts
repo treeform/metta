@@ -42,7 +42,6 @@ const TAB_GROUPS: Record<TabKey, DataGroup[]> = {
   uploads: ["core"],
   overview: ["core", "events"],
   "relationship-map": ["schema"],
-  games: ["core"],
   divisions: ["core", "policies", "rounds"],
   "league-policy-memberships": ["core", "policies"],
   submissions: ["core", "policies"],
@@ -51,7 +50,6 @@ const TAB_GROUPS: Record<TabKey, DataGroup[]> = {
 };
 
 const DETAIL_GROUPS: Record<DetailView["type"], DataGroup[]> = {
-  game: ["core"],
   league: ["core"],
   division: ["core"],
   round: ["core", "rounds"],

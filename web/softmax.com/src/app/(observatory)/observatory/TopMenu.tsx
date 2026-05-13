@@ -50,7 +50,6 @@ import {
   leaderboardRoute,
   myDashboardRoute,
   myPoliciesRoute,
-  observatoryV2Route,
   pantheonRoute,
   policiesRoute,
   profileRoute,
@@ -96,34 +95,6 @@ const HomeIcon: FC = () => (
       strokeLinecap="round"
       strokeLinejoin="round"
       d="M3.5 8.5 10 3.75l6.5 4.75v7a.75.75 0 01-.75.75h-4v-4.5h-3.5v4.5h-4a.75.75 0 01-.75-.75v-7Z"
-    />
-  </svg>
-);
-
-const TrophyIcon: FC = () => (
-  <svg
-    xmlns="http://www.w3.org/2000/svg"
-    viewBox="0 0 20 20"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.75"
-    className="h-4 w-4"
-    aria-hidden="true"
-  >
-    <path
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      d="M6 4.25h8v2.5a4 4 0 0 1-8 0v-2.5Z"
-    />
-    <path
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      d="M6 5H4.75A1.75 1.75 0 0 0 3 6.75 3.25 3.25 0 0 0 6.25 10H7m7-5h1.25A1.75 1.75 0 0 1 17 6.75 3.25 3.25 0 0 1 13.75 10H13"
-    />
-    <path
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      d="M10 10v2.5m-2.5 3.25h5"
     />
   </svg>
 );
@@ -949,7 +920,6 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
     const isPolicyFlowActive =
       pathname.startsWith("/observatory/my-policies") ||
       pathname.startsWith("/observatory/policies/");
-    const isV2Active = pathname.startsWith("/observatory/v2");
     const isUniverseActive = pathname.startsWith("/observatory/universe");
     const isLeaderboardActive = pathname.startsWith("/observatory/leaderboard");
     const isMyPoliciesActive = isPolicyFlowActive;
@@ -957,12 +927,6 @@ export const TopMenu: FC<{ currentUser: string; devMode: boolean }> = ({
       pathname === "/" || pathname === "/observatory/all-policies";
 
     const primaryLinks: MenuLinkItem[] = [
-      {
-        href: observatoryV2Route({ gameOfWeek: true }),
-        isActive: isV2Active,
-        label: "Game of the week",
-        icon: <TrophyIcon />,
-      },
       {
         href: myPoliciesRoute(),
         isActive: isMyPoliciesActive,

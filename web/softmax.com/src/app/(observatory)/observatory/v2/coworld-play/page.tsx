@@ -4,7 +4,7 @@ import { getObservatoryApiBaseUrl } from "@/observatory/api-base-url";
 import { getApiHeadersFromSession } from "@/observatory/auth/server";
 import { StandardPageLayout } from "@observatory/components/layouts/StandardPageLayout";
 
-import { CreateGameForm } from "./CreateGameForm";
+import { CreateSessionForm } from "./CreateSessionForm";
 
 type CoworldRow = {
   id: string;
@@ -55,22 +55,22 @@ export default async function CoworldPlayPage() {
             Coworld Play
           </h1>
           <div className="text-foreground-muted text-sm">
-            Host a Coworld game and share a lobby link.
+            Host a Coworld session and share a lobby link.
           </div>
         </div>
       </div>
 
-      <CreateGameForm coworlds={coworlds} />
+      <CreateSessionForm coworlds={coworlds} />
 
       <section className="grid gap-3">
         <h2 className="text-foreground text-base font-semibold">
-          Hosted Games
+          Hosted Coworlds
         </h2>
         <div className="border-border overflow-hidden rounded border">
           <table className="w-full border-collapse text-sm">
             <thead className="bg-surface-alt text-foreground-muted">
               <tr>
-                <th className="px-3 py-2 text-left font-medium">Game</th>
+                <th className="px-3 py-2 text-left font-medium">Coworld</th>
                 <th className="px-3 py-2 text-left font-medium">Players</th>
                 <th className="px-3 py-2 text-left font-medium">Status</th>
                 <th className="px-3 py-2 text-left font-medium">Created</th>
@@ -81,7 +81,7 @@ export default async function CoworldPlayPage() {
               {sessions.length === 0 ? (
                 <tr>
                   <td className="text-foreground-muted px-3 py-4" colSpan={5}>
-                    No hosted games yet.
+                    No hosted sessions yet.
                   </td>
                 </tr>
               ) : (

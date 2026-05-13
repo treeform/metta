@@ -63,7 +63,7 @@ export default async function CoworldPlayLobbyPage({ params }: LobbyPageProps) {
             href={`/observatory/v2/coworld-play/${sessionId}/join`}
             className="bg-accent text-accent-foreground hover:bg-accent-strong rounded px-3 py-2 text-sm font-medium no-underline transition-colors"
           >
-            Join Game
+            Join Session
           </Link>
           {session.global_url ? (
             <a

@@ -16,7 +16,6 @@ export type TabKey =
   | "overview"
   | "relationship-map"
   | "uploads"
-  | "games"
   | "leagues"
   | "divisions"
   | "league-policy-memberships"
@@ -26,7 +25,6 @@ export type TabKey =
   | "you";
 
 export type DetailView =
-  | { type: "game"; id: string }
   | { type: "league"; id: string }
   | { type: "division"; id: string }
   | { type: "round"; id: string }

@@ -58,10 +58,6 @@ export function PoolDetail({ poolId }: { poolId: string }) {
   ];
   if (league) {
     crumbs.push({
-      label: league.game.name,
-      onClick: () => setDetailView({ type: "game", id: league.game.id }),
-    });
-    crumbs.push({
       label: league.name,
       onClick: () => setDetailView({ type: "league", id: league.id }),
     });

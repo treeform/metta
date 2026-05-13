@@ -20,7 +20,7 @@ const CATEGORY_ORDER = [
   },
   {
     key: "configuration",
-    title: "Game configuration",
+    title: "Coworld configuration",
     tables: ["mods", "mod_env_configs", "mettagrid_env_configs"],
   },
   {

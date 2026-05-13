@@ -28,7 +28,10 @@ import {
   SectionHeader,
   StatusTag,
 } from "../shared";
-import { canonicalCoworldIdForGame } from "../canonicalCoworld";
+import {
+  canonicalCoworldIdForGame,
+  coworldNameForGame,
+} from "../canonicalCoworld";
 import { useV2Explorer } from "../V2ExplorerContext";
 
 function useLeagueData(leagueId: string, refreshKey: number) {
@@ -196,7 +199,7 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
     setLeagueRefreshKey((key) => key + 1);
     void refreshData();
   };
-  const leagueSourceName = league.game.coworld_name ?? "Coworld";
+  const leagueSourceName = coworldNameForGame(data, league.game);
   const coworldId = canonicalCoworldIdForGame(data, league.game);
   const leaguePlayPrompt = coworldId
     ? buildLeaguePlayPrompt({
@@ -218,10 +221,6 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
               setActiveTab("leagues");
             },
           },
-          {
-            label: league.game.name,
-            onClick: () => setDetailView({ type: "game", id: league.game.id }),
-          },
           { label: league.name },
         ]}
         title={league.name}
@@ -241,29 +240,12 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
         <section className="card p-5">
-          <div className="mb-4">
-            <Eyebrow>League</Eyebrow>
-            <h2 className="mt-1 text-[20px] leading-tight font-[var(--font-serif)] text-[var(--ink)]">
-              Details
-            </h2>
-            {league.description ? (
-              <p className="mt-2 max-w-[720px] text-[13px] text-[var(--text-muted)] italic">
-                {league.description}
-              </p>
-            ) : null}
-          </div>
-          <div className="grid gap-x-8 gap-y-4 border-t border-[var(--border)] pt-4 sm:grid-cols-2">
-            <div>
-              <div className="eyebrow text-[var(--fg-muted)]">Game</div>
-              <button
-                type="button"
-                onClick={() =>
-                  setDetailView({ type: "game", id: league.game.id })
-                }
-                className="mt-1 text-left text-[14px] font-semibold text-[var(--accent-strong)] hover:underline"
-              >
-                {league.game.name}
-              </button>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <Eyebrow>League</Eyebrow>
+              <h2 className="mt-1 text-[20px] leading-tight font-[var(--font-serif)] text-[var(--ink)]">
+                {league.name}
+              </h2>
             </div>
             <div>
               <div className="eyebrow text-[var(--fg-muted)]">Coworld</div>
@@ -278,16 +260,10 @@ export function LeagueDetail({ leagueId }: { leagueId: string }) {
                   {leagueSourceName}
                 </button>
               ) : (
-                <div className="mt-1 text-[14px] font-semibold text-[var(--ink)]">
+                <div className="mt-1 text-left text-[14px] font-semibold text-[var(--ink)]">
                   {leagueSourceName}
                 </div>
               )}
-            </div>
-            <div>
-              <div className="eyebrow text-[var(--fg-muted)]">Created</div>
-              <div className="mt-1 text-[13px] text-[var(--fg-muted)]">
-                {formatDate(league.created_at)}
-              </div>
             </div>
           </div>
         </section>

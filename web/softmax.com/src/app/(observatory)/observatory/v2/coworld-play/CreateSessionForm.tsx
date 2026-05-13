@@ -17,7 +17,7 @@ type CoworldOption = {
   };
 };
 
-export function CreateGameForm({ coworlds }: { coworlds: CoworldOption[] }) {
+export function CreateSessionForm({ coworlds }: { coworlds: CoworldOption[] }) {
   const router = useRouter();
   const [coworldId, setCoworldId] = useState(coworlds[0]?.id ?? "");
   const [variantId, setVariantId] = useState("");
@@ -59,7 +59,7 @@ export function CreateGameForm({ coworlds }: { coworlds: CoworldOption[] }) {
   if (coworlds.length === 0) {
     return (
       <div className="border-border bg-surface-alt text-foreground-muted rounded border p-4 text-sm">
-        Upload a Coworld before creating a hosted game.
+        Upload a Coworld before creating a hosted session.
       </div>
     );
   }
@@ -117,7 +117,7 @@ export function CreateGameForm({ coworlds }: { coworlds: CoworldOption[] }) {
           disabled={submitting || !coworldId}
           className="bg-accent text-accent-foreground hover:bg-accent-strong disabled:bg-foreground-muted h-9 rounded px-3 text-sm font-medium transition-colors"
         >
-          {submitting ? "Creating..." : "Create Game"}
+          {submitting ? "Creating..." : "Create Session"}
         </button>
         {error ? (
           <span className="text-danger text-sm" role="alert">

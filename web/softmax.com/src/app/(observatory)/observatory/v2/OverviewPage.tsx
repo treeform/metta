@@ -4,30 +4,37 @@ import { useMemo } from "react";
 
 import type {
   DivisionPublic,
-  GamePublic,
   LeaguePublic,
   CompetitionEventPublic,
 } from "@observatory/lib/api";
 
+import {
+  canonicalCoworldIdForGame,
+  coworldKeyForGame,
+  coworldNameForGame,
+} from "./canonicalCoworld";
 import { Eyebrow } from "./components/primitives";
 import { formatCompetitionEventSummary, formatDate } from "./shared";
 import { useV2Explorer } from "./V2ExplorerContext";
+import type { V2ExplorerData } from "./types";
 
 type LeagueNode = {
   league: LeaguePublic;
   divisions: DivisionPublic[];
 };
 
-type GameNode = {
-  game: GamePublic;
+type CoworldNode = {
+  key: string;
+  name: string;
+  coworldId: string | null;
   leagues: LeagueNode[];
 };
 
 function buildTree(
-  games: GamePublic[],
+  data: Pick<V2ExplorerData, "games">,
   leagues: LeaguePublic[],
   divisions: DivisionPublic[],
-): GameNode[] {
+): CoworldNode[] {
   const divisionsByLeague = new Map<string, DivisionPublic[]>();
   for (const d of divisions) {
     const arr = divisionsByLeague.get(d.league.id) ?? [];
@@ -38,25 +45,37 @@ function buildTree(
     arr.sort((a, b) => a.level - b.level);
   }
 
-  const leaguesByGame = new Map<string, LeaguePublic[]>();
-  for (const l of leagues) {
-    const arr = leaguesByGame.get(l.game.id) ?? [];
-    arr.push(l);
-    leaguesByGame.set(l.game.id, arr);
+  const coworlds = new Map<string, CoworldNode>();
+  for (const league of leagues) {
+    const key = coworldKeyForGame(data, league.game);
+    const coworld = coworlds.get(key);
+    if (coworld) {
+      coworld.leagues.push({
+        league,
+        divisions: divisionsByLeague.get(league.id) ?? [],
+      });
+    } else {
+      coworlds.set(key, {
+        key,
+        name: coworldNameForGame(data, league.game),
+        coworldId: canonicalCoworldIdForGame(data, league.game),
+        leagues: [
+          {
+            league,
+            divisions: divisionsByLeague.get(league.id) ?? [],
+          },
+        ],
+      });
+    }
   }
 
-  return games
-    .slice()
+  return [...coworlds.values()]
     .sort((a, b) => a.name.localeCompare(b.name))
-    .map<GameNode>((game) => ({
-      game,
-      leagues: (leaguesByGame.get(game.id) ?? [])
+    .map((coworld) => ({
+      ...coworld,
+      leagues: coworld.leagues
         .slice()
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map<LeagueNode>((league) => ({
-          league,
-          divisions: divisionsByLeague.get(league.id) ?? [],
-        })),
+        .sort((a, b) => a.league.name.localeCompare(b.league.name)),
     }));
 }
 
@@ -169,13 +188,16 @@ function NewsFeed({
 export function OverviewPage() {
   const { data, setActiveTab, setDetailView } = useV2Explorer();
   const tree = useMemo(
-    () => buildTree(data.games, data.leagues, data.divisions),
+    () => buildTree({ games: data.games }, data.leagues, data.divisions),
     [data.games, data.leagues, data.divisions],
   );
 
-  function goto(detail: { type: "game" | "league" | "division"; id: string }) {
+  function goto(detail: {
+    type: "coworld" | "league" | "division";
+    id: string;
+  }) {
     const tabMap = {
-      game: "leagues",
+      coworld: "uploads",
       league: "leagues",
       division: "leagues",
     } as const;
@@ -193,60 +215,69 @@ export function OverviewPage() {
         >
           {tree.length === 0 ? (
             <div className="text-[13px] text-[var(--text-muted)] italic">
-              No games yet.
+              No coworlds yet.
             </div>
           ) : (
-            tree.map((g) => (
-              <div key={g.game.id}>
-                <div>
-                  +{""}
-                  <button
-                    type="button"
-                    onClick={() => goto({ type: "game", id: g.game.id })}
-                    className="link-ink text-[14px] font-semibold hover:underline"
-                  >
-                    {g.game.name}
-                  </button>
-                </div>
-                {g.leagues.map((l) => (
-                  <div key={l.league.id}>
-                    <div className="pl-5">
-                      -{""}
+            tree.map((coworld) => {
+              const coworldId = coworld.coworldId;
+              return (
+                <div key={coworld.key}>
+                  <div>
+                    +{""}
+                    {coworldId ? (
                       <button
                         type="button"
-                        onClick={() =>
-                          goto({ type: "league", id: l.league.id })
-                        }
-                        className="link-ink hover:underline"
+                        onClick={() => goto({ type: "coworld", id: coworldId })}
+                        className="link-ink text-[14px] font-semibold hover:underline"
                       >
-                        {l.league.name}
+                        {coworld.name}
                       </button>
-                      {""}
-                      <span className="text-[var(--fg-muted)]">- league</span>
-                    </div>
-                    {l.divisions.length > 0 ? (
-                      <div className="pl-10">
-                        -{""}
-                        {l.divisions.map((d, i) => (
-                          <span key={d.id}>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                goto({ type: "division", id: d.id })
-                              }
-                              className="link-ink hover:underline"
-                            >
-                              {d.name}
-                            </button>
-                            {i < l.divisions.length - 1 ? " /" : null}
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
+                    ) : (
+                      <span className="text-[14px] font-semibold">
+                        {coworld.name}
+                      </span>
+                    )}
                   </div>
-                ))}
-              </div>
-            ))
+                  {coworld.leagues.map((l) => (
+                    <div key={l.league.id}>
+                      <div className="pl-5">
+                        -{""}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            goto({ type: "league", id: l.league.id })
+                          }
+                          className="link-ink hover:underline"
+                        >
+                          {l.league.name}
+                        </button>
+                        {""}
+                        <span className="text-[var(--fg-muted)]">- league</span>
+                      </div>
+                      {l.divisions.length > 0 ? (
+                        <div className="pl-10">
+                          -{""}
+                          {l.divisions.map((d, i) => (
+                            <span key={d.id}>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  goto({ type: "division", id: d.id })
+                                }
+                                className="link-ink hover:underline"
+                              >
+                                {d.name}
+                              </button>
+                              {i < l.divisions.length - 1 ? " /" : null}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              );
+            })
           )}
         </div>
       </div>

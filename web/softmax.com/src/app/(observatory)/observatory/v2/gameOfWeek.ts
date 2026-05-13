@@ -1,6 +1,6 @@
 "use client";
 
-import type { GamePublic, LeaguePublic } from "@observatory/lib/api";
+import type { DivisionPublic, LeaguePublic } from "@observatory/lib/api";
 
 export const GAME_OF_WEEK_LABEL = "Game of the week";
 export const GAME_OF_WEEK_LEAGUE_SLUG = "among-them-daily";
@@ -13,10 +13,15 @@ export function findGameOfWeekLeague(
   );
 }
 
-export function findGameOfWeekGame(
-  games: GamePublic[],
-  league: LeaguePublic | null,
-): GamePublic | null {
+export function findGameOfWeekDivision(
+  leagues: LeaguePublic[],
+  divisions: DivisionPublic[],
+): DivisionPublic | null {
+  const league = findGameOfWeekLeague(leagues);
   if (!league) return null;
-  return games.find((game) => game.id === league.game.id) ?? league.game;
+  return (
+    divisions
+      .filter((division) => division.league.id === league.id)
+      .sort((a, b) => a.level - b.level)[0] ?? null
+  );
 }

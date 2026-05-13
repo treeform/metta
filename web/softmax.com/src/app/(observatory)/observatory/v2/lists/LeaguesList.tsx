@@ -2,21 +2,26 @@
 
 import { useMemo, useState } from "react";
 
-import type { DivisionPublic, GamePublic } from "@observatory/lib/api";
+import type { DivisionPublic } from "@observatory/lib/api";
 
-import { GameFilterBar } from "../components/GameFilterBar";
+import { CoworldFilterBar } from "../components/CoworldFilterBar";
 import { LeagueCard } from "../components/LeagueCard";
-import {
-  findGameOfWeekGame,
-  findGameOfWeekLeague,
-  GAME_OF_WEEK_LABEL,
-} from "../gameOfWeek";
+import { findGameOfWeekLeague, GAME_OF_WEEK_LABEL } from "../gameOfWeek";
+import { coworldKeyForGame, coworldNameForGame } from "../canonicalCoworld";
 import { useGameColorMap, GAME_COLORS } from "../shared";
 import { useV2Explorer } from "../V2ExplorerContext";
 
-type GameGroup = {
-  game: GamePublic;
+type CoworldGroup = {
+  key: string;
+  name: string;
+  description?: string | null;
   leagues: ReturnType<typeof useV2Explorer>["data"]["leagues"];
+  color: string;
+};
+
+type CoworldFilter = {
+  id: string;
+  name: string;
   color: string;
 };
 
@@ -31,7 +36,9 @@ function compareLeaguesNewestFirst(a: League, b: League) {
 
 export function LeaguesList() {
   const { data, setDetailView } = useV2Explorer();
-  const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
+  const [selectedCoworldId, setSelectedCoworldId] = useState<string | null>(
+    null,
+  );
 
   const divisionsByLeague = useMemo(() => {
     const map = new Map<string, DivisionPublic[]>();
@@ -44,24 +51,25 @@ export function LeaguesList() {
     return map;
   }, [data.divisions]);
 
-  const sortedGames = useMemo(
-    () =>
-      [...data.games]
-        .filter((g) => data.leagues.some((l) => l.game.id === g.id))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [data.games, data.leagues],
-  );
-
   const gameColorMap = useGameColorMap(data.games);
+
+  const coworldFilters = useMemo<CoworldFilter[]>(() => {
+    const filters = new Map<string, CoworldFilter>();
+    for (const league of data.leagues) {
+      const id = coworldKeyForGame(data, league.game);
+      if (filters.has(id)) continue;
+      filters.set(id, {
+        id,
+        name: coworldNameForGame(data, league.game),
+        color: gameColorMap.get(league.game.id) ?? GAME_COLORS[0],
+      });
+    }
+    return [...filters.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [data, gameColorMap]);
 
   const pinnedLeague = useMemo(
     () => findGameOfWeekLeague(data.leagues),
     [data.leagues],
-  );
-
-  const pinnedGame = useMemo(
-    () => findGameOfWeekGame(data.games, pinnedLeague),
-    [data.games, pinnedLeague],
   );
 
   const pinnedLeagues = useMemo(() => {
@@ -69,33 +77,40 @@ export function LeaguesList() {
     return [pinnedLeague];
   }, [pinnedLeague]);
 
-  const grouped = useMemo<GameGroup[]>(() => {
+  const grouped = useMemo<CoworldGroup[]>(() => {
     const leagues = data.leagues
-      .filter((l) => !selectedGameId || l.game.id === selectedGameId)
-      .filter((l) => selectedGameId || l.id !== pinnedLeague?.id)
+      .filter((l) => {
+        const coworldId = coworldKeyForGame(data, l.game);
+        return !selectedCoworldId || coworldId === selectedCoworldId;
+      })
+      .filter((l) => selectedCoworldId || l.id !== pinnedLeague?.id)
       .sort(compareLeaguesNewestFirst);
 
-    const groups: GameGroup[] = [];
-    const seen = new Set<string>();
-    for (const l of leagues) {
-      if (!seen.has(l.game.id)) {
-        seen.add(l.game.id);
-        const game = data.games.find((g) => g.id === l.game.id);
-        if (game) {
-          groups.push({
-            game,
-            leagues: leagues.filter((ll) => ll.game.id === game.id),
-            color: gameColorMap.get(game.id) ?? GAME_COLORS[0],
-          });
-        }
+    const groups = new Map<string, CoworldGroup>();
+    for (const league of leagues) {
+      const key = coworldKeyForGame(data, league.game);
+      const group = groups.get(key);
+      if (group) {
+        group.leagues.push(league);
+      } else {
+        groups.set(key, {
+          key,
+          name: coworldNameForGame(data, league.game),
+          description: league.game.description,
+          leagues: [league],
+          color: gameColorMap.get(league.game.id) ?? GAME_COLORS[0],
+        });
       }
     }
-    return groups;
-  }, [data.leagues, data.games, selectedGameId, pinnedLeague, gameColorMap]);
-  const showingPinnedGame =
-    !selectedGameId && !!pinnedGame && pinnedLeagues.length > 0;
+    return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [data, selectedCoworldId, pinnedLeague, gameColorMap]);
+  const showingPinnedCoworld =
+    !selectedCoworldId && !!pinnedLeague && pinnedLeagues.length > 0;
+  const pinnedCoworldName = pinnedLeague
+    ? coworldNameForGame(data, pinnedLeague.game)
+    : null;
 
-  if (grouped.length === 0 && !selectedGameId && !showingPinnedGame) {
+  if (grouped.length === 0 && !selectedCoworldId && !showingPinnedCoworld) {
     return (
       <div className="py-8 text-center text-[13px] text-[var(--fg-muted)] italic">
         No leagues yet.
@@ -105,19 +120,19 @@ export function LeaguesList() {
 
   return (
     <div className="space-y-5">
-      <GameFilterBar
-        games={sortedGames}
-        selectedGameId={selectedGameId}
-        onSelect={setSelectedGameId}
-        gameColorMap={gameColorMap}
+      <CoworldFilterBar
+        coworlds={coworldFilters}
+        selectedCoworldId={selectedCoworldId}
+        onSelect={setSelectedCoworldId}
       />
 
-      {showingPinnedGame ? (
-        <PinnedGameOfTheWeek
-          game={pinnedGame}
+      {showingPinnedCoworld && pinnedCoworldName ? (
+        <PinnedCoworldOfTheWeek
+          coworldName={pinnedCoworldName}
+          coworldDescription={pinnedLeague.game.description}
           leagues={pinnedLeagues}
           divisionsByLeague={divisionsByLeague}
-          gameColor={gameColorMap.get(pinnedGame.id) ?? GAME_COLORS[0]}
+          color={gameColorMap.get(pinnedLeague.game.id) ?? GAME_COLORS[0]}
           onOpenLeague={(id) => setDetailView({ type: "league", id })}
           onOpenDivision={(id) => setDetailView({ type: "division", id })}
         />
@@ -144,34 +159,36 @@ export function LeaguesList() {
             )),
           )}
         </div>
-      ) : !showingPinnedGame ? (
+      ) : !showingPinnedCoworld ? (
         <div className="py-8 text-center text-[13px] text-[var(--fg-muted)] italic">
-          No leagues for this game.
+          No leagues for this coworld.
         </div>
       ) : null}
     </div>
   );
 }
 
-function PinnedGameOfTheWeek({
-  game,
+function PinnedCoworldOfTheWeek({
+  coworldName,
+  coworldDescription,
   leagues,
   divisionsByLeague,
-  gameColor,
+  color,
   onOpenLeague,
   onOpenDivision,
 }: {
-  game: GamePublic;
+  coworldName: string;
+  coworldDescription?: string | null;
   leagues: League[];
   divisionsByLeague: Map<string, DivisionPublic[]>;
-  gameColor: string;
+  color: string;
   onOpenLeague: (id: string) => void;
   onOpenDivision: (id: string) => void;
 }) {
   return (
     <section
       className="max-w-[720px] border-l-[3px] px-5 py-4"
-      style={{ borderColor: gameColor }}
+      style={{ borderColor: color }}
     >
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
         <div>
@@ -179,11 +196,11 @@ function PinnedGameOfTheWeek({
             {GAME_OF_WEEK_LABEL}
           </div>
           <h2 className="mt-1 text-[26px] leading-tight font-[var(--font-serif)] text-[var(--ink)]">
-            {game.name}
+            {coworldName}
           </h2>
-          {game.description ? (
+          {coworldDescription ? (
             <p className="mt-1 max-w-[560px] text-[13px] text-[var(--text-muted)] italic">
-              {game.description}
+              {coworldDescription}
             </p>
           ) : null}
         </div>
@@ -199,8 +216,8 @@ function PinnedGameOfTheWeek({
             divisions={divisionsByLeague.get(league.id) ?? []}
             onOpenLeague={() => onOpenLeague(league.id)}
             onOpenDivision={onOpenDivision}
-            gameColor={gameColor}
-            barColor={gameColor}
+            gameColor={color}
+            barColor={color}
           />
         ))}
       </div>

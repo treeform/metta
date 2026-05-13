@@ -558,11 +558,15 @@ const GAME_OF_WEEK_RESPONSES = new Map<string, unknown>([
     ],
   ],
   [
-    "/api/observatory/v2/league-submissions?league_id=league-among-them-daily&limit=200",
+    "/api/observatory/v2/divisions/division-among-them-daily/leaderboard?include_recent_rounds=200",
     [],
   ],
   [
-    "/api/observatory/v2/league-policy-memberships?league_id=league-among-them-daily&limit=200",
+    "/api/observatory/v2/rounds?division_id=division-among-them-daily&limit=200&offset=0",
+    { entries: [], total_count: 0, limit: 200, offset: 0 },
+  ],
+  [
+    "/api/observatory/v2/league-policy-memberships?division_id=division-among-them-daily&limit=200",
     [],
   ],
 ]);
@@ -849,7 +853,7 @@ describe("V2Explorer", () => {
     ).toBeNull();
   });
 
-  it("opens the among them daily league from the game of the week shortcut", async () => {
+  it("opens the among them daily division from the game of the week shortcut", async () => {
     stubLocalStorage();
     stubFetch(GAME_OF_WEEK_RESPONSES);
     window.location.hash = "#tab=leagues&game_of_week=1";
@@ -858,11 +862,12 @@ describe("V2Explorer", () => {
 
     await waitFor(() =>
       expect(
-        screen.getByRole("heading", { name: "Among Them Daily" }),
-      ).toBeTruthy(),
+        screen.getAllByRole("heading", { name: "Among Them Daily: Daily" })
+          .length,
+      ).toBeGreaterThan(0),
     );
     expect(window.location.hash).toBe(
-      "#tab=leagues&detail=league:league-among-them-daily",
+      "#tab=leagues&detail=division:division-among-them-daily",
     );
     expect(screen.queryByText("Among Them Fresh")).toBeNull();
   });
@@ -1077,7 +1082,9 @@ describe("V2Explorer", () => {
 
     renderExplorer(false);
 
-    await screen.findByText("No active standings yet.");
+    await screen.findByText("Join a league to start tracking standings.");
+    fireEvent.click(screen.getByRole("button", { name: "Browse leagues" }));
+    await waitFor(() => expect(window.location.hash).toBe("#tab=leagues"));
     expect(screen.queryByText("Available leagues")).toBeNull();
     expect(screen.queryByText(/Nominate/i)).toBeNull();
   });
@@ -1159,7 +1166,7 @@ describe("V2Explorer", () => {
     ]);
   });
 
-  it("shows a league submission prompt on game detail", async () => {
+  it("ignores stale game detail hashes", async () => {
     stubLocalStorage();
     const fetchMock = stubFetch(GAME_DETAIL_SUBMIT_RESPONSES);
     window.location.hash = "#tab=leagues&detail=game:game-1";
@@ -1167,17 +1174,10 @@ describe("V2Explorer", () => {
     renderExplorer(false);
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(7));
-    expect(screen.getByRole("button", { name: "Games" })).toBeTruthy();
-    expect(screen.getAllByText("Submit to League").length).toBeGreaterThan(0);
-
-    const leagueSelect = screen.getByRole("combobox", { name: "League" });
-    expect(
-      within(leagueSelect).getByRole("option", { name: "First League" }),
-    ).toBeTruthy();
-    expect(
-      within(leagueSelect).getByRole("option", { name: "Second League" }),
-    ).toBeTruthy();
-    expect(screen.getByText("Browse")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Games" })).toBeNull();
+    expect(screen.queryByText("Submit to League")).toBeNull();
+    expect(screen.getByText("First League")).toBeTruthy();
+    expect(screen.getByText("Second League")).toBeTruthy();
   });
 
   it("keeps external users out of admin hash tabs", async () => {
@@ -1225,7 +1225,7 @@ describe("V2Explorer", () => {
     expect(screen.getByText("Browse")).toBeTruthy();
   });
 
-  it("shows a direct replay link for the selected division round", async () => {
+  it("shows replay status without a round-level replay shortcut", async () => {
     stubLocalStorage();
     stubFetch(DIVISION_REPLAY_RESPONSES);
 
@@ -1234,12 +1234,14 @@ describe("V2Explorer", () => {
     window.location.hash = "#tab=leagues&detail=division:division-1";
     window.dispatchEvent(new HashChangeEvent("hashchange"));
 
-    const replay = await screen.findByRole("link", { name: "Watch replay" });
-    expect(replay.getAttribute("href")).toBe(
+    await screen.findByText("1 replay-ready / 1 total");
+    expect(screen.queryByRole("link", { name: "Watch replay" })).toBeNull();
+    expect(screen.getByText("Winner")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Replay" }).getAttribute("href"),
+    ).toBe(
       "/observatory/coworld-replays/cow_123?replay_uri=s3%3A%2F%2Fbucket%2Fround-7.replay",
     );
-    expect(screen.getByText("Winner")).toBeTruthy();
-    expect(screen.getByText("1 replay-ready / 1 total")).toBeTruthy();
   });
 
   it("shows the full league detail breadcrumb trail", async () => {
@@ -1251,8 +1253,8 @@ describe("V2Explorer", () => {
 
     await waitFor(() =>
       expect(
-        screen.getByRole("heading", { name: "Public League" }),
-      ).toBeTruthy(),
+        screen.getAllByRole("heading", { name: "Public League" }).length,
+      ).toBeGreaterThan(0),
     );
 
     const breadcrumbs = container.querySelector("main nav");
@@ -1263,8 +1265,12 @@ describe("V2Explorer", () => {
       within(breadcrumbs)
         .getAllByRole("button")
         .map((button) => button.textContent),
-    ).toEqual(["Leagues", "Arena Prime"]);
+    ).toEqual(["Leagues"]);
     expect(within(breadcrumbs).getByText("Public League")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Details" })).toBeNull();
+    expect(screen.queryByText("Game")).toBeNull();
+    expect(screen.queryByText("Created")).toBeNull();
+    expect(screen.getAllByText("arena-prime").length).toBeGreaterThan(0);
     expect(screen.queryByText("Nominate champion")).toBeNull();
   });
 

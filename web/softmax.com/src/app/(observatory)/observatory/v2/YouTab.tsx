@@ -215,7 +215,7 @@ function LeagueCardsPanel({
   submissions: LeagueSubmissionPublic[];
   policies: V2PolicyVersionRow[];
 }) {
-  const { data: explorerData } = useV2Explorer();
+  const { data: explorerData, setActiveTab, setDetailView } = useV2Explorer();
   const divisionLastCompleted = useMemo(() => {
     const m = new Map<string, string>();
     for (const r of explorerData.rounds) {
@@ -358,8 +358,20 @@ function LeagueCardsPanel({
         </h3>
       </div>
       {activeEntries.length === 0 && staleEntries.length === 0 ? (
-        <div className="rounded-[4px] border border-dashed border-[var(--border)] px-4 py-6 text-center text-[12px] text-[var(--text-muted)] italic">
-          No active standings yet.
+        <div className="rounded-[4px] border border-dashed border-[var(--border)] px-4 py-5 text-center">
+          <div className="text-[12px] text-[var(--text-muted)] italic">
+            Join a league to start tracking standings.
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setDetailView(null);
+              setActiveTab("leagues");
+            }}
+            className="mt-3 rounded-[3px] border border-[var(--border)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ink)] hover:bg-[var(--surface-alt)]"
+          >
+            Browse leagues
+          </button>
         </div>
       ) : laddersState.loading ? (
         <div className="flex flex-col gap-2">
@@ -415,9 +427,6 @@ function LeagueCardsPanel({
                     className="flex items-baseline gap-2 py-1 text-[13px] text-[var(--text-muted)]"
                   >
                     <span>{entry.league.name}</span>
-                    <span className="text-[11px] opacity-60">
-                      {entry.league.game.name}
-                    </span>
                   </div>
                 ))}
               </div>

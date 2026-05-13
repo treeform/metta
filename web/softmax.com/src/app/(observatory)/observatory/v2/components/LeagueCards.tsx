@@ -29,7 +29,7 @@ import { Btn, Chip, Trend } from "./primitives";
 export type LeagueCardVariant = "ranked" | "placing" | "not_entered";
 
 function leagueEyebrow(league: LeaguePublic) {
-  return `${league.game.name} · ${league.name}`;
+  return league.name;
 }
 
 function divisionChipTone(name: string): "bronze" | "silver" | "gold" | "info" {

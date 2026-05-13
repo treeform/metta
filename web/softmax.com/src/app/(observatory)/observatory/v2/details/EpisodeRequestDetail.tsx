@@ -104,10 +104,7 @@ export function EpisodeRequestDetail({ requestId }: { requestId: string }) {
     const league = division
       ? data.leagues.find((l) => l.id === division.league.id)
       : undefined;
-    const game = league
-      ? data.games.find((g) => g.id === league.game.id)
-      : undefined;
-    return { pool, round, division, league, game };
+    return { pool, round, division, league };
   }, [data, request]);
 
   if (!request) {
@@ -117,12 +114,6 @@ export function EpisodeRequestDetail({ requestId }: { requestId: string }) {
   }
 
   const crumbs: BreadcrumbItem[] = [];
-  if (context?.game) {
-    crumbs.push({
-      label: context.game.name,
-      onClick: () => setDetailView({ type: "game", id: context.game!.id }),
-    });
-  }
   if (context?.league) {
     crumbs.push({
       label: context.league.name,
