@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from mettagrid.policy.loader import resolve_policy_class_path
+from mettagrid.util.uri_resolvers.schemes import policy_spec_from_uri
 
 
 def test_cogames_agents_import_points_to_agent_policies() -> None:
@@ -24,6 +25,15 @@ def test_cogames_agents_import_points_to_agent_policies() -> None:
 def test_old_policy_short_names_resolve_to_external_cogames_agents_paths() -> None:
     assert resolve_policy_class_path("nlanky") == "cogames_agents.policy.nim_agents.agents.NlankyAgentsMultiPolicy"
     assert resolve_policy_class_path("thinky") == "cogames_agents.policy.nim_agents.agents.ThinkyAgentsMultiPolicy"
+
+
+def test_old_policy_metta_uri_resolves_to_external_cogames_agents_path() -> None:
+    spec = policy_spec_from_uri("metta://policy/nlanky?miner=4&aligner=2&trace_agent=-1")
+
+    assert spec.class_path == "cogames_agents.policy.nim_agents.agents.NlankyAgentsMultiPolicy"
+    assert spec.init_kwargs["miner"] == 4
+    assert spec.init_kwargs["aligner"] == 2
+    assert spec.init_kwargs["trace_agent"] == -1
 
 
 def test_cogames_agents_guard_does_not_recurse_into_packaged_guard_copy(tmp_path: Path) -> None:

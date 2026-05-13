@@ -33,12 +33,6 @@ class TestMettaURIs:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        pytest.importorskip(
-            "cogames_agents.policy",
-            reason="cogames_agents is an optional external policy package",
-            exc_type=ImportError,
-        )
-
         monkeypatch.setenv("HOME", str(tmp_path))
         monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
         monkeypatch.setenv("STATS_SERVER_URI", "https://example.invalid")
