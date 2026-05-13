@@ -200,7 +200,6 @@ def test_wait_for_submission_status_completed(monkeypatch: pytest.MonkeyPatch) -
             "policy_name": "stable.canary.policy.good.fixed",
             "season": submission.SUBMISSION_SEASON,
             "server_url": submission.PROD_STATS_SERVER_URI,
-            "login_server": submission.OBSERVATORY_AUTH_SERVER_URL,
         },
         expected_status="completed",
     )
@@ -236,7 +235,6 @@ def test_wait_for_submission_status_completed_allows_failed_before_completed(
             "policy_name": "stable.canary.policy.good.fixed",
             "season": submission.SUBMISSION_SEASON,
             "server_url": submission.PROD_STATS_SERVER_URI,
-            "login_server": submission.OBSERVATORY_AUTH_SERVER_URL,
         },
         expected_status="completed",
     )
@@ -282,7 +280,6 @@ def test_wait_for_submission_status_completed_reports_match_diagnostics(
                 "policy_name": "stable.canary.policy.good.fixed",
                 "season": submission.SUBMISSION_SEASON,
                 "server_url": submission.PROD_STATS_SERVER_URI,
-                "login_server": submission.OBSERVATORY_AUTH_SERVER_URL,
             },
             expected_status="completed",
         )
@@ -304,7 +301,6 @@ def test_submission_match_diagnostics_prefers_stderr_on_failure(monkeypatch: pyt
         policy_name="stable.canary.policy.good.fixed",
         season=submission.SUBMISSION_SEASON,
         server_url=submission.PROD_STATS_SERVER_URI,
-        login_server=submission.OBSERVATORY_AUTH_SERVER_URL,
     )
 
     assert "root-cause stderr" in diagnostic
@@ -344,7 +340,6 @@ def test_wait_for_submission_status_failed(monkeypatch: pytest.MonkeyPatch) -> N
             "policy_name": "stable.canary.policy.bad.fixed",
             "season": submission.SUBMISSION_SEASON,
             "server_url": submission.PROD_STATS_SERVER_URI,
-            "login_server": submission.OBSERVATORY_AUTH_SERVER_URL,
         },
         expected_status="failed",
     )
@@ -375,7 +370,6 @@ def test_wait_for_submission_status_raises_when_bad_policy_completes(monkeypatch
                 "policy_name": "stable.canary.policy.bad.fixed",
                 "season": submission.SUBMISSION_SEASON,
                 "server_url": submission.PROD_STATS_SERVER_URI,
-                "login_server": submission.OBSERVATORY_AUTH_SERVER_URL,
             },
             expected_status="failed",
         )

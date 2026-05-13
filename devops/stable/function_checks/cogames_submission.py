@@ -97,7 +97,6 @@ def _submission_match_diagnostics(
     policy_name: str,
     season: str,
     server_url: str,
-    login_server: str,
 ) -> str:
     result = _run_cogames_cmd(
         bin_dir,
@@ -111,8 +110,6 @@ def _submission_match_diagnostics(
             str(SUBMISSION_MATCH_DIAGNOSTIC_LIMIT),
             "--server",
             server_url,
-            "--login-server",
-            login_server,
             "--json",
         ],
     )
@@ -131,7 +128,6 @@ def _submission_terminal_diagnostics(
     policy_name: str,
     season: str,
     server_url: str,
-    login_server: str,
     entries: object,
 ) -> str:
     match_diagnostics = _submission_match_diagnostics(
@@ -139,7 +135,6 @@ def _submission_terminal_diagnostics(
         policy_name=policy_name,
         season=season,
         server_url=server_url,
-        login_server=login_server,
     )
     return f"Submissions JSON: {_truncate_diagnostic_output(json.dumps(entries, sort_keys=True))}\n{match_diagnostics}"
 
@@ -150,7 +145,6 @@ def _write_submission_ref(
     policy_name: str,
     season: str = SUBMISSION_SEASON,
     server_url: str = PROD_STATS_SERVER_URI,
-    login_server: str = OBSERVATORY_AUTH_SERVER_URL,
 ) -> None:
     ref_path.parent.mkdir(parents=True, exist_ok=True)
     ref_path.write_text(
@@ -159,7 +153,6 @@ def _write_submission_ref(
                 "policy_name": policy_name,
                 "season": season,
                 "server_url": server_url,
-                "login_server": login_server,
             },
             indent=2,
         )
@@ -184,8 +177,6 @@ def _upload_policy(
             SUBMISSION_SEASON,
             "--server",
             PROD_STATS_SERVER_URI,
-            "--login-server",
-            OBSERVATORY_AUTH_SERVER_URL,
         ]
         if skip_validation:
             args.insert(1, "--skip-validation")
@@ -203,7 +194,6 @@ def _wait_for_submission_status(*, ref_payload: dict[str, str], expected_status:
     policy_name = str(ref_payload["policy_name"])
     season = str(ref_payload["season"])
     server_url = str(ref_payload["server_url"])
-    login_server = str(ref_payload["login_server"])
 
     deadline = time.monotonic() + SUBMISSION_POLL_TIMEOUT_S
     last_status = "no submissions found yet"
@@ -220,8 +210,6 @@ def _wait_for_submission_status(*, ref_payload: dict[str, str], expected_status:
                     policy_name,
                     "--server",
                     server_url,
-                    "--login-server",
-                    login_server,
                     "--json",
                 ],
             )
@@ -250,7 +238,6 @@ def _wait_for_submission_status(*, ref_payload: dict[str, str], expected_status:
                         policy_name=policy_name,
                         season=season,
                         server_url=server_url,
-                        login_server=login_server,
                         entries=entries,
                     )
                     raise AssertionError(
@@ -267,7 +254,6 @@ def _wait_for_submission_status(*, ref_payload: dict[str, str], expected_status:
                         policy_name=policy_name,
                         season=season,
                         server_url=server_url,
-                        login_server=login_server,
                         entries=entries,
                     )
                     raise AssertionError(
