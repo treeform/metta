@@ -8,5 +8,7 @@ export namespace Game {
   export interface Env {
     Game: DurableObjectNamespace<Api>;
     LOG_URL: string;
+    // JSON-encoded argv from the manifest's `runnable.run`, e.g. '["python","/app/game/server.py"]'.
+    RUN: string;
   }
 }

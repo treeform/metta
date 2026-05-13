@@ -14,22 +14,15 @@ Cloudflare's offering is surprisingly mature, including:
 
 Given this, and that we need to run a lot of jobs that don't fit as pure JS ants, we're looking at Cloudfare first
 
-Status of the cloudflare work:
-
-- A demo script can load docker images for players and games
-- A POST request to the episode runner starts a game
-- You can connect to the game's /global websocket to watch the game
-
-Upcoming work:
-
-- Track the evolving schema for games and players
-- Create cleaned-up scripts to register players and games
+Antfarm hosts CoGame containers — see `packages/coworld/src/coworld/COGAME_README.md` for the contract. Each game container reads `COGAME_CONFIG_URI`, listens on `:8080`, and POSTs results / replay back to the runner. Each player container reads `COGAMES_ENGINE_WS_URL` and connects to the game's `/player` websocket.
 
 ## Running
 
-Deploy:
+Build the game image (paintarena example) locally, then deploy:
 
 ```sh
+docker build --platform=linux/amd64 -t coworld-paintarena:latest \
+  packages/coworld/src/coworld/examples/paintarena
 bazel run //packages/antfarm:deploy-logs   # one-time, provisions R2 + Logpush
 bazel run //packages/antfarm:deploy        # main app (workers + containers)
 ```
@@ -41,15 +34,18 @@ curl -X POST https://antfarm-episode.malcolm-handley.workers.dev/games \
   -H "Content-Type: application/json" \
   -d '{
     "game": {
-      "url": "https://among-them.malcolm-handley.workers.dev",
-      "config": {"minPlayers":3,"imposterCount":0,"tasksPerPlayer":1}
+      "url": "https://paintarena-game.malcolm-handley.workers.dev",
+      "config": {
+        "width": 12, "height": 8, "max_ticks": 100, "tick_rate": 5,
+        "player_connect_timeout_seconds": 180,
+        "players": [{"name": "Sweep 1"}, {"name": "Sweep 2"}]
+      }
     },
     "players": [
-      {"name": "player1", "url": "https://nottoodumb.malcolm-handley.workers.dev"},
-      {"name": "player2", "url": "https://ivotewell.malcolm-handley.workers.dev"},
-      {"name": "player3", "url": "https://italkalot.malcolm-handley.workers.dev"}
+      {"url": "https://paintarena-sweep.malcolm-handley.workers.dev"},
+      {"url": "https://paintarena-sweep.malcolm-handley.workers.dev"}
     ]
-  } | jq'
+  }' | jq
 ```
 
-Returns `{game: {gameId, gameUrl, gameGlobalUrl}, players}`. Episode is a thin HTTP fan-out: it POSTs to `game.url` to start the game, then POSTs to each `players[].url` with the resulting per-player URL (`gameUrl/player`). Each game/player type is its own worker — `bazel run //packages/antfarm:deploy` prints the available URLs.
+The episode worker generates a token per slot, injects `tokens[]` into the game config, POSTs it to the game, then POSTs each player's `COGAMES_ENGINE_WS_URL` to its player worker. Returns `{game: {gameId, gameUrl, gameGlobalUrl}, players}`. Open `${gameGlobalUrl}` (replace `wss`/`https` accordingly) or `${gameUrl}/clients/global` to watch.

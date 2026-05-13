@@ -1,11 +1,8 @@
 import type { Episode } from "./episode.api.ts";
 
 interface StartGameRequest {
-  game: {
-    url: string;
-    config: unknown;
-  };
-  players: Array<{ name: string; url: string }>;
+  game: { url: string; config: Record<string, unknown> };
+  players: Array<{ url: string }>;
 }
 
 async function handleLog(request: Request): Promise<Response> {
@@ -23,11 +20,17 @@ async function handleStartGame(request: Request): Promise<Response> {
     const body = (await request.json()) as StartGameRequest;
     const gameId = crypto.randomUUID();
 
+    // CoGame contract: the runner generates a random token per slot and
+    // injects them into game config. The game uses these to authenticate
+    // each player's /player websocket connection.
+    const tokens = body.players.map(() => crypto.randomUUID());
+    const config = { ...body.game.config, tokens };
+
     const gameStartUrl = `${body.game.url.replace(/\/$/, "")}/${gameId}/start-game`;
     const gameRes = await fetch(gameStartUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body.game.config),
+      body: JSON.stringify(config),
     });
     if (!gameRes.ok) {
       const err = await gameRes.text();
@@ -37,23 +40,24 @@ async function handleStartGame(request: Request): Promise<Response> {
       );
     }
     const { gameUrl } = (await gameRes.json()) as { gameUrl: string };
-    const playerUrl = `${gameUrl}/player`;
+    const wsBase = gameUrl.replace(/^http/, "ws");
     const gameGlobalUrl = `${gameUrl}/global`;
 
     const players = await Promise.all(
-      body.players.map(async (p) => {
-        const playerId = `${crypto.randomUUID()}-${p.name}`;
+      body.players.map(async (p, slot) => {
+        const playerId = `${crypto.randomUUID()}-slot${slot}`;
+        const engineWsUrl = `${wsBase}/player?slot=${slot}&token=${tokens[slot]}`;
         const playerStartUrl = `${p.url.replace(/\/$/, "")}/${playerId}/start-player`;
         const playerRes = await fetch(playerStartUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ gameUrl: playerUrl, name: p.name }),
+          body: JSON.stringify({ engineWsUrl }),
         });
         if (!playerRes.ok) {
           const err = await playerRes.text();
-          throw new Error(`player ${p.name} start failed (${playerRes.status}): ${err}`);
+          throw new Error(`player slot ${slot} start failed (${playerRes.status}): ${err}`);
         }
-        return { playerId, name: p.name };
+        return { playerId, slot };
       }),
     );
 

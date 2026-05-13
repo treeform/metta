@@ -8,7 +8,7 @@ export namespace Player {
   export interface Env {
     Player: DurableObjectNamespace<Api>;
     LOG_URL: string;
-    BIN: string;
-    OPENAI_KEY?: string;
+    // JSON-encoded argv from the manifest's player runnable.
+    RUN: string;
   }
 }
