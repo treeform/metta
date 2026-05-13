@@ -14,7 +14,9 @@ type CoworldGameManifest = {
   };
 };
 
-async function getCoworld(coworldId: string): Promise<CoworldUploadResponse> {
+async function getCoworld(
+  coworldId: string,
+): Promise<CoworldUploadResponse | null> {
   const base = getObservatoryApiBaseUrl().replace(/\/+$/, "");
   const headers = await getApiHeadersFromSession();
   const response = await fetch(
@@ -25,9 +27,7 @@ async function getCoworld(coworldId: string): Promise<CoworldUploadResponse> {
     },
   );
   if (!response.ok) {
-    throw new Error(
-      `Observatory API ${response.status}: ${await response.text()}`,
-    );
+    return null;
   }
   return response.json() as Promise<CoworldUploadResponse>;
 }

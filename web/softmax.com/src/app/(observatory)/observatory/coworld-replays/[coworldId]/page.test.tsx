@@ -145,6 +145,28 @@ describe("/observatory/coworld-replays/[coworldId]", () => {
     expect(screen.queryByTestId("replay-viewer")).toBeNull();
   });
 
+  it("falls back to the Coworld replay frame when Coworld lookup fails", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: false,
+      status: 404,
+      text: async () => "not found",
+    } as Response);
+    const { default: CoworldReplayPage } = await import("./page");
+    const replayUri = "https://storage.example.com/replay.json.z";
+
+    render(
+      await CoworldReplayPage({
+        params: Promise.resolve({ coworldId: "cow_missing" }),
+        searchParams: Promise.resolve({ replay_uri: replayUri }),
+      } as PageProps<"/observatory/coworld-replays/[coworldId]">),
+    );
+
+    const frame = screen.getByTestId("coworld-replay-frame");
+    expect(within(frame).getByText("cow_missing")).toBeTruthy();
+    expect(within(frame).getByText(replayUri)).toBeTruthy();
+    expect(screen.queryByTestId("replay-viewer")).toBeNull();
+  });
+
   it("shows a missing replay message without starting a replay session", async () => {
     const { default: CoworldReplayPage } = await import("./page");
 
