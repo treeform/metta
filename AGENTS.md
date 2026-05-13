@@ -1,11 +1,13 @@
 # AGENTS.md
 
-Guidance for AI assistants working on this codebase. See also `STYLE_GUIDE.md`.
+Guidance for AI assistants working in this repo. `CLAUDE.md` links here; see `STYLE_GUIDE.md` for code style.
 
-## Session Start
+## Start
 
-If the SessionStart hook output contains warnings or action items (e.g. missing plugins), immediately relay them to the
-user at the start of the conversation before doing anything else.
+- Run `git pull` before starting repository work.
+- If the SessionStart hook reports warnings or action items, tell the user before doing anything else.
+- Read any nested `AGENTS.md` before editing files under that subtree.
+- Prefer `rg` for search.
 
 ## Non-Negotiables
 
@@ -43,154 +45,66 @@ These are written by claude for claude with love <3. Doing well is admirable and
    we do not fucking want. If you're reaching for `dict.get`, you're either hiding a failure or propping up a dead code
    path. Stop. Make a model. Type it. Validate it. Raw dicts are where bugs go to hide.
 
-## Skills And Plugins
-
-Repo-local metta skills live in `skills/`, and `.claude/skills` plus `.codex/skills` point directly at that folder.
-
-Shared Graphite workflow skills live in `Metta-AI/softmax-plugins`.
-
-- Claude loads them through the GitHub marketplace declared in `.claude/settings.json`.
-- Codex loads them globally from the home-local checkout managed by `metta install codex-plugins`, which repairs
-  `~/.agents/plugins/marketplace.json` and `~/plugins/<name>` symlinks.
-
-Fresh checkouts should use the standard repo bootstrap:
-
-```bash
-./install.sh
-```
-
-That sets up the global Codex marketplace checkout at `~/repos/softmax-plugins` when the `codex-plugins` component is
-enabled for your profile. To inspect whether the checkout is missing or stale:
-
-```bash
-metta status --components codex-plugins
-```
+8. **DO NOT MAKE ONE USE HELPERS.** Dear god do not carve out a helper function that is called exactly once just because
+   a block looks a little long. That is not abstraction; that is making the reader jump around for no gain. Make a
+   helper when it names a real reusable concept, collapses real duplication, or isolates a genuinely independent
+   operation. If the helper exists only to make the diff look tidy, inline it and keep the logic where the reader can
+   see it.
 
 ## Setup
 
 ```bash
-./install.sh              # Initial setup
-metta status              # Check component status
-metta install             # Reinstall if imports fail
+./install.sh                         # Initial bootstrap only
+metta status                         # Check component status
+metta install                        # Repair setup/imports when broken
+metta status --components codex-plugins
 ```
 
-Most of the time, you shouldn't need `./install.sh` or `metta install`. Use them only if imports/setup are broken.
+Repo-local skills live in `skills/`. Claude and Codex skill links point there. Shared Graphite workflow plugins are
+managed by the `codex-plugins` component.
 
-## Commands
+## Common Commands
 
 ```bash
-# Training (always use timestep limit to avoid hanging)
+# Training: always use a timestep limit.
 uv run ./tools/run.py train arena run=my_experiment trainer.total_timesteps=100000
 
 # Evaluation
 uv run ./tools/run.py evaluate arena policy_uri=file://./train_dir/my_run/checkpoints
 
-# List available tools
+# Tool list
 uv run ./tools/run.py arena --list
+
+# Tests
+metta pytest tests/path/to/test.py -v
+metta pytest --changed
+
+# Import boundary checks
+uv run lint-imports
 ```
 
-## Repository Structure
+## Repo Map
 
-```
-metta/          # Private - core RL training, not published separately
-packages/
-  mettagrid/    # Public - C++/Python grid environment
-  cogames/      # Public - game configs, depends on mettagrid
-recipes/
-  prod/         # Production recipes with CI validation
-  experiment/   # Work-in-progress recipes
-```
+- `metta/`: private top-level RL/training consumer; nothing depends on it.
+- `packages/mettagrid/`: public C++/Python grid environment; no internal Python deps.
+- `packages/cogames/`: public game configs; depends on `mettagrid`.
+- `app_backend/`: Observatory backend; may import `common/` only.
+- `recipes/prod/`: CI-validated production recipes.
+- `recipes/experiment/`: work-in-progress recipes.
 
-## Package Dependencies
+## Area Rules
 
-```
-metta/ ──────► cogames/ ──────► mettagrid/
-app_backend/ ──► common/ (only)
-```
-
-- Nothing depends on `metta/` (it's the top-level consumer)
-- `mettagrid` has no internal Python dependencies (C++/Python hybrid)
-- `app_backend` is isolated, can only import from `common/`
-- Enforced by `import-linter`. Run `uv run lint-imports`. See `.importlinter`.
-
-## Testing
-
-Running all tests takes several minutes. Prefer running them in a targeted way unless you are working on a big or
-broad-spanning feature.
-
-```bash
-metta pytest tests/path/to/test.py -v    # Run specific test
-metta pytest --changed                    # Run only tests affected by your changes
-```
-
-## Observatory
-
-Observatory is the tournament and job orchestration platform. When working on Observatory features, read
-`metta/setup/tools/observatory/AGENTS.md` for setup, commands, debugging guides, and architecture details.
-
-## Proto Files
-
-Files in `proto/` define schemas for cross-system boundaries (network APIs, files on disk). Do not modify proto schemas
-as part of other refactoring work. Schema changes require explicit discussion because they can break compatibility with
-files written using older schemas or services that haven't been redeployed.
-
-## Recipe System
-
-```bash
-./tools/run.py train arena run=test           # Two-token form
-./tools/run.py arena --list                   # Show available tools
-```
-
-See `common/src/metta/common/tool/README.md` for details.
-
-## Documentation
-
-`docs/plans/` is a local scratch space for AI-generated implementation plans. These files are gitignored and should
-never be committed. If work involves architectural decisions worth preserving, add or update a spec in `docs/specs/`
-following the template there (`NNNN-short-title.md` format). See `docs/specs/README.md` for when a spec is appropriate.
+- Observatory work: read `metta/setup/tools/observatory/AGENTS.md`.
+- Proto schemas: do not modify `proto/` as part of refactors. Schema changes need explicit discussion.
+- Docs: use `docs/plans/` only for gitignored scratch plans. Durable architecture decisions belong in
+  `docs/specs/NNNN-short-title.md`.
 
 ## Git / Graphite
 
-This repo uses Graphite stacks. Before committing:
-
-1. Run `gt log short` to understand the current stack. Review what each branch contains so you can determine where your
-   changes belong.
-2. If changes belong to a **different branch** in the stack, confirm which one with the user, then:
-
-   ```bash
-   git stash
-   gt checkout <target-branch>
-   git stash pop
-   ```
-
-3. If you are updating an **existing published branch / open PR**, prefer a follow-up commit on that branch:
-
-   ```bash
-   git add <files>
-   git commit -m "short description"
-   gt submit
-   ```
-
-   Reviewed and approved PRs are eventually squash-merged, so we do not need to rewrite branch history to favor one
-   commit. Avoid force-pushes for routine review updates.
-
-4. Use `gt modify` only for **local unpublished cleanup** or when the user explicitly asks you to rewrite history:
-
-   ```bash
-   git add <files>
-   gt modify
-   ```
-
-5. If starting **new work** (or not in a stack):
-
-   ```bash
-   git add <files>
-   gt create <branch-name> -m "description"
-   ```
-
-Note: `gt modify` amends the current branch's commit rather than creating a new one. On published branches, prefer new
-commits plus `gt submit`; use `gt modify` only when rewriting history is intentional.
-
-When creating new branches, name them `$user/short-issue-name` (5 words or less).
-
-Include a co-author footer in commit messages with your model name and version.
+- Run `gt log short` before committing.
+- If work belongs to another stack branch, confirm the target branch with the user before moving changes.
+- Existing published PR: prefer a follow-up commit and `gt submit`.
+- New work: branch from `main` with `$user/short-issue-name`, commit, push, and open a PR. Use `gt create`/`gt submit`
+  when working in a Graphite stack.
+- Use `gt modify` only for unpublished local cleanup or explicit history rewrites.
+- Include a co-author footer in commit messages with your model name and version.
