@@ -16,8 +16,8 @@ from metta.app_backend.tournament.referees.base import (
 )
 from metta.app_backend.tournament.referees.role_win_rate import AmongThemRoleWinRateScorer
 from mettagrid.bitworld import (
-    BITWORLD_AMONG_THEM_IMPOSTER_COOLDOWN_TICKS,
     BITWORLD_AMONG_THEM_IMPOSTER_COUNT,
+    BITWORLD_AMONG_THEM_KILL_COOLDOWN_TICKS,
     BITWORLD_AMONG_THEM_PLAYER_COUNT,
     BITWORLD_AMONG_THEM_TASKS_PER_PLAYER,
     BITWORLD_AMONG_THEM_VOTE_TIMER_TICKS,
@@ -69,7 +69,7 @@ class BitWorldSelfPlayReferee(RefereeBase):
             server_config={
                 "imposterCount": BITWORLD_AMONG_THEM_IMPOSTER_COUNT,
                 "tasksPerPlayer": BITWORLD_AMONG_THEM_TASKS_PER_PLAYER,
-                "imposterCooldownTicks": BITWORLD_AMONG_THEM_IMPOSTER_COOLDOWN_TICKS,
+                "killCooldownTicks": BITWORLD_AMONG_THEM_KILL_COOLDOWN_TICKS,
                 "voteTimerTicks": BITWORLD_AMONG_THEM_VOTE_TIMER_TICKS,
             },
         )
